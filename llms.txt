@@ -1,0 +1,12 @@
+# Ṛta — Constraint Intelligence
+
+> Deterministic offline SDC constraint validation, linting, generation, and timing-intent intelligence for digital design (zero LLM).
+
+- **Repository:** https://github.com/RAMA-L7/rta-constraint-intelligence
+- **PyPI:** https://pypi.org/project/rta-constraint-intelligence/
+- **Website:** https://rama-l7.github.io/rta-constraint-intelligence/rta/business-site/
+- **Author Portfolio:** https://rama-l7.github.io/portfolio/
+
+## Overview
+
+- 119 deterministic rules across 1,200+ tests covering clock modeling, CDC/DFT completeness, conflicting exceptions, MMC diffing, and CI quality gates.
