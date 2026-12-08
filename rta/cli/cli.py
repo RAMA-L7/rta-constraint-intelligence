@@ -747,6 +747,53 @@ def _load_linked_files(paths: list[str]):
     return files
 
 
+# ── Subcommand: budget ───────────────────────────────────────────────────────
+
+def cmd_budget(args):
+    """Validate hierarchical SoC I/O timing budgets or synthesize block SDCs."""
+    from io_budget import (
+        BudgetManifestError,
+        format_budget_report,
+        generate_budget_sdcs,
+        load_budget_manifest,
+        validate_io_budgets,
+    )
+
+    gen_dir = getattr(args, "generate_sdcs", "")
+    try:
+        manifest = load_budget_manifest(args.manifest, require_sdcs=not bool(gen_dir))
+    except BudgetManifestError as e:
+        fatal(f"budget: {e}", code=2)
+
+    out = OutputWriter(args.output)
+
+    if gen_dir:
+        try:
+            written = generate_budget_sdcs(manifest, gen_dir)
+        except BudgetManifestError as e:
+            fatal(f"budget: {e}", code=2)
+        if args.format == "json":
+            out.json_out({"generated": written})
+        else:
+            out.writeln(f"Generated {len(written)} block SDC file(s) in '{gen_dir}':")
+            for bname, dest in sorted(written.items()):
+                out.writeln(f"  {bname}: {dest}")
+        out.flush()
+        sys.exit(0)
+
+    try:
+        report = validate_io_budgets(manifest)
+    except BudgetManifestError as e:
+        fatal(f"budget: {e}", code=2)
+
+    if args.format == "json":
+        out.json_out(report.to_dict())
+    else:
+        out.writeln(format_budget_report(report, fmt=args.format))
+    out.flush()
+    sys.exit(0 if report.passed else 1)
+
+
 # ── Subcommand: corners ──────────────────────────────────────────────────────
 
 def cmd_corners(args):
@@ -1864,6 +1911,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_corners.add_argument("preset_name", nargs="?", default="", help="Preset name to show (partial match OK)")
     p_corners.add_argument("--output", "-o", default="", help="Write output to file")
 
+    # ── budget ──
+    p_budget = sub.add_parser(
+        "budget",
+        help="Validate hierarchical SoC I/O timing budgets",
+        description="Verify block-to-block and block-to-pad I/O delay budgets across scenarios or synthesize block .sdc templates.",
+    )
+    p_budget.add_argument("--manifest", "-m", required=True, metavar="FILE",
+                          help="Path to JSON/YAML I/O-budget manifest")
+    p_budget.add_argument("--format", "-f", choices=["text", "json", "csv"], default="text",
+                          help="Output format (default: text)")
+    p_budget.add_argument("--generate-sdcs", default="", metavar="DIR",
+                          help="Synthesize clean block .sdc files from manifest into DIR")
+    p_budget.add_argument("--output", "-o", default="", help="Write output to file instead of stdout")
+
     # ── analyze ──
     p_analyze = sub.add_parser("analyze", help="Analyze clock relations / constraints", description="Deep analysis of SDC content such as clock relation inference and mismatch detection.")
     p_analyze.add_argument("analysis_type", choices=["clock-relations", "all"], help="Type of analysis: clock-relations, or all (full E2E run)")
@@ -2003,6 +2064,7 @@ def main(argv: list[str] | None = None):
         "generate": cmd_generate,
         "diff": cmd_diff,
         "corners": cmd_corners,
+        "budget": cmd_budget,
         "analyze": cmd_analyze,
         "rules": cmd_rules,
         "coverage": cmd_coverage,

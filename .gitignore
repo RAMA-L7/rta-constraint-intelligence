@@ -21,3 +21,4 @@ Thumbs.db
 
 # Local test virtualenvs (never commit)
 _v*
+benchmarks/

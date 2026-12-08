@@ -299,6 +299,47 @@ rta check design.sdc --format sarif > results.sarif
   ```
   (`expires_on` is optional `YYYY-MM-DD`; omit for permanent waivers.)
 
+### Hierarchical SoC I/O-Budget Verification (`rta budget`)
+
+Validate block-to-block and block-to-pad I/O delay contracts against per-block `.sdc` files (exit codes: `0` = closure pass, `1` = missing/drifted/overrun violations, `2` = invalid manifest or missing block SDC):
+
+```bash
+rta budget --manifest io_budget.json
+rta budget --manifest io_budget.json --format json
+rta budget --manifest io_budget.json --format csv > budget.csv
+rta budget --manifest io_budget.json --generate-sdcs ./generated_sdcs
+```
+
+Compact `io_budget.json` schema (`blocks` + `interfaces` with `setup`/`hold` scenarios):
+```json
+{
+  "blocks": {
+    "croc_domain": "croc_domain.sdc",
+    "user_domain": "user_domain.sdc"
+  },
+  "interfaces": [
+    {
+      "name": "croc_to_user",
+      "driver_block": "croc_domain",
+      "receiver_block": "user_domain",
+      "clock": "clk_sys",
+      "period_ns": 10.0,
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "mode": "functional",
+          "check": "setup",
+          "driver": { "port": "user_sbr_obi_req_o", "output_delay_max_ns": 3.6 },
+          "receiver": { "port": "user_sbr_obi_req_i", "input_delay_max_ns": 4.4 },
+          "interconnect_delay_ns": 0.6,
+          "setup_margin_ns": 0.5
+        }
+      ]
+    }
+  ]
+}
+```
+
 ### 🤖 CI Quality Gates
 
 `rta check --gate` is a deterministic **merge gate**: exit code `0` = pass,
