@@ -73,6 +73,13 @@ class BudgetScenario:
     clock: str = ""
     period_ns: Optional[float] = None
     corner: str = ""
+    driver_clock: str = ""
+    receiver_clock: str = ""
+    driver_period_ns: Optional[float] = None
+    receiver_period_ns: Optional[float] = None
+    clock_relationship: str = ""   # "" | "synchronous" | "asynchronous" | "exclusive" | "cdc"
+    cdc_synchronizer: str = ""
+    max_cdc_delay_ns: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +90,11 @@ class BudgetInterface:
     clock: str
     period_ns: float
     scenarios: Tuple[BudgetScenario, ...]
+    driver_clock: str = ""
+    receiver_clock: str = ""
+    clock_relationship: str = ""
+    cdc_synchronizer: str = ""
+    max_cdc_delay_ns: Optional[float] = None
 
 
 @dataclass
@@ -94,6 +106,11 @@ class BudgetManifest:
     chip: str = ""
     scenarios: Dict[str, ScenarioDefinition] = field(default_factory=dict)
     scenario_blocks: Dict[Tuple[str, str], str] = field(default_factory=dict)
+    clock_domains: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    clock_groups: List[Dict[str, Any]] = field(default_factory=list)
+    resets: List[Dict[str, Any]] = field(default_factory=list)
+    scan_config: Dict[str, Any] = field(default_factory=dict)
+    cdc_validation: bool = False
 
     def resolve_block_sdc(self, block_name: str, scenario_name: str = "") -> str:
         if scenario_name and (block_name, scenario_name) in self.scenario_blocks:
@@ -201,6 +218,8 @@ class BudgetValidationReport:
     failed_checks: int
     results: List[BudgetScenarioResult] = field(default_factory=list)
     findings: List[BudgetFinding] = field(default_factory=list)
+    netlist_report: Any = None
+    cdc_report: Any = None
 
     def to_dict(self) -> dict:
         return {
@@ -379,6 +398,14 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
         if period_ns <= 0:
             raise BudgetManifestError(f"{ictx}.period_ns must be > 0")
 
+        iface_drv_clk = str(raw_iface.get("driver_clock", "") or "").strip()
+        iface_rcv_clk = str(raw_iface.get("receiver_clock", "") or "").strip()
+        iface_clk_rel = str(raw_iface.get("clock_relationship", "") or "").strip().lower()
+        iface_cdc_sync = str(raw_iface.get("cdc_synchronizer", "") or "").strip()
+        iface_max_cdc = None
+        if raw_iface.get("max_cdc_delay_ns") is not None:
+            iface_max_cdc = _require_num(raw_iface, "max_cdc_delay_ns", ictx)
+
         raw_scenarios = raw_iface.get("scenarios")
         if not isinstance(raw_scenarios, list) or not raw_scenarios:
             raise BudgetManifestError(f"{ictx}.scenarios must be a non-empty list")
@@ -461,6 +488,24 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
                 if sc_period <= 0:
                     raise BudgetManifestError(f"{sctx}.period_ns must be > 0")
 
+            drv_clk = str(drv.get("clock", "") or raw_sc.get("driver_clock", "") or "").strip()
+            rcv_clk = str(rcv.get("clock", "") or raw_sc.get("receiver_clock", "") or "").strip()
+            drv_per = None
+            if drv.get("period_ns") is not None:
+                drv_per = _require_num(drv, "period_ns", f"{sctx}.driver")
+                if drv_per <= 0:
+                    raise BudgetManifestError(f"{sctx}.driver.period_ns must be > 0")
+            rcv_per = None
+            if rcv.get("period_ns") is not None:
+                rcv_per = _require_num(rcv, "period_ns", f"{sctx}.receiver")
+                if rcv_per <= 0:
+                    raise BudgetManifestError(f"{sctx}.receiver.period_ns must be > 0")
+            clk_rel = str(raw_sc.get("clock_relationship", "") or "").strip().lower()
+            cdc_sync = str(raw_sc.get("cdc_synchronizer", "") or "").strip()
+            max_cdc = None
+            if raw_sc.get("max_cdc_delay_ns") is not None:
+                max_cdc = _require_num(raw_sc, "max_cdc_delay_ns", sctx)
+
             scenarios.append(
                 BudgetScenario(
                     scenario=sc_name,
@@ -475,6 +520,13 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
                     clock=sc_clock,
                     period_ns=sc_period,
                     corner=corner,
+                    driver_clock=drv_clk,
+                    receiver_clock=rcv_clk,
+                    driver_period_ns=drv_per,
+                    receiver_period_ns=rcv_per,
+                    clock_relationship=clk_rel,
+                    cdc_synchronizer=cdc_sync,
+                    max_cdc_delay_ns=max_cdc,
                 )
             )
 
@@ -486,6 +538,11 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
                 clock=clock,
                 period_ns=period_ns,
                 scenarios=tuple(scenarios),
+                driver_clock=iface_drv_clk,
+                receiver_clock=iface_rcv_clk,
+                clock_relationship=iface_clk_rel,
+                cdc_synchronizer=iface_cdc_sync,
+                max_cdc_delay_ns=iface_max_cdc,
             )
         )
 
@@ -495,6 +552,12 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
             raise BudgetManifestError("budget manifest 'chip' must be a string")
         chip_name = data["chip"].strip()
 
+    clock_domains = data.get("clocks") if isinstance(data.get("clocks"), dict) else {}
+    clock_groups = data.get("clock_groups") if isinstance(data.get("clock_groups"), list) else []
+    resets = data.get("resets") if isinstance(data.get("resets"), list) else []
+    scan_config = data.get("scan") if isinstance(data.get("scan"), dict) else {}
+    cdc_val = bool(data.get("cdc_validation", False))
+
     return BudgetManifest(
         blocks=blocks,
         interfaces=interfaces,
@@ -503,6 +566,11 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
         chip=chip_name,
         scenarios=scenario_defs,
         scenario_blocks=scenario_blocks,
+        clock_domains=dict(clock_domains),
+        clock_groups=list(clock_groups),
+        resets=list(resets),
+        scan_config=dict(scan_config),
+        cdc_validation=cdc_val,
     )
 
 
@@ -716,6 +784,12 @@ def validate_io_budgets(
     *,
     required_scenarios: Optional[Sequence[str]] = None,
     scenario_filter: Optional[str] = None,
+    context: Any = None,
+    block_instances: Optional[Dict[str, str]] = None,
+    rtl_info: Any = None,
+    validation_source: str = "manifest_only",
+    compare_manifest_ctx: Any = None,
+    check_cdc: bool = False,
 ) -> BudgetValidationReport:
     """Validate all interface scenarios against per-scenario block SDCs and timing closure."""
     sdc_cache: Dict[str, List[SdcIoDelay]] = {}
@@ -764,12 +838,14 @@ def validate_io_budgets(
             rcv_pool = _get_block_delays(iface.receiver_block, sc.scenario)
 
             clk = sc.clock or iface.clock
+            drv_clk = sc.driver_clock or iface.driver_clock or clk
+            rcv_clk = sc.receiver_clock or iface.receiver_clock or clk
             period = sc.period_ns if sc.period_ns is not None else iface.period_ns
             corner = sc.corner or _infer_corner(sc.scenario, sc.mode)
             sc_findings: List[BudgetFinding] = []
 
-            drv_hits = _matching_delays(drv_pool, "output", sc.driver_port, clk, sc.check)
-            rcv_hits = _matching_delays(rcv_pool, "input", sc.receiver_port, clk, sc.check)
+            drv_hits = _matching_delays(drv_pool, "output", sc.driver_port, drv_clk, sc.check)
+            rcv_hits = _matching_delays(rcv_pool, "input", sc.receiver_port, rcv_clk, sc.check)
             drv_vals = tuple(h.delay_ns for h in drv_hits)
             rcv_vals = tuple(h.delay_ns for h in rcv_hits)
 
@@ -784,10 +860,10 @@ def validate_io_budgets(
                         check=sc.check,
                         message=(
                             f"missing driver set_output_delay in '{iface.driver_block}' "
-                            f"for port '{sc.driver_port}' on clock '{clk}' ({sc.check})"
+                            f"for port '{sc.driver_port}' on clock '{drv_clk}' ({sc.check})"
                         ),
                         port=sc.driver_port,
-                        clock=clk,
+                        clock=drv_clk,
                         expected_value=f"{sc.driver_delay_ns:g}ns",
                         actual_value="missing",
                         delta="N/A",
@@ -828,10 +904,10 @@ def validate_io_budgets(
                         check=sc.check,
                         message=(
                             f"missing receiver set_input_delay in '{iface.receiver_block}' "
-                            f"for port '{sc.receiver_port}' on clock '{clk}' ({sc.check})"
+                            f"for port '{sc.receiver_port}' on clock '{rcv_clk}' ({sc.check})"
                         ),
                         port=sc.receiver_port,
-                        clock=clk,
+                        clock=rcv_clk,
                         expected_value=f"{sc.receiver_delay_ns:g}ns",
                         actual_value="missing",
                         delta="N/A",
@@ -1001,13 +1077,43 @@ def validate_io_budgets(
 
     passed_checks = sum(1 for r in results if r.passed)
     failed_checks = len(results) - passed_checks
+    net_rep = None
+    if context is not None:
+        from rta.engine.budget.netlist_validation import validate_budget_against_netlist
+        net_rep = validate_budget_against_netlist(
+            manifest,
+            context,
+            block_instances=block_instances,
+            rtl_info=rtl_info,
+            validation_source=validation_source,
+            compare_manifest_ctx=compare_manifest_ctx,
+        )
+        all_findings.extend(net_rep.findings)
+
+    from rta.engine.budget.cdc_validation import validate_budget_cdc
+    cdc_rep = validate_budget_cdc(
+        manifest,
+        sdc_texts=sdc_texts,
+        scenario_filter=scenario_filter,
+        context=context,
+        rtl_info=rtl_info,
+        strict=check_cdc,
+    )
+    all_findings.extend(cdc_rep.findings)
+
     return BudgetValidationReport(
-        passed=(failed_checks == 0),
+        passed=(
+            failed_checks == 0
+            and (net_rep is None or net_rep.passed)
+            and cdc_rep.passed
+        ),
         total_checks=len(results),
         passed_checks=passed_checks,
         failed_checks=failed_checks,
         results=results,
         findings=all_findings,
+        netlist_report=net_rep,
+        cdc_report=cdc_rep,
     )
 
 
@@ -1047,6 +1153,66 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
         )
         for f in r.findings:
             lines.append(f"         [{f.code}] {f.message}")
+    if report.netlist_report is not None:
+        nr = report.netlist_report
+        n_tag = "PASS" if nr.passed else "FAIL"
+        lines.append("-" * 72)
+        src_lbl = {
+            "real_rtl": "Real RTL",
+            "manifest_only": "Modeled Manifest Only",
+            "both": "Real RTL + Modeled Manifest Comparison",
+        }.get(getattr(nr, "validation_source", "manifest_only"), "Manifest")
+        lines.append(
+            f"  Netlist Structural & Connectivity ({nr.top_module} | {src_lbl}) — {n_tag} "
+            f"({len(nr.checks)} interfaces, {len(nr.findings)} errors)"
+        )
+        if getattr(nr, "rtl_files", None):
+            lines.append(f"    RTL sources analyzed: {len(nr.rtl_files)} files")
+        for chk in nr.checks:
+            ctag = "OK" if chk.connected else "FAIL"
+            nets = ", ".join(chk.shared_nets) or "none"
+            lines.append(
+                f"    [{ctag}] {chk.interface}: "
+                f"{', '.join(chk.driver.matched_objects) or 'UNRESOLVED'} -> "
+                f"{', '.join(chk.receiver.matched_objects) or 'UNRESOLVED'} (nets: {nets})"
+            )
+        mc = getattr(nr, "manifest_comparison", None)
+        if mc is not None:
+            mc_tag = "MATCH" if mc.matched else f"MISMATCH ({len(mc.differences)} differences)"
+            lines.append(f"    Manifest vs Real RTL: {mc_tag}")
+        for f in nr.findings:
+            lines.append(f"    [{f.code}] {f.message}")
+    cdc_rep = getattr(report, "cdc_report", None)
+    if cdc_rep is not None and (
+        cdc_rep.strict_mode
+        or cdc_rep.findings
+        or any(ic.driver_clock != ic.receiver_clock for ic in cdc_rep.interface_checks)
+    ):
+        c_tag = "PASS" if cdc_rep.passed else "FAIL"
+        lines.append("-" * 72)
+        lines.append(
+            f"  Clock-Domain & CDC Validation — {c_tag} "
+            f"(clocks={len(cdc_rep.clocks_discovered)}, groups={len(cdc_rep.declared_clock_groups)}, "
+            f"missing_groups={len(cdc_rep.missing_clock_groups)}, violations={len(cdc_rep.findings)})"
+        )
+        for ic in cdc_rep.interface_checks:
+            itag = "OK" if ic.passed else "FAIL"
+            lines.append(
+                f"    [{itag}] {ic.interface} ({ic.scenario}): {ic.driver_clock} -> {ic.receiver_clock} "
+                f"[{ic.relationship}, group={'yes' if ic.clock_group_covered else 'no'}, eff={ic.effective_period_ns:g}ns]"
+            )
+        for rc in cdc_rep.reset_checks:
+            lines.append(
+                f"    [RST:{rc.get('status', '?')}] {rc.get('reset')}: "
+                f"sync={rc.get('synchronizer')} sdc={rc.get('sdc_constrained')}"
+            )
+        for sc_c in cdc_rep.scan_checks:
+            lines.append(
+                f"    [SCAN:{sc_c.get('status', '?')}] signal={sc_c.get('scan_signal')} "
+                f"clock={sc_c.get('scan_clock')}"
+            )
+        for f in cdc_rep.findings:
+            lines.append(f"    [{f.code}] {f.message}")
     return "\n".join(lines)
 
 
@@ -1549,6 +1715,7 @@ def render_budget_html(
     include_timestamp: bool = False,
     waiver_report: Any = None,
     gate_result: Optional[Dict[str, Any]] = None,
+    sta_proposal: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Render a self-contained offline HTML report for a budget validation run."""
     from rta.engine.budget.budget_html import render_budget_html as _render
@@ -1562,4 +1729,27 @@ def render_budget_html(
         include_timestamp=include_timestamp,
         waiver_report=waiver_report,
         gate_result=gate_result,
+        sta_proposal=sta_proposal,
+    )
+
+
+def validate_budget_against_netlist(
+    manifest: BudgetManifest,
+    ctx: Any,
+    *,
+    block_instances: Optional[Dict[str, str]] = None,
+    rtl_info: Any = None,
+    validation_source: str = "manifest_only",
+    compare_manifest_ctx: Any = None,
+):
+    """Validate budget blocks, ports/pins, wildcards, and cross-block connectivity."""
+    from rta.engine.budget.netlist_validation import validate_budget_against_netlist as _val
+
+    return _val(
+        manifest,
+        ctx,
+        block_instances=block_instances,
+        rtl_info=rtl_info,
+        validation_source=validation_source,
+        compare_manifest_ctx=compare_manifest_ctx,
     )

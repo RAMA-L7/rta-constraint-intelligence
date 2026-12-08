@@ -147,6 +147,7 @@ def render_budget_html(
     include_timestamp: bool = False,
     waiver_report: Any = None,
     gate_result: Optional[Dict[str, Any]] = None,
+    sta_proposal: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Render a self-contained offline HTML report for a hierarchical I/O budget run."""
     chip_label = chip or getattr(manifest, "chip", "") or "(unspecified)"
@@ -478,6 +479,273 @@ def render_budget_html(
             f"<p style='font-size:13px;color:#334155;'>{_esc(g_reasons)}</p></div>"
         )
 
+    sta_html = ""
+    if sta_proposal:
+        sta_sum = sta_proposal.get("summary", {})
+        overall_app = str(sta_proposal.get("approval_status", "proposed")).upper()
+        app_cls = {
+            "APPROVED": "pill-pass",
+            "REJECTED": "pill-fail",
+            "PROPOSED": "pill-waived",
+        }.get(overall_app, "pill-waived")
+        app_pill = f"<span class='pill {app_cls}'>{_esc(overall_app)}</span>"
+        sta_rows: List[str] = []
+        for p in sta_proposal.get("proposals", []):
+            fb_st = str(p.get("feedback_status", "missing_feedback"))
+            fb_pill_cls = {
+                "matched": "pill-pass",
+                "missing_feedback": "pill-missing",
+                "conflict": "pill-fail",
+            }.get(fb_st, "pill-missing")
+            fb_pill = f"<span class='pill {fb_pill_cls}'>{_esc(fb_st.upper())}</span>"
+
+            p_app = str(p.get("approval_status", overall_app)).upper()
+            p_app_cls = {
+                "APPROVED": "pill-pass",
+                "REJECTED": "pill-fail",
+                "PROPOSED": "pill-waived",
+            }.get(p_app, "pill-waived")
+            p_app_pill = f"<span class='pill {p_app_cls}'>{_esc(p_app)}</span>"
+
+            cur = p.get("current_budget", {})
+            prop = p.get("proposed_budget", {})
+            sta_act = p.get("sta_actual") or {}
+            if p.get("revision_needed"):
+                rev_cell = (
+                    f"<strong>drv {prop.get('driver_delay_ns', 0):g}ns / "
+                    f"rcv {prop.get('receiver_delay_ns', 0):g}ns</strong>"
+                )
+            else:
+                rev_cell = "<span style='color:#64748b'>No revision needed</span>"
+
+            sta_slack_disp = (
+                f"{sta_act['worst_slack_ns']:+.3f}ns"
+                if isinstance(sta_act.get("worst_slack_ns"), (int, float))
+                else "N/A"
+            )
+            worst_p = p.get("worst_path") or "-"
+            sta_rows.append(
+                f"<tr>"
+                f"<td><code>{_esc(p.get('interface'))}</code><br>"
+                f"<span style='font-size:11px;color:#64748b'>{_esc(p.get('scenario'))} ({_esc(p.get('check'))})</span></td>"
+                f"<td>{fb_pill}</td>"
+                f"<td class='num-cell'>drv {cur.get('driver_delay_ns', 0):g}ns<br>rcv {cur.get('receiver_delay_ns', 0):g}ns<br>margin {cur.get('margin_ns', 0):g}ns</td>"
+                f"<td class='num-cell'>{_esc(sta_slack_disp)}</td>"
+                f"<td class='num-cell'>{p.get('utilization_pct', 0.0):.1f}%</td>"
+                f"<td class='num-cell'>{p.get('remaining_margin_ns', 0.0):+.3f}ns</td>"
+                f"<td class='num-cell'>{rev_cell}<br><span style='font-size:11px;color:#64748b'>slack {p.get('slack_before_ns', 0.0):+.3f} &rarr; {p.get('slack_after_ns', 0.0):+.3f}ns</span></td>"
+                f"<td><code>{_esc(worst_p)}</code></td>"
+                f"<td>{p_app_pill}<br><span style='font-size:11px;color:#475569'>{_esc(p.get('change_reason', ''))}</span></td>"
+                f"</tr>"
+            )
+        dec_note = ""
+        if sta_proposal.get("decision_reason"):
+            dec_note = f"<p style='font-size:12px;color:#334155;margin-bottom:8px;'><strong>Decision note:</strong> {_esc(sta_proposal['decision_reason'])}</p>"
+        sta_html = (
+            f"<div class='section'>"
+            f"<div class='section-title'>STA Feedback &amp; Proposed Budget Revisions {app_pill}</div>"
+            f"<p style='font-size:13px;color:#334155;margin-bottom:8px;'>"
+            f"Matched: <strong>{sta_sum.get('matched', 0)}/{sta_sum.get('total_pairs', 0)}</strong> &middot; "
+            f"Missing feedback: <strong>{sta_sum.get('missing_feedback', 0)}</strong> &middot; "
+            f"Conflicts: <strong>{sta_sum.get('conflicts', 0)}</strong> &middot; "
+            f"Revisions proposed: <strong>{sta_sum.get('revisions_proposed', 0)}</strong>"
+            f"</p>{dec_note}"
+            f"<div class='table-wrap'><table><thead><tr>"
+            f"<th>Interface / Scenario</th><th>STA Status</th><th>Current Budget</th>"
+            f"<th>STA Slack</th><th>Utilization</th><th>Remaining Margin</th>"
+            f"<th>Proposed Revision</th><th>Worst Path</th><th>Approval &amp; Reason</th>"
+            f"</tr></thead><tbody>{''.join(sta_rows)}</tbody></table></div>"
+            f"</div>"
+        )
+
+    netlist_html = ""
+    net_rep = getattr(report, "netlist_report", None)
+    if net_rep is not None:
+        n_pill = _status_pill("PASS" if net_rep.passed else "FAIL")
+        vsrc = getattr(net_rep, "validation_source", "manifest_only")
+        vsrc_badge = {
+            "real_rtl": "<span class='pill pill-pass'>REAL RTL</span>",
+            "both": "<span class='pill pill-pass'>REAL RTL + MANIFEST</span>",
+            "manifest_only": "<span class='pill pill-waived'>MANIFEST ONLY</span>",
+        }.get(vsrc, f"<span class='pill pill-waived'>{_esc(vsrc.upper())}</span>")
+
+        rtl_files = getattr(net_rep, "rtl_files", []) or []
+        gen_insts = getattr(net_rep, "generated_instances", []) or []
+        rtl_meta_html = ""
+        if rtl_files:
+            file_items = "".join(f"<li><code>{_esc(rf)}</code></li>" for rf in rtl_files[:250])
+            rtl_meta_html = (
+                f"<details style='margin:6px 0 10px 0;font-size:12px;color:#334155;'>"
+                f"<summary style='cursor:pointer;font-weight:600;'>"
+                f"Real RTL source files analyzed ({len(rtl_files)}) &middot; "
+                f"Generated instances elaborated ({len(gen_insts)})"
+                f"</summary>"
+                f"<ul style='margin:6px 0 0 18px;columns:2;'>{file_items}</ul>"
+                f"</details>"
+            )
+
+        hier_rows: List[str] = []
+        for bname, rb in sorted(net_rep.resolved_blocks.items()):
+            role_lbl = "TOP" if rb.is_top else "BLOCK"
+            ipaths = ", ".join(rb.instance_paths) if rb.instance_paths else rb.module
+            hier_rows.append(
+                f"<tr>"
+                f"<td><code>{_esc(bname)}</code></td>"
+                f"<td>{_esc(role_lbl)}</td>"
+                f"<td><code>{_esc(rb.module)}</code></td>"
+                f"<td><code>{_esc(ipaths)}</code></td>"
+                f"</tr>"
+            )
+        hier_html = (
+            f"<div class='table-wrap' style='margin-bottom:12px;'><table><thead><tr>"
+            f"<th>Budget Block</th><th>Scope</th><th>Resolved Module(s)</th><th>Resolved Hierarchy Path(s)</th>"
+            f"</tr></thead><tbody>{''.join(hier_rows)}</tbody></table></div>"
+        )
+
+        n_rows: List[str] = []
+        for chk in net_rep.checks:
+            c_pill = _status_pill("PASS" if chk.connected else "FAIL")
+            drv_objs = ", ".join(chk.driver.matched_objects) or "UNRESOLVED"
+            rcv_objs = ", ".join(chk.receiver.matched_objects) or "UNRESOLVED"
+            nets_disp = ", ".join(chk.shared_nets) or (
+                f"drv={list(chk.driver.connected_nets)} vs rcv={list(chk.receiver.connected_nets)}"
+            )
+            n_rows.append(
+                f"<tr>"
+                f"<td><code>{_esc(chk.interface)}</code></td>"
+                f"<td><code>{_esc(chk.driver_block)}</code> &rarr; <code>{_esc(chk.receiver_block)}</code></td>"
+                f"<td><code>{_esc(drv_objs)}</code></td>"
+                f"<td><code>{_esc(rcv_objs)}</code></td>"
+                f"<td><code>{_esc(nets_disp)}</code></td>"
+                f"<td>{c_pill}</td>"
+                f"</tr>"
+            )
+
+        cmp_html = ""
+        mc = getattr(net_rep, "manifest_comparison", None)
+        if mc is not None:
+            mc_pill = (
+                "<span class='pill pill-pass'>MATCH</span>"
+                if mc.matched
+                else f"<span class='pill pill-fail'>MISMATCH ({len(mc.differences)})</span>"
+            )
+            if mc.differences:
+                cmp_rows: List[str] = []
+                for d in mc.differences:
+                    cmp_rows.append(
+                        f"<tr>"
+                        f"<td><code>{_esc(d.category)}</code></td>"
+                        f"<td><code>{_esc(d.object_id)}</code></td>"
+                        f"<td><code>{_esc(d.manifest_value)}</code></td>"
+                        f"<td><code>{_esc(d.rtl_value)}</code></td>"
+                        f"<td>{_esc(d.message)}</td>"
+                        f"</tr>"
+                    )
+                cmp_body = (
+                    f"<div class='table-wrap'><table><thead><tr>"
+                    f"<th>Category</th><th>Object</th><th>Modeled Manifest</th>"
+                    f"<th>Real RTL</th><th>Difference</th>"
+                    f"</tr></thead><tbody>{''.join(cmp_rows)}</tbody></table></div>"
+                )
+            else:
+                cmp_body = "<p class='empty-state'>Modeled netlist manifest matches real RTL across all checked modules, instances, ports, directions, bus ranges, and connectivity.</p>"
+            cmp_html = (
+                f"<div style='margin-top:14px;'>"
+                f"<div style='font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;'>"
+                f"Manifest vs Real RTL Comparison {mc_pill}</div>"
+                f"{cmp_body}</div>"
+            )
+
+        netlist_html = (
+            f"<div class='section'>"
+            f"<div class='section-title'>Netlist Structural &amp; Connectivity Verification "
+            f"({_esc(net_rep.top_module)}) {vsrc_badge} {n_pill}</div>"
+            f"{rtl_meta_html}"
+            f"{hier_html}"
+            f"<div class='table-wrap'><table><thead><tr>"
+            f"<th>Interface</th><th>Blocks</th><th>Resolved Driver</th>"
+            f"<th>Resolved Receiver</th><th>Connecting Net(s)</th><th>Connectivity</th>"
+            f"</tr></thead><tbody>{''.join(n_rows)}</tbody></table></div>"
+            f"{cmp_html}"
+            f"</div>"
+        )
+
+    cdc_html = ""
+    cdc_rep = getattr(report, "cdc_report", None)
+    if cdc_rep is not None and (
+        cdc_rep.strict_mode
+        or cdc_rep.findings
+        or any(ic.driver_clock != ic.receiver_clock for ic in cdc_rep.interface_checks)
+    ):
+        cdc_pill = _status_pill("PASS" if cdc_rep.passed else "FAIL")
+        mode_badge = (
+            "<span class='pill pill-pass'>STRICT CDC</span>"
+            if cdc_rep.strict_mode
+            else "<span class='pill pill-waived'>AUTO CDC CHECK</span>"
+        )
+        cdc_rows: List[str] = []
+        for ic in cdc_rep.interface_checks:
+            ipill = _status_pill("PASS" if ic.passed else "FAIL")
+            dp = f"{ic.driver_period_ns:g}ns" if ic.driver_period_ns is not None else "-"
+            rp = f"{ic.receiver_period_ns:g}ns" if ic.receiver_period_ns is not None else "-"
+            cdc_rows.append(
+                f"<tr>"
+                f"<td><code>{_esc(ic.interface)}</code></td>"
+                f"<td><code>{_esc(ic.scenario)}</code></td>"
+                f"<td><code>{_esc(ic.driver_clock)}</code> ({_esc(dp)})</td>"
+                f"<td><code>{_esc(ic.receiver_clock)}</code> ({_esc(rp)})</td>"
+                f"<td>{_esc(ic.relationship)}</td>"
+                f"<td>{'Yes' if ic.clock_group_covered else 'No'}</td>"
+                f"<td><code>{_esc(ic.synchronizer or '-')}</code></td>"
+                f"<td>{ipill}</td>"
+                f"</tr>"
+            )
+        rst_html = ""
+        if cdc_rep.reset_checks:
+            r_rows = "".join(
+                f"<tr><td><code>{_esc(r.get('reset', ''))}</code></td>"
+                f"<td><code>{_esc(r.get('synchronizer', ''))}</code></td>"
+                f"<td>{'Yes' if r.get('sdc_constrained') else 'No'}</td>"
+                f"<td>{_status_pill(str(r.get('status', 'FAIL')))}</td></tr>"
+                for r in cdc_rep.reset_checks
+            )
+            rst_html = (
+                f"<div style='margin-top:10px;'><strong style='font-size:12px;'>Reset Synchronization Checks</strong>"
+                f"<div class='table-wrap'><table><thead><tr>"
+                f"<th>Reset</th><th>Synchronizer</th><th>SDC Exception</th><th>Status</th>"
+                f"</tr></thead><tbody>{r_rows}</tbody></table></div></div>"
+            )
+        scan_html = ""
+        if cdc_rep.scan_checks:
+            s_rows = "".join(
+                f"<tr><td><code>{_esc(s.get('scan_signal', ''))}</code></td>"
+                f"<td><code>{_esc(s.get('scan_clock', ''))}</code></td>"
+                f"<td><code>{_esc(', '.join(f'{k}={chr(47).join(v)}' for k, v in sorted((s.get('case_analysis_signals') or {}).items())) or 'none')}</code></td>"
+                f"<td>{_status_pill(str(s.get('status', 'FAIL')))}</td></tr>"
+                for s in cdc_rep.scan_checks
+            )
+            scan_html = (
+                f"<div style='margin-top:10px;'><strong style='font-size:12px;'>Scan-Mode Clocking Checks</strong>"
+                f"<div class='table-wrap'><table><thead><tr>"
+                f"<th>DFT / Scan Signal</th><th>Scan Clock</th><th>Case Analysis</th><th>Status</th>"
+                f"</tr></thead><tbody>{s_rows}</tbody></table></div></div>"
+            )
+        cdc_html = (
+            f"<div class='section'>"
+            f"<div class='section-title'>Clock-Domain &amp; CDC Validation {mode_badge} {cdc_pill}</div>"
+            f"<p style='font-size:12px;color:#475569;margin-bottom:8px;'>"
+            f"Clocks: <strong>{len(cdc_rep.clocks_discovered)}</strong> &middot; "
+            f"Declared clock groups: <strong>{len(cdc_rep.declared_clock_groups)}</strong> &middot; "
+            f"Missing clock groups: <strong>{len(cdc_rep.missing_clock_groups)}</strong> &middot; "
+            f"CDC violations: <strong>{len(cdc_rep.findings)}</strong></p>"
+            f"<div class='table-wrap'><table><thead><tr>"
+            f"<th>Interface</th><th>Scenario</th><th>Driver Clock</th><th>Receiver Clock</th>"
+            f"<th>Relationship</th><th>Clock Group</th><th>Synchronizer</th><th>Status</th>"
+            f"</tr></thead><tbody>{''.join(cdc_rows)}</tbody></table></div>"
+            f"{rst_html}{scan_html}"
+            f"</div>"
+        )
+
     # 7. Footer
     input_files_list = [budget_file] + [
         f"{b}: {p}" for b, p in sorted(manifest.blocks.items())
@@ -505,6 +773,9 @@ def render_budget_html(
 {gate_html}
 {matrix_html}
 {per_scenario_html}
+{sta_html}
+{netlist_html}
+{cdc_html}
 {details_html}
 {violations_html}
 {coverage_html}

@@ -771,6 +771,140 @@ def cmd_budget(args):
         validate_io_budgets,
     )
 
+    action = getattr(args, "action", None)
+    if action == "update-from-sta":
+        from sta_feedback import (
+            StaFeedbackError,
+            analyze_sta_feedback,
+            format_proposal_text,
+            load_sta_feedback,
+        )
+
+        manifest_flag = getattr(args, "manifest", "") or ""
+        manifest_pos = getattr(args, "manifest_pos", "") or ""
+        manifest_path = manifest_flag or manifest_pos
+        if not manifest_path:
+            fatal("budget update-from-sta: --manifest FILE is required", code=2)
+        feedback_path = getattr(args, "feedback", "") or ""
+        if not feedback_path:
+            fatal("budget update-from-sta: --feedback FILE is required", code=2)
+
+        try:
+            manifest = load_budget_manifest(manifest_path, require_sdcs=True)
+            report = validate_io_budgets(manifest)
+            records = load_sta_feedback(feedback_path)
+            proposal = analyze_sta_feedback(
+                manifest,
+                records,
+                budget_report=report,
+                manifest_path=manifest_path,
+                feedback_path=feedback_path,
+            )
+        except (BudgetManifestError, StaFeedbackError) as e:
+            fatal(f"budget update-from-sta: {e}", code=2)
+
+        if args.format == "html":
+            html_doc = render_budget_html(
+                manifest,
+                report,
+                manifest_path=manifest_path,
+                chip=getattr(args, "chip", "") or "",
+                include_timestamp=getattr(args, "include_timestamp", False),
+                sta_proposal=proposal,
+            )
+            out = OutputWriter(args.output)
+            out.write(html_doc)
+            out.flush()
+            if getattr(args, "open", False) and args.output:
+                webbrowser.open(Path(args.output).resolve().as_uri())
+        elif args.output:
+            try:
+                Path(args.output).write_text(_json.dumps(proposal, indent=2) + "\n", encoding="utf-8")
+            except OSError as e:
+                fatal(f"cannot write proposal '{args.output}': {e}", code=2)
+            if args.format == "json":
+                print(_json.dumps(proposal, indent=2))
+            else:
+                print(format_proposal_text(proposal))
+        else:
+            if args.format == "json":
+                print(_json.dumps(proposal, indent=2))
+            else:
+                print(format_proposal_text(proposal))
+        sys.exit(1 if proposal["summary"]["conflicts"] > 0 else 0)
+
+    if action == "approve":
+        from sta_feedback import StaFeedbackError, approve_proposal, format_proposal_text, load_proposal
+
+        proposal_path = getattr(args, "proposal", "") or getattr(args, "manifest_pos", "") or ""
+        if not proposal_path:
+            fatal("budget approve: --proposal FILE is required", code=2)
+        try:
+            proposal = load_proposal(proposal_path)
+        except StaFeedbackError as e:
+            fatal(f"budget approve: {e}", code=2)
+
+        confirmed = bool(getattr(args, "confirm", False) or getattr(args, "yes", False))
+        if not confirmed:
+            if sys.stdin.isatty():
+                rev_cnt = proposal.get("summary", {}).get("revisions_proposed", 0)
+                target_lbl = getattr(args, "output", "") or getattr(args, "manifest", "") or proposal.get("source_manifest", "")
+                ans = input(f"Apply {rev_cnt} proposed budget revision(s) to '{target_lbl}'? [y/N]: ").strip().lower()
+                if ans in ("y", "yes"):
+                    confirmed = True
+                else:
+                    print("Approval cancelled; original budget unchanged.")
+                    sys.exit(1)
+            else:
+                fatal("budget approve: explicit confirmation required (re-run with --confirm)", code=2)
+
+        target_manifest = getattr(args, "output", "") or getattr(args, "manifest", "") or proposal.get("source_manifest", "")
+        try:
+            updated = approve_proposal(
+                proposal,
+                confirm=confirmed,
+                approver=getattr(args, "approver", "") or "",
+                reason=getattr(args, "reason", "") or "",
+                target_manifest_path=target_manifest,
+                proposal_path=proposal_path,
+            )
+        except StaFeedbackError as e:
+            fatal(f"budget approve: {e}", code=2)
+
+        if args.format == "json":
+            print(_json.dumps(updated, indent=2))
+        else:
+            print(f"Approved proposal '{proposal_path}' -> updated budget '{target_manifest}'.")
+            print(format_proposal_text(updated))
+        sys.exit(0)
+
+    if action == "reject":
+        from sta_feedback import StaFeedbackError, format_proposal_text, load_proposal, reject_proposal
+
+        proposal_path = getattr(args, "proposal", "") or getattr(args, "manifest_pos", "") or ""
+        if not proposal_path:
+            fatal("budget reject: --proposal FILE is required", code=2)
+        reason = getattr(args, "reason", "") or ""
+        if not reason.strip():
+            fatal("budget reject: --reason TEXT is required", code=2)
+        try:
+            proposal = load_proposal(proposal_path)
+            updated = reject_proposal(
+                proposal,
+                reason=reason,
+                reviewer=getattr(args, "reviewer", "") or "",
+                proposal_path=getattr(args, "output", "") or proposal_path,
+            )
+        except StaFeedbackError as e:
+            fatal(f"budget reject: {e}", code=2)
+
+        if args.format == "json":
+            print(_json.dumps(updated, indent=2))
+        else:
+            print(f"Rejected proposal '{proposal_path}'; original budget unchanged.")
+            print(format_proposal_text(updated))
+        sys.exit(0)
+
     manifest_flag = getattr(args, "manifest", "") or ""
     manifest_pos = getattr(args, "manifest_pos", "") or ""
     if manifest_flag and manifest_pos and manifest_flag != manifest_pos:
@@ -816,11 +950,68 @@ def cmd_budget(args):
 
     sc_filter = (getattr(args, "scenario", "") or "").strip() or None
 
+    rtl_fileset_path = (getattr(args, "rtl_fileset", "") or "").strip()
+    compare_manifest_path = (getattr(args, "compare_manifest", "") or "").strip()
+    netlist_file_arg = getattr(args, "netlist", None)
+    netlist_manifest_arg = (getattr(args, "netlist_manifest", "") or "").strip()
+
+    design_ctx = None
+    rtl_info = None
+    compare_ctx = None
+    validation_source = "manifest_only"
+
+    if rtl_fileset_path:
+        if netlist_file_arg is not None:
+            try:
+                netlist_file_arg.close()
+            except Exception:
+                pass
+            fatal("budget: cannot combine --rtl-fileset with --netlist", code=2)
+        if compare_manifest_path and netlist_manifest_arg and compare_manifest_path != netlist_manifest_arg:
+            fatal("budget: specify at most one modeled manifest via --compare-manifest or --netlist-manifest", code=2)
+
+        from rta.engine.budget.rtl_netlist import RtlFilesetError, elaborate_rtl_fileset, load_rtl_fileset
+        try:
+            fs = load_rtl_fileset(rtl_fileset_path, top_override=getattr(args, "top", "") or "")
+            design_ctx, rtl_info = elaborate_rtl_fileset(fs)
+        except RtlFilesetError as e:
+            fatal(f"budget: {e}", code=2)
+        validation_source = "real_rtl"
+
+        cmp_path = compare_manifest_path or netlist_manifest_arg
+        if cmp_path:
+            from design_context import NetlistManifestError, load_netlist_manifest
+            try:
+                compare_ctx = load_netlist_manifest(cmp_path)
+            except (NetlistManifestError, ValueError) as e:
+                fatal(f"compare manifest: {e}", code=2)
+            validation_source = "both"
+    else:
+        design_ctx, _design_note = _load_design_context(args)
+        if netlist_file_arg is not None:
+            validation_source = "real_rtl"
+        if compare_manifest_path:
+            if design_ctx is None or netlist_file_arg is None:
+                fatal("budget: --compare-manifest requires --rtl-fileset or --netlist", code=2)
+            from design_context import NetlistManifestError, load_netlist_manifest
+            try:
+                compare_ctx = load_netlist_manifest(compare_manifest_path)
+            except (NetlistManifestError, ValueError) as e:
+                fatal(f"compare manifest: {e}", code=2)
+            validation_source = "both"
+
+    check_cdc = bool(getattr(args, "check_cdc", False) or action == "cdc")
+
     try:
         report = validate_io_budgets(
             manifest,
             required_scenarios=req_scenarios,
             scenario_filter=sc_filter,
+            context=design_ctx,
+            rtl_info=rtl_info,
+            validation_source=validation_source,
+            compare_manifest_ctx=compare_ctx,
+            check_cdc=check_cdc,
         )
     except BudgetManifestError as e:
         fatal(f"budget: {e}", code=2)
@@ -869,6 +1060,29 @@ def cmd_budget(args):
         except BudgetManifestError as e:
             fatal(f"budget: {e}", code=2)
 
+    sta_proposal = None
+    proposal_arg = getattr(args, "proposal", "") or ""
+    feedback_arg = getattr(args, "feedback", "") or ""
+    if proposal_arg:
+        from sta_feedback import StaFeedbackError, load_proposal
+        try:
+            sta_proposal = load_proposal(proposal_arg)
+        except StaFeedbackError as e:
+            fatal(f"budget: {e}", code=2)
+    elif feedback_arg:
+        from sta_feedback import StaFeedbackError, analyze_sta_feedback, load_sta_feedback
+        try:
+            records = load_sta_feedback(feedback_arg)
+            sta_proposal = analyze_sta_feedback(
+                manifest,
+                records,
+                budget_report=report,
+                manifest_path=manifest_path,
+                feedback_path=feedback_arg,
+            )
+        except StaFeedbackError as e:
+            fatal(f"budget: {e}", code=2)
+
     if args.format == "html":
         html_doc = render_budget_html(
             manifest,
@@ -878,6 +1092,7 @@ def cmd_budget(args):
             include_timestamp=getattr(args, "include_timestamp", False),
             waiver_report=waiver_report,
             gate_result=gate_result,
+            sta_proposal=sta_proposal,
         )
         target_path = args.output
         if open_browser and not target_path:
@@ -900,12 +1115,23 @@ def cmd_budget(args):
             webbrowser.open(Path(target_path).resolve().as_uri())
     elif args.format == "json":
         payload = report.to_dict()
+        if report.netlist_report is not None:
+            payload["netlist_validation"] = report.netlist_report.to_dict()
+        if getattr(report, "cdc_report", None) is not None and (
+            check_cdc
+            or report.cdc_report.strict_mode
+            or report.cdc_report.findings
+            or any(ic.driver_clock != ic.receiver_clock for ic in report.cdc_report.interface_checks)
+        ):
+            payload["cdc_validation"] = report.cdc_report.to_dict()
         if waiver_report is not None:
             payload["waivers"] = waiver_report.to_dict()
         if budget_diff is not None:
             payload["diff"] = budget_diff
         if gate_result is not None:
             payload["gate"] = gate_result
+        if sta_proposal is not None:
+            payload["sta_feedback"] = sta_proposal
         out.json_out(payload)
         out.flush()
     else:
@@ -2048,12 +2274,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="Validate hierarchical SoC I/O timing budgets",
         description="Verify block-to-block and block-to-pad I/O delay budgets across scenarios or synthesize block .sdc templates.",
     )
-    p_budget.add_argument("action", nargs="?", choices=["report"], default=None,
-                          help="Optional 'report' sub-action")
+    p_budget.add_argument("action", nargs="?", choices=["report", "cdc", "update-from-sta", "approve", "reject"], default=None,
+                          help="Optional sub-action: report, cdc, update-from-sta, approve, reject")
     p_budget.add_argument("manifest_pos", nargs="?", default="", metavar="MANIFEST",
                           help="Optional positional path to JSON/YAML I/O-budget manifest")
     p_budget.add_argument("--manifest", "-m", default="", metavar="FILE",
                           help="Path to JSON/YAML I/O-budget manifest")
+    p_budget.add_argument("--feedback", default="", metavar="FILE",
+                          help="Path to STA feedback JSON for update-from-sta or report")
+    p_budget.add_argument("--proposal", default="", metavar="FILE",
+                          help="Path to STA budget proposal JSON for approve, reject, or report")
+    p_budget.add_argument("--confirm", "--yes", action="store_true", dest="confirm",
+                          help="Explicit confirmation required to apply approved budget revisions")
+    p_budget.add_argument("--approver", default="", help="Approver identifier for budget approve")
+    p_budget.add_argument("--reviewer", default="", help="Reviewer identifier for budget reject")
+    p_budget.add_argument("--reason", default="", help="Approval note or required rejection reason")
     p_budget.add_argument("--format", "-f", choices=["text", "json", "csv", "html"], default="text",
                           help="Output format (default: text)")
     p_budget.add_argument("--generate-sdcs", default="", metavar="DIR",
@@ -2079,6 +2314,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_budget.add_argument("--open", action="store_true",
                           help="Open generated HTML report in the default browser (requires --format html)")
     p_budget.add_argument("--output", "-o", default="", help="Write output to file instead of stdout")
+    p_budget.add_argument("--check-cdc", action="store_true",
+                          help="Run strict clock-domain and CDC-aware validation (clock relations, groups, async crossings, resets, scan mode)")
+    p_budget.add_argument("--rtl-fileset", default="", metavar="JSON",
+                          help="Optional real RTL fileset manifest (SystemVerilog sources, includes, macros, parameters)")
+    p_budget.add_argument("--compare-manifest", default="", metavar="JSON",
+                          help="Optional modeled netlist manifest to diff against real elaborated RTL")
+    _add_netlist_args(
+        p_budget,
+        "Optional Verilog netlist to validate budget ports, pins, wildcards, and cross-block connectivity",
+    )
 
     # ── analyze ──
     p_analyze = sub.add_parser("analyze", help="Analyze clock relations / constraints", description="Deep analysis of SDC content such as clock relation inference and mismatch detection.")

@@ -313,8 +313,12 @@ rta budget --manifest io_budget.json --save-baseline budget_base.json
 rta budget --manifest io_budget.json --baseline budget_base.json --gate STRICT
 rta budget report --manifest io_budget.json --format html -o budget_report.html
 rta budget report io_budget.json --format html --open -o budget_report.html
+rta budget report --manifest benchmarks/croc_budget/croc_io_budget.json --netlist-manifest benchmarks/croc_budget/croc_netlist_manifest.json --format html -o budget_report.html
+rta budget report --manifest benchmarks/croc_budget/croc_io_budget.json --rtl-fileset benchmarks/croc_budget/croc_rtl_fileset.json --format html -o budget_rtl_report.html
+rta budget report --manifest benchmarks/croc_budget/croc_io_budget.json --rtl-fileset benchmarks/croc_budget/croc_rtl_fileset.json --compare-manifest benchmarks/croc_budget/croc_netlist_manifest.json --format html -o budget_rtl_compare_report.html
+rta budget --manifest io_budget.json --netlist rtl/chip_top.v --top chip_top
 ```
-(`--format html` produces a self-contained offline report with inline CSS, mode-corner scenario matrix, per-scenario sections, interface details, violations/missing-budget coverage, optional `--waivers`, `--gate`, and deterministic output unless `--include-timestamp` is passed.)
+(`--format html` produces a self-contained offline report with inline CSS, mode-corner scenario matrix, per-scenario sections, interface details, violations/missing-budget coverage, optional `--waivers`, `--gate`, structural connectivity checks [`IOB-NET-001`..`IOB-NET-006`] labeled by validation source [`REAL RTL`, `MANIFEST ONLY`, or `REAL RTL + MANIFEST`] with real-RTL vs modeled-manifest diffing [`IOB-CMP-001`..`IOB-CMP-007`], and deterministic output unless `--include-timestamp` is passed. Structural netlist connectivity checks do not prove timing closure or replace full STA signoff.)
 
 Compact `io_budget.json` schema (`blocks` + 4-scenario `scenarios` matrix + `interfaces`):
 ```json
@@ -345,6 +349,32 @@ Compact `io_budget.json` schema (`blocks` + 4-scenario `scenarios` matrix + `int
   ]
 }
 ```
+
+#### Closed-Loop STA Feedback & Budget Revisions (`update-from-sta` / `approve` / `reject`)
+
+1. **Generate a revision proposal from STA timing feedback** (never modifies the approved budget):
+   ```bash
+   rta budget update-from-sta \
+     --manifest benchmarks/croc_budget/croc_io_budget.json \
+     --feedback benchmarks/croc_budget/sta_feedback.json \
+     --output proposed_budget.json
+   ```
+2. **Inspect the proposal in HTML or JSON**:
+   ```bash
+   rta budget report \
+     --manifest benchmarks/croc_budget/croc_io_budget.json \
+     --proposal proposed_budget.json \
+     --format html -o budget_proposal_report.html
+   ```
+3. **Explicitly approve or reject** (and re-synthesize block SDCs once approved; STA feedback revisions complement but never replace full-chip STA signoff):
+   ```bash
+   # Approve (requires explicit --confirm):
+   rta budget approve --proposal proposed_budget.json --confirm --approver alice@example.com
+   rta budget --manifest benchmarks/croc_budget/croc_io_budget.json --generate-sdcs ./updated_sdcs --per-scenario
+
+   # Or reject while retaining the original budget unchanged:
+   rta budget reject --proposal proposed_budget.json --reason "Fix RTL pipeline stage first"
+   ```
 
 ### 🤖 CI Quality Gates
 
