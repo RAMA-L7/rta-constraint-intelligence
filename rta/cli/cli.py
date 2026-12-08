@@ -751,46 +751,177 @@ def _load_linked_files(paths: list[str]):
 
 def cmd_budget(args):
     """Validate hierarchical SoC I/O timing budgets or synthesize block SDCs."""
+    import json as _json
+    from pathlib import Path
+    import tempfile
+    import webbrowser
     from io_budget import (
+        BUDGET_GATE_POLICIES,
         BudgetManifestError,
+        STANDARD_SCENARIO_MATRIX,
+        apply_budget_waivers,
+        build_budget_snapshot,
+        diff_budget_snapshots,
+        evaluate_budget_gate,
         format_budget_report,
         generate_budget_sdcs,
         load_budget_manifest,
+        load_budget_snapshot,
+        render_budget_html,
         validate_io_budgets,
     )
 
+    manifest_flag = getattr(args, "manifest", "") or ""
+    manifest_pos = getattr(args, "manifest_pos", "") or ""
+    if manifest_flag and manifest_pos and manifest_flag != manifest_pos:
+        fatal("budget: specify manifest either positionally or via --manifest, not both", code=2)
+    manifest_path = manifest_flag or manifest_pos
+    if not manifest_path:
+        fatal("budget: --manifest FILE is required", code=2)
+
+    open_browser = getattr(args, "open", False)
+    if open_browser and args.format != "html":
+        fatal("budget: --open requires --format html", code=2)
+
     gen_dir = getattr(args, "generate_sdcs", "")
     try:
-        manifest = load_budget_manifest(args.manifest, require_sdcs=not bool(gen_dir))
+        manifest = load_budget_manifest(manifest_path, require_sdcs=not bool(gen_dir))
     except BudgetManifestError as e:
         fatal(f"budget: {e}", code=2)
 
     out = OutputWriter(args.output)
 
     if gen_dir:
+        per_sc = getattr(args, "per_scenario", False)
         try:
-            written = generate_budget_sdcs(manifest, gen_dir)
+            written = generate_budget_sdcs(manifest, gen_dir, per_scenario=per_sc)
         except BudgetManifestError as e:
             fatal(f"budget: {e}", code=2)
         if args.format == "json":
             out.json_out({"generated": written})
         else:
-            out.writeln(f"Generated {len(written)} block SDC file(s) in '{gen_dir}':")
+            out.writeln(f"Generated {len(written)} artifact(s) in '{gen_dir}':")
             for bname, dest in sorted(written.items()):
                 out.writeln(f"  {bname}: {dest}")
         out.flush()
         sys.exit(0)
 
+    req_sc_raw = (getattr(args, "require_scenarios", "") or "").strip()
+    req_scenarios = None
+    if req_sc_raw:
+        if req_sc_raw.lower() == "standard":
+            req_scenarios = list(STANDARD_SCENARIO_MATRIX.keys())
+        else:
+            req_scenarios = [s.strip() for s in req_sc_raw.split(",") if s.strip()]
+
+    sc_filter = (getattr(args, "scenario", "") or "").strip() or None
+
     try:
-        report = validate_io_budgets(manifest)
+        report = validate_io_budgets(
+            manifest,
+            required_scenarios=req_scenarios,
+            scenario_filter=sc_filter,
+        )
     except BudgetManifestError as e:
         fatal(f"budget: {e}", code=2)
 
-    if args.format == "json":
-        out.json_out(report.to_dict())
+    waiver_report = None
+    waivers_path = getattr(args, "waivers", "") or ""
+    if waivers_path:
+        from waivers import WaiverError, load_waivers
+        try:
+            waiver_entries = load_waivers(waivers_path)
+        except WaiverError as e:
+            fatal(f"waivers: {e}", code=2)
+        waiver_report = apply_budget_waivers(report, waiver_entries)
+
+    save_baseline = getattr(args, "save_baseline", "") or ""
+    baseline_path = getattr(args, "baseline", "") or ""
+    gate_policy = getattr(args, "gate", "") or ""
+
+    cur_snap = None
+    baseline_snap = None
+    budget_diff = None
+    gate_result = None
+
+    if save_baseline or baseline_path or gate_policy:
+        cur_snap = build_budget_snapshot(manifest, report, source_name=manifest_path)
+
+    if save_baseline:
+        try:
+            with open(save_baseline, "w", encoding="utf-8") as bf:
+                bf.write(_json.dumps(cur_snap, indent=2))
+        except OSError as e:
+            fatal(f"cannot write budget baseline '{save_baseline}': {e}", code=2)
+
+    if baseline_path:
+        try:
+            baseline_snap = load_budget_snapshot(baseline_path)
+        except BudgetManifestError as e:
+            fatal(f"budget: {e}", code=2)
+        budget_diff = diff_budget_snapshots(baseline_snap, cur_snap)
+
+    if gate_policy:
+        if gate_policy.upper() not in BUDGET_GATE_POLICIES:
+            fatal(f"budget: unknown --gate policy '{gate_policy}'", code=2)
+        try:
+            gate_result = evaluate_budget_gate(gate_policy, baseline_snap, cur_snap, budget_diff)
+        except BudgetManifestError as e:
+            fatal(f"budget: {e}", code=2)
+
+    if args.format == "html":
+        html_doc = render_budget_html(
+            manifest,
+            report,
+            manifest_path=manifest_path,
+            chip=getattr(args, "chip", "") or "",
+            include_timestamp=getattr(args, "include_timestamp", False),
+            waiver_report=waiver_report,
+            gate_result=gate_result,
+        )
+        target_path = args.output
+        if open_browser and not target_path:
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w",
+                    suffix=".html",
+                    prefix="rta_budget_",
+                    delete=False,
+                    encoding="utf-8",
+                ) as tf:
+                    tf.write(html_doc)
+                    target_path = tf.name
+            except OSError as e:
+                fatal(f"cannot write temporary HTML report: {e}", code=2)
+        else:
+            out.write(html_doc)
+            out.flush()
+        if open_browser and target_path:
+            webbrowser.open(Path(target_path).resolve().as_uri())
+    elif args.format == "json":
+        payload = report.to_dict()
+        if waiver_report is not None:
+            payload["waivers"] = waiver_report.to_dict()
+        if budget_diff is not None:
+            payload["diff"] = budget_diff
+        if gate_result is not None:
+            payload["gate"] = gate_result
+        out.json_out(payload)
+        out.flush()
     else:
         out.writeln(format_budget_report(report, fmt=args.format))
-    out.flush()
+        if args.format == "text" and gate_result is not None:
+            out.writeln("-" * 72)
+            out.writeln(
+                f"  Budget Gate [{gate_result['policy']}]: {gate_result['result']} "
+                f"(exit {gate_result['exit_code']})"
+            )
+            for rsn in gate_result.get("reasons", []):
+                out.writeln(f"    - {rsn}")
+        out.flush()
+
+    if gate_result is not None:
+        sys.exit(gate_result["exit_code"])
     sys.exit(0 if report.passed else 1)
 
 
@@ -1917,12 +2048,36 @@ def build_parser() -> argparse.ArgumentParser:
         help="Validate hierarchical SoC I/O timing budgets",
         description="Verify block-to-block and block-to-pad I/O delay budgets across scenarios or synthesize block .sdc templates.",
     )
-    p_budget.add_argument("--manifest", "-m", required=True, metavar="FILE",
+    p_budget.add_argument("action", nargs="?", choices=["report"], default=None,
+                          help="Optional 'report' sub-action")
+    p_budget.add_argument("manifest_pos", nargs="?", default="", metavar="MANIFEST",
+                          help="Optional positional path to JSON/YAML I/O-budget manifest")
+    p_budget.add_argument("--manifest", "-m", default="", metavar="FILE",
                           help="Path to JSON/YAML I/O-budget manifest")
-    p_budget.add_argument("--format", "-f", choices=["text", "json", "csv"], default="text",
+    p_budget.add_argument("--format", "-f", choices=["text", "json", "csv", "html"], default="text",
                           help="Output format (default: text)")
     p_budget.add_argument("--generate-sdcs", default="", metavar="DIR",
                           help="Synthesize clean block .sdc files from manifest into DIR")
+    p_budget.add_argument("--per-scenario", action="store_true",
+                          help="With --generate-sdcs, emit per-scenario subdirectories and budget_manifest.json")
+    p_budget.add_argument("--scenario", default="",
+                          help="Filter budget evaluation to a single scenario name")
+    p_budget.add_argument("--require-scenarios", default="", metavar="LIST",
+                          help="Comma-separated required scenarios or 'standard' for the 4-scenario matrix")
+    p_budget.add_argument("--waivers", default="", metavar="FILE",
+                          help="Optional JSON/YAML waivers file for budget findings")
+    p_budget.add_argument("--save-baseline", default="", metavar="JSON",
+                          help="Write a deterministic budget baseline snapshot to JSON")
+    p_budget.add_argument("--baseline", default="", metavar="JSON",
+                          help="Compare against a saved budget baseline snapshot")
+    p_budget.add_argument("--gate", choices=["BLOCKERS_ONLY", "NO_REGRESSIONS", "STRICT"],
+                          default="", help="CI regression gate for I/O budgets (exit 0=pass, 1=fail, 2=invalid)")
+    p_budget.add_argument("--chip", default="",
+                          help="Optional chip/design name shown in HTML report header")
+    p_budget.add_argument("--include-timestamp", action="store_true",
+                          help="Include UTC generation timestamp in HTML report header")
+    p_budget.add_argument("--open", action="store_true",
+                          help="Open generated HTML report in the default browser (requires --format html)")
     p_budget.add_argument("--output", "-o", default="", help="Write output to file instead of stdout")
 
     # ── analyze ──

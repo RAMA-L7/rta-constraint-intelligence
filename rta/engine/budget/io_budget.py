@@ -8,6 +8,8 @@ Validates hierarchical I/O budget manifests against per-block ``.sdc`` files:
   3. Block ``.sdc`` delay values match the manifest's declared delays (SDC-vs-contract drift).
 """
 
+import datetime
+import hashlib
 from dataclasses import dataclass, field
 import json
 import os
@@ -32,6 +34,31 @@ class SdcIoDelay:
     line: int = 0
 
 
+STANDARD_SCENARIO_MATRIX: Dict[str, Tuple[str, str, str]] = {
+    "functional_ss_slow": ("functional", "ss_slow", "setup"),
+    "functional_ff_fast": ("functional", "ff_fast", "hold"),
+    "scan_ss_slow": ("scan", "ss_slow", "setup"),
+    "scan_ff_fast": ("scan", "ff_fast", "hold"),
+}
+
+
+def _infer_corner(scenario_name: str, mode: str) -> str:
+    if scenario_name in STANDARD_SCENARIO_MATRIX:
+        return STANDARD_SCENARIO_MATRIX[scenario_name][1]
+    prefix = f"{mode}_"
+    if mode and scenario_name.startswith(prefix) and len(scenario_name) > len(prefix):
+        return scenario_name[len(prefix):]
+    return ""
+
+
+@dataclass(frozen=True)
+class ScenarioDefinition:
+    name: str
+    mode: str
+    corner: str
+    check: str         # "setup" | "hold"
+
+
 @dataclass(frozen=True)
 class BudgetScenario:
     scenario: str
@@ -45,6 +72,7 @@ class BudgetScenario:
     margin_ns: float = 0.0
     clock: str = ""
     period_ns: Optional[float] = None
+    corner: str = ""
 
 
 @dataclass(frozen=True)
@@ -59,10 +87,18 @@ class BudgetInterface:
 
 @dataclass
 class BudgetManifest:
-    blocks: Dict[str, str]              # block_name -> resolved .sdc path
+    blocks: Dict[str, str]              # block_name -> default resolved .sdc path
     interfaces: List[BudgetInterface]
     manifest_dir: str = "."
-    raw_blocks: Dict[str, str] = field(default_factory=dict)
+    raw_blocks: Dict[str, Any] = field(default_factory=dict)
+    chip: str = ""
+    scenarios: Dict[str, ScenarioDefinition] = field(default_factory=dict)
+    scenario_blocks: Dict[Tuple[str, str], str] = field(default_factory=dict)
+
+    def resolve_block_sdc(self, block_name: str, scenario_name: str = "") -> str:
+        if scenario_name and (block_name, scenario_name) in self.scenario_blocks:
+            return self.scenario_blocks[(block_name, scenario_name)]
+        return self.blocks.get(block_name, "")
 
 
 @dataclass
@@ -74,6 +110,17 @@ class BudgetFinding:
     mode: str
     check: str
     message: str
+    port: str = ""
+    clock: str = ""
+    expected_value: str = ""
+    actual_value: str = ""
+    delta: str = ""
+    waived: bool = False
+    waiver_reason: str = ""
+
+    @property
+    def is_missing(self) -> bool:
+        return self.code in ("IOB-001", "IOB-002", "IOB-007")
 
     def to_dict(self) -> dict:
         return {
@@ -107,6 +154,21 @@ class BudgetScenarioResult:
     slack_ns: float
     passed: bool
     findings: List[BudgetFinding] = field(default_factory=list)
+    driver_sdc_values: Tuple[float, ...] = ()
+    receiver_sdc_values: Tuple[float, ...] = ()
+    corner: str = ""
+
+    @property
+    def effective_status(self) -> str:
+        """Return PASS, FAIL, MISSING, or WAIVED for HTML/matrix rendering."""
+        if not self.findings:
+            return "PASS"
+        active = [f for f in self.findings if not f.waived]
+        if not active:
+            return "WAIVED"
+        if all(f.is_missing for f in active):
+            return "MISSING"
+        return "FAIL"
 
     def to_dict(self) -> dict:
         return {
@@ -219,16 +281,86 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
 
     base = Path(base_dir)
     blocks: Dict[str, str] = {}
-    raw_blocks: Dict[str, str] = {}
-    for bname, bpath in data["blocks"].items():
+    raw_blocks: Dict[str, Any] = {}
+    scenario_blocks: Dict[Tuple[str, str], str] = {}
+
+    def _resolve_path(raw_p: str) -> str:
+        p = Path(raw_p)
+        return str(p if p.is_absolute() else (base / p))
+
+    for bname, bspec in data["blocks"].items():
         if not isinstance(bname, str) or not bname.strip():
             raise BudgetManifestError("block names in 'blocks' must be non-empty strings")
-        if not isinstance(bpath, str) or not bpath.strip():
-            raise BudgetManifestError(f"blocks.{bname} path must be a non-empty string")
-        raw_blocks[bname.strip()] = bpath.strip()
-        p = Path(bpath.strip())
-        resolved = p if p.is_absolute() else (base / p)
-        blocks[bname.strip()] = str(resolved)
+        bkey = bname.strip()
+        if isinstance(bspec, str):
+            if not bspec.strip():
+                raise BudgetManifestError(f"blocks.{bkey} path must be a non-empty string")
+            raw_blocks[bkey] = bspec.strip()
+            blocks[bkey] = _resolve_path(bspec.strip())
+        elif isinstance(bspec, dict) and bspec:
+            cleaned_map: Dict[str, str] = {}
+            for sc_key, sc_path in bspec.items():
+                if not isinstance(sc_key, str) or not sc_key.strip():
+                    raise BudgetManifestError(f"blocks.{bkey} scenario keys must be non-empty strings")
+                if not isinstance(sc_path, str) or not sc_path.strip():
+                    raise BudgetManifestError(f"blocks.{bkey}.{sc_key} path must be a non-empty string")
+                cleaned_map[sc_key.strip()] = sc_path.strip()
+                if sc_key.strip() != "default":
+                    scenario_blocks[(bkey, sc_key.strip())] = _resolve_path(sc_path.strip())
+            raw_blocks[bkey] = cleaned_map
+            default_path = cleaned_map.get("default") or next(iter(cleaned_map.values()))
+            blocks[bkey] = _resolve_path(default_path)
+        else:
+            raise BudgetManifestError(
+                f"blocks.{bkey} must be a non-empty path string or a non-empty scenario-to-path mapping"
+            )
+
+    # Optional top-level mode/corner/scenario matrix catalog
+    scenario_defs: Dict[str, ScenarioDefinition] = {}
+    raw_top_scenarios = data.get("scenarios")
+    if raw_top_scenarios is not None:
+        if isinstance(raw_top_scenarios, dict):
+            if not raw_top_scenarios:
+                raise BudgetManifestError("'scenarios' mapping cannot be empty when specified")
+            iter_sc = list(raw_top_scenarios.items())
+        elif isinstance(raw_top_scenarios, list):
+            if not raw_top_scenarios:
+                raise BudgetManifestError("'scenarios' list cannot be empty when specified")
+            iter_sc = []
+            for idx, item in enumerate(raw_top_scenarios):
+                if not isinstance(item, dict):
+                    raise BudgetManifestError(f"scenarios[{idx}] must be an object")
+                sname = _require_str(item, "scenario", f"scenarios[{idx}]")
+                iter_sc.append((sname, item))
+        else:
+            raise BudgetManifestError("'scenarios' must be an object or list")
+
+        for sc_key, sc_obj in iter_sc:
+            if not isinstance(sc_key, str) or not sc_key.strip():
+                raise BudgetManifestError("scenario names in 'scenarios' must be non-empty strings")
+            if not isinstance(sc_obj, dict):
+                raise BudgetManifestError(f"scenarios.{sc_key} must be an object")
+            sctx = f"scenarios.{sc_key}"
+            s_mode = _require_str(sc_obj, "mode", sctx)
+            s_corner = _require_str(sc_obj, "corner", sctx)
+            s_check = _require_str(sc_obj, "check", sctx).lower()
+            if s_check not in ("setup", "hold"):
+                raise BudgetManifestError(f"{sctx}.check must be 'setup' or 'hold', got {s_check!r}")
+            if "blocks" in sc_obj and sc_obj["blocks"] is not None:
+                if not isinstance(sc_obj["blocks"], dict):
+                    raise BudgetManifestError(f"{sctx}.blocks must be an object")
+                for b_ref, b_path in sc_obj["blocks"].items():
+                    if b_ref not in blocks:
+                        raise BudgetManifestError(f"{sctx}.blocks.{b_ref} is not in top-level 'blocks'")
+                    if not isinstance(b_path, str) or not b_path.strip():
+                        raise BudgetManifestError(f"{sctx}.blocks.{b_ref} must be a non-empty string")
+                    scenario_blocks[(b_ref, sc_key.strip())] = _resolve_path(b_path.strip())
+            scenario_defs[sc_key.strip()] = ScenarioDefinition(
+                name=sc_key.strip(),
+                mode=s_mode,
+                corner=s_corner,
+                check=s_check,
+            )
 
     interfaces: List[BudgetInterface] = []
     for i_idx, raw_iface in enumerate(data["interfaces"]):
@@ -252,15 +384,53 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
             raise BudgetManifestError(f"{ictx}.scenarios must be a non-empty list")
 
         scenarios: List[BudgetScenario] = []
+        seen_iface_sc = set()
         for s_idx, raw_sc in enumerate(raw_scenarios):
             sctx = f"{ictx}.scenarios[{s_idx}]"
             if not isinstance(raw_sc, dict):
                 raise BudgetManifestError(f"{sctx} must be an object")
             sc_name = _require_str(raw_sc, "scenario", sctx)
-            mode = _require_str(raw_sc, "mode", sctx)
-            check = _require_str(raw_sc, "check", sctx).lower()
+            if sc_name in seen_iface_sc:
+                raise BudgetManifestError(f"{ictx} has duplicate scenario '{sc_name}'")
+            seen_iface_sc.add(sc_name)
+
+            top_def = scenario_defs.get(sc_name)
+            if "mode" in raw_sc and raw_sc["mode"] is not None:
+                mode = _require_str(raw_sc, "mode", sctx)
+            elif top_def is not None:
+                mode = top_def.mode
+            else:
+                raise BudgetManifestError(f"{sctx} missing required field 'mode'")
+
+            if "check" in raw_sc and raw_sc["check"] is not None:
+                check = _require_str(raw_sc, "check", sctx).lower()
+            elif top_def is not None:
+                check = top_def.check
+            else:
+                raise BudgetManifestError(f"{sctx} missing required field 'check'")
             if check not in ("setup", "hold"):
                 raise BudgetManifestError(f"{sctx}.check must be 'setup' or 'hold', got {check!r}")
+
+            if "corner" in raw_sc and raw_sc["corner"] is not None:
+                corner = _require_str(raw_sc, "corner", sctx)
+            elif top_def is not None:
+                corner = top_def.corner
+            else:
+                corner = _infer_corner(sc_name, mode)
+
+            if top_def is not None:
+                if mode != top_def.mode:
+                    raise BudgetManifestError(
+                        f"{sctx}.mode '{mode}' conflicts with scenarios.{sc_name}.mode '{top_def.mode}'"
+                    )
+                if check != top_def.check:
+                    raise BudgetManifestError(
+                        f"{sctx}.check '{check}' conflicts with scenarios.{sc_name}.check '{top_def.check}'"
+                    )
+                if corner and corner != top_def.corner:
+                    raise BudgetManifestError(
+                        f"{sctx}.corner '{corner}' conflicts with scenarios.{sc_name}.corner '{top_def.corner}'"
+                    )
 
             drv = raw_sc.get("driver")
             rcv = raw_sc.get("receiver")
@@ -304,6 +474,7 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
                     margin_ns=margin,
                     clock=sc_clock,
                     period_ns=sc_period,
+                    corner=corner,
                 )
             )
 
@@ -318,11 +489,20 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
             )
         )
 
+    chip_name = ""
+    if "chip" in data and data["chip"] is not None:
+        if not isinstance(data["chip"], str):
+            raise BudgetManifestError("budget manifest 'chip' must be a string")
+        chip_name = data["chip"].strip()
+
     return BudgetManifest(
         blocks=blocks,
         interfaces=interfaces,
         manifest_dir=str(base),
         raw_blocks=raw_blocks,
+        chip=chip_name,
+        scenarios=scenario_defs,
+        scenario_blocks=scenario_blocks,
     )
 
 
@@ -343,6 +523,11 @@ def load_budget_manifest(path: str, require_sdcs: bool = True) -> BudgetManifest
             if not Path(bpath).is_file():
                 raise BudgetManifestError(
                     f"block '{bname}' SDC file does not exist: '{bpath}'"
+                )
+        for (bname, sc_name), spath in manifest.scenario_blocks.items():
+            if not Path(spath).is_file():
+                raise BudgetManifestError(
+                    f"block '{bname}' scenario '{sc_name}' SDC file does not exist: '{spath}'"
                 )
     return manifest
 
@@ -528,35 +713,65 @@ def _matching_delays(
 def validate_io_budgets(
     manifest: BudgetManifest,
     sdc_texts: Optional[Dict[str, str]] = None,
+    *,
+    required_scenarios: Optional[Sequence[str]] = None,
+    scenario_filter: Optional[str] = None,
 ) -> BudgetValidationReport:
-    """Validate all interface scenarios against block SDCs and timing closure equations."""
-    block_delays: Dict[str, List[SdcIoDelay]] = {}
-    for bname, bpath in manifest.blocks.items():
-        if sdc_texts is not None and bname in sdc_texts:
-            raw = sdc_texts[bname]
-        else:
+    """Validate all interface scenarios against per-scenario block SDCs and timing closure."""
+    sdc_cache: Dict[str, List[SdcIoDelay]] = {}
+
+    def _get_block_delays(bname: str, scenario_name: str) -> List[SdcIoDelay]:
+        if sdc_texts is not None:
+            sc_key = f"{bname}@{scenario_name}"
+            if sc_key in sdc_texts:
+                if sc_key not in sdc_cache:
+                    sdc_cache[sc_key] = extract_io_delays(sdc_texts[sc_key])
+                return sdc_cache[sc_key]
+            if bname in sdc_texts:
+                if bname not in sdc_cache:
+                    sdc_cache[bname] = extract_io_delays(sdc_texts[bname])
+                return sdc_cache[bname]
+
+        resolved_path = manifest.resolve_block_sdc(bname, scenario_name)
+        if resolved_path not in sdc_cache:
             try:
-                raw = Path(bpath).read_text(encoding="utf-8")
+                raw = Path(resolved_path).read_text(encoding="utf-8")
             except OSError as exc:
                 raise BudgetManifestError(
-                    f"cannot read SDC for block '{bname}' at '{bpath}': {exc}"
+                    f"cannot read SDC for block '{bname}' (scenario '{scenario_name}') "
+                    f"at '{resolved_path}': {exc}"
                 ) from exc
-        block_delays[bname] = extract_io_delays(raw)
+            sdc_cache[resolved_path] = extract_io_delays(raw)
+        return sdc_cache[resolved_path]
+
+    effective_required: List[str] = []
+    if required_scenarios is not None:
+        effective_required = [s for s in required_scenarios if not scenario_filter or s == scenario_filter]
+    elif manifest.scenarios:
+        effective_required = [s for s in manifest.scenarios if not scenario_filter or s == scenario_filter]
 
     results: List[BudgetScenarioResult] = []
     all_findings: List[BudgetFinding] = []
 
     for iface in manifest.interfaces:
-        drv_pool = block_delays[iface.driver_block]
-        rcv_pool = block_delays[iface.receiver_block]
-
+        defined_sc_names = set()
         for sc in iface.scenarios:
+            defined_sc_names.add(sc.scenario)
+            if scenario_filter and sc.scenario != scenario_filter:
+                continue
+
+            drv_pool = _get_block_delays(iface.driver_block, sc.scenario)
+            rcv_pool = _get_block_delays(iface.receiver_block, sc.scenario)
+
             clk = sc.clock or iface.clock
             period = sc.period_ns if sc.period_ns is not None else iface.period_ns
+            corner = sc.corner or _infer_corner(sc.scenario, sc.mode)
             sc_findings: List[BudgetFinding] = []
 
             drv_hits = _matching_delays(drv_pool, "output", sc.driver_port, clk, sc.check)
             rcv_hits = _matching_delays(rcv_pool, "input", sc.receiver_port, clk, sc.check)
+            drv_vals = tuple(h.delay_ns for h in drv_hits)
+            rcv_vals = tuple(h.delay_ns for h in rcv_hits)
 
             if not drv_hits:
                 sc_findings.append(
@@ -571,10 +786,17 @@ def validate_io_budgets(
                             f"missing driver set_output_delay in '{iface.driver_block}' "
                             f"for port '{sc.driver_port}' on clock '{clk}' ({sc.check})"
                         ),
+                        port=sc.driver_port,
+                        clock=clk,
+                        expected_value=f"{sc.driver_delay_ns:g}ns",
+                        actual_value="missing",
+                        delta="N/A",
                     )
                 )
             elif not any(abs(h.delay_ns - sc.driver_delay_ns) <= 1e-6 for h in drv_hits):
                 seen = ", ".join(f"{h.delay_ns:g}ns" for h in drv_hits)
+                best_drv = min(drv_hits, key=lambda h: abs(h.delay_ns - sc.driver_delay_ns))
+                delta_drv = best_drv.delay_ns - sc.driver_delay_ns
                 sc_findings.append(
                     BudgetFinding(
                         code="IOB-003",
@@ -587,6 +809,11 @@ def validate_io_budgets(
                             f"driver SDC drift in '{iface.driver_block}' on '{sc.driver_port}': "
                             f"manifest expects {sc.driver_delay_ns:g}ns, SDC declares {seen}"
                         ),
+                        port=sc.driver_port,
+                        clock=clk,
+                        expected_value=f"{sc.driver_delay_ns:g}ns",
+                        actual_value=seen,
+                        delta=f"{delta_drv:+g}ns",
                     )
                 )
 
@@ -603,10 +830,17 @@ def validate_io_budgets(
                             f"missing receiver set_input_delay in '{iface.receiver_block}' "
                             f"for port '{sc.receiver_port}' on clock '{clk}' ({sc.check})"
                         ),
+                        port=sc.receiver_port,
+                        clock=clk,
+                        expected_value=f"{sc.receiver_delay_ns:g}ns",
+                        actual_value="missing",
+                        delta="N/A",
                     )
                 )
             elif not any(abs(h.delay_ns - sc.receiver_delay_ns) <= 1e-6 for h in rcv_hits):
                 seen = ", ".join(f"{h.delay_ns:g}ns" for h in rcv_hits)
+                best_rcv = min(rcv_hits, key=lambda h: abs(h.delay_ns - sc.receiver_delay_ns))
+                delta_rcv = best_rcv.delay_ns - sc.receiver_delay_ns
                 sc_findings.append(
                     BudgetFinding(
                         code="IOB-004",
@@ -619,6 +853,11 @@ def validate_io_budgets(
                             f"receiver SDC drift in '{iface.receiver_block}' on '{sc.receiver_port}': "
                             f"manifest expects {sc.receiver_delay_ns:g}ns, SDC declares {seen}"
                         ),
+                        port=sc.receiver_port,
+                        clock=clk,
+                        expected_value=f"{sc.receiver_delay_ns:g}ns",
+                        actual_value=seen,
+                        delta=f"{delta_rcv:+g}ns",
                     )
                 )
 
@@ -645,6 +884,11 @@ def validate_io_budgets(
                                 f"{sc.margin_ns:g} = {used_ns:g}ns > period {period:g}ns "
                                 f"(slack={slack_ns:g}ns)"
                             ),
+                            port=f"{sc.driver_port} -> {sc.receiver_port}",
+                            clock=clk,
+                            expected_value=f"<= {period:g}ns",
+                            actual_value=f"{used_ns:g}ns",
+                            delta=f"{used_ns - period:+g}ns",
                         )
                     )
             else:
@@ -665,6 +909,11 @@ def validate_io_budgets(
                                 f"{used_ns:g}ns < hold_margin {sc.margin_ns:g}ns "
                                 f"(slack={slack_ns:g}ns)"
                             ),
+                            port=f"{sc.driver_port} -> {sc.receiver_port}",
+                            clock=clk,
+                            expected_value=f">= {sc.margin_ns:g}ns",
+                            actual_value=f"{used_ns:g}ns",
+                            delta=f"{used_ns - sc.margin_ns:+g}ns",
                         )
                     )
 
@@ -689,9 +938,66 @@ def validate_io_budgets(
                     slack_ns=slack_ns,
                     passed=passed,
                     findings=sc_findings,
+                    driver_sdc_values=drv_vals,
+                    receiver_sdc_values=rcv_vals,
+                    corner=corner,
                 )
             )
             all_findings.extend(sc_findings)
+
+        # Missing-scenario detection (IOB-007)
+        for req_sc in effective_required:
+            if req_sc in defined_sc_names:
+                continue
+            sc_def = manifest.scenarios.get(req_sc)
+            if sc_def is not None:
+                req_mode, req_corner, req_check = sc_def.mode, sc_def.corner, sc_def.check
+            elif req_sc in STANDARD_SCENARIO_MATRIX:
+                req_mode, req_corner, req_check = STANDARD_SCENARIO_MATRIX[req_sc]
+            else:
+                req_mode, req_corner, req_check = "unknown", "", "setup"
+            miss_finding = BudgetFinding(
+                code="IOB-007",
+                severity="error",
+                interface=iface.name,
+                scenario=req_sc,
+                mode=req_mode,
+                check=req_check,
+                message=(
+                    f"missing scenario '{req_sc}' (mode={req_mode}, "
+                    f"corner={req_corner or 'unspecified'}, check={req_check}) "
+                    f"for interface '{iface.name}'"
+                ),
+                port="-",
+                clock=iface.clock,
+                expected_value=f"{req_mode}/{req_corner or '-'}/{req_check}",
+                actual_value="missing",
+                delta="N/A",
+            )
+            results.append(
+                BudgetScenarioResult(
+                    interface=iface.name,
+                    scenario=req_sc,
+                    mode=req_mode,
+                    check=req_check,
+                    driver_block=iface.driver_block,
+                    receiver_block=iface.receiver_block,
+                    driver_port="-",
+                    receiver_port="-",
+                    clock=iface.clock,
+                    period_ns=iface.period_ns,
+                    driver_delay_ns=0.0,
+                    interconnect_delay_ns=0.0,
+                    receiver_delay_ns=0.0,
+                    margin_ns=0.0,
+                    used_ns=0.0,
+                    slack_ns=0.0,
+                    passed=False,
+                    findings=[miss_finding],
+                    corner=req_corner,
+                )
+            )
+            all_findings.append(miss_finding)
 
     passed_checks = sum(1 for r in results if r.passed)
     failed_checks = len(results) - passed_checks
@@ -744,13 +1050,26 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
     return "\n".join(lines)
 
 
-def generate_budget_sdcs(manifest: BudgetManifest, out_dir: str) -> Dict[str, str]:
-    """Synthesize clean block ``.sdc`` files from ``manifest`` into ``out_dir``."""
+def generate_budget_sdcs(
+    manifest: BudgetManifest,
+    out_dir: str,
+    *,
+    per_scenario: bool = False,
+) -> Dict[str, str]:
+    """Synthesize clean block ``.sdc`` files from ``manifest`` into ``out_dir``.
+
+    When ``per_scenario=False`` (default), writes one ``<block>.sdc`` per block.
+    When ``per_scenario=True``, writes ``<out_dir>/<scenario>/<block>.sdc`` for
+    every scenario plus ``<out_dir>/budget_manifest.json`` referencing those files.
+    """
     out_path = Path(out_dir)
     try:
         out_path.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise BudgetManifestError(f"cannot create SDC output directory '{out_dir}': {exc}") from exc
+
+    if per_scenario:
+        return _generate_per_scenario_sdcs(manifest, out_path)
 
     block_clocks: Dict[str, Dict[str, float]] = {b: {} for b in manifest.blocks}
     block_io_lines: Dict[str, List[str]] = {b: [] for b in manifest.blocks}
@@ -810,3 +1129,437 @@ def generate_budget_sdcs(manifest: BudgetManifest, out_dir: str) -> Dict[str, st
         written[bname] = str(dest)
 
     return written
+
+
+def _generate_per_scenario_sdcs(manifest: BudgetManifest, out_path: Path) -> Dict[str, str]:
+    """Generate ``<out_path>/<scenario>/<block>.sdc`` + ``budget_manifest.json``."""
+    scenario_order: List[str] = list(manifest.scenarios.keys())
+    for iface in manifest.interfaces:
+        for sc in iface.scenarios:
+            if sc.scenario not in scenario_order:
+                scenario_order.append(sc.scenario)
+
+    written: Dict[str, str] = {}
+    blocks_manifest: Dict[str, Dict[str, str]] = {b: {} for b in manifest.blocks}
+    scenarios_manifest: Dict[str, Dict[str, str]] = {}
+
+    for sc_name in scenario_order:
+        sc_dir = out_path / sc_name
+        sc_dir.mkdir(parents=True, exist_ok=True)
+        sc_def = manifest.scenarios.get(sc_name)
+
+        blk_clocks: Dict[str, Dict[str, float]] = {b: {} for b in manifest.blocks}
+        blk_lines: Dict[str, List[str]] = {b: [] for b in manifest.blocks}
+        seen_io: Dict[str, set] = {b: set() for b in manifest.blocks}
+        sc_mode = sc_def.mode if sc_def else ""
+        sc_corner = sc_def.corner if sc_def else ""
+        sc_check = sc_def.check if sc_def else ""
+
+        for iface in manifest.interfaces:
+            for sc in iface.scenarios:
+                if sc.scenario != sc_name:
+                    continue
+                sc_mode = sc_mode or sc.mode
+                sc_corner = sc_corner or sc.corner or _infer_corner(sc_name, sc.mode)
+                sc_check = sc_check or sc.check
+                clk = sc.clock or iface.clock
+                period = sc.period_ns if sc.period_ns is not None else iface.period_ns
+                mm_flag = "-max" if sc.check == "setup" else "-min"
+
+                blk_clocks[iface.driver_block].setdefault(clk, period)
+                blk_clocks[iface.receiver_block].setdefault(clk, period)
+
+                drv_sig = ("output", sc.driver_port, clk, mm_flag, sc.driver_delay_ns)
+                if drv_sig not in seen_io[iface.driver_block]:
+                    seen_io[iface.driver_block].add(drv_sig)
+                    blk_lines[iface.driver_block].append(
+                        f"set_output_delay {mm_flag} -clock {clk} "
+                        f"{sc.driver_delay_ns:g} [get_ports {{{sc.driver_port}}}]"
+                    )
+                rcv_sig = ("input", sc.receiver_port, clk, mm_flag, sc.receiver_delay_ns)
+                if rcv_sig not in seen_io[iface.receiver_block]:
+                    seen_io[iface.receiver_block].add(rcv_sig)
+                    blk_lines[iface.receiver_block].append(
+                        f"set_input_delay {mm_flag} -clock {clk} "
+                        f"{sc.receiver_delay_ns:g} [get_ports {{{sc.receiver_port}}}]"
+                    )
+
+        if sc_mode and sc_check:
+            scenarios_manifest[sc_name] = {
+                "mode": sc_mode,
+                "corner": sc_corner or _infer_corner(sc_name, sc_mode),
+                "check": sc_check,
+            }
+
+        for bname, orig_path in manifest.blocks.items():
+            fname = os.path.basename(orig_path) or f"{bname}.sdc"
+            dest = sc_dir / fname
+            lines = [
+                f"# Generated by Rta I/O-Budget Engine for block '{bname}' — scenario '{sc_name}'",
+                f"# mode={sc_mode or '-'} corner={sc_corner or '-'} check={sc_check or '-'}",
+                "set sdc_version 2.2",
+                "",
+            ]
+            for clk, period in sorted(blk_clocks[bname].items()):
+                lines.append(f"create_clock -name {clk} -period {period:g} [get_ports {clk}]")
+            if blk_lines[bname]:
+                lines.append("")
+                lines.extend(blk_lines[bname])
+            lines.append("")
+            try:
+                dest.write_text("\n".join(lines), encoding="utf-8")
+            except OSError as exc:
+                raise BudgetManifestError(f"cannot write generated SDC '{dest}': {exc}") from exc
+            rel_path = f"{sc_name}/{fname}"
+            blocks_manifest[bname][sc_name] = rel_path
+            written[f"{sc_name}/{bname}"] = str(dest)
+
+    # Emit budget_manifest.json pointing to per-scenario SDCs
+    out_ifaces = []
+    for iface in manifest.interfaces:
+        out_scs = []
+        for sc in iface.scenarios:
+            d_key = "output_delay_max_ns" if sc.check == "setup" else "output_delay_min_ns"
+            r_key = "input_delay_max_ns" if sc.check == "setup" else "input_delay_min_ns"
+            m_key = "setup_margin_ns" if sc.check == "setup" else "hold_margin_ns"
+            sc_dict: Dict[str, Any] = {
+                "scenario": sc.scenario,
+                "mode": sc.mode,
+                "corner": sc.corner or _infer_corner(sc.scenario, sc.mode),
+                "check": sc.check,
+                "driver": {"port": sc.driver_port, d_key: sc.driver_delay_ns},
+                "receiver": {"port": sc.receiver_port, r_key: sc.receiver_delay_ns},
+                "interconnect_delay_ns": sc.interconnect_delay_ns,
+                m_key: sc.margin_ns,
+            }
+            if sc.clock:
+                sc_dict["clock"] = sc.clock
+            if sc.period_ns is not None:
+                sc_dict["period_ns"] = sc.period_ns
+            out_scs.append(sc_dict)
+        out_ifaces.append({
+            "name": iface.name,
+            "driver_block": iface.driver_block,
+            "receiver_block": iface.receiver_block,
+            "clock": iface.clock,
+            "period_ns": iface.period_ns,
+            "scenarios": out_scs,
+        })
+
+    manifest_payload: Dict[str, Any] = {
+        "blocks": blocks_manifest,
+        "scenarios": scenarios_manifest,
+        "interfaces": out_ifaces,
+    }
+    if manifest.chip:
+        manifest_payload["chip"] = manifest.chip
+    manifest_dest = out_path / "budget_manifest.json"
+    try:
+        manifest_dest.write_text(json.dumps(manifest_payload, indent=2), encoding="utf-8")
+    except OSError as exc:
+        raise BudgetManifestError(f"cannot write generated manifest '{manifest_dest}': {exc}") from exc
+    written["manifest"] = str(manifest_dest)
+    return written
+
+
+def compute_budget_finding_id(finding: BudgetFinding) -> str:
+    """Compute a deterministic finding ID for a ``BudgetFinding``."""
+    parts = [
+        finding.code,
+        finding.interface,
+        finding.scenario,
+        finding.mode,
+        finding.check,
+        finding.port,
+        finding.clock,
+    ]
+    payload = json.dumps(parts, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    digest = hashlib.sha256(payload).hexdigest()[:16]
+    return f"{finding.code}:{digest}"
+
+
+def apply_budget_waivers(
+    report: BudgetValidationReport,
+    waivers: Sequence[Any],
+    today: Optional[datetime.date] = None,
+) -> Any:
+    """Apply ``WaiverEntry`` items to ``report`` findings and update pass/fail counts."""
+    from waivers import WaiverReport
+
+    ref_day = today if today is not None else datetime.date.today()
+    by_id: Dict[Tuple[str, str], Any] = {(w.id, w.rule_id): w for w in waivers}
+    matched_ids = set()
+    w_report = WaiverReport()
+
+    for res in report.results:
+        for f in res.findings:
+            hash_id = compute_budget_finding_id(f)
+            slug_id = f"{f.code}:{f.interface}:{f.scenario}"
+            w = by_id.get((hash_id, f.code)) or by_id.get((slug_id, f.code))
+            if w is None:
+                continue
+            matched_ids.add(w.id)
+            if w.is_expired(ref_day):
+                continue
+            f.waived = True
+            f.waiver_reason = w.reason
+            w_report.waived.append({
+                "id": w.id,
+                "rule_id": w.rule_id,
+                "interface": f.interface,
+                "scenario": f.scenario,
+                "author": w.author,
+                "reason": w.reason,
+            })
+        res.passed = all(f.waived for f in res.findings)
+
+    for w in waivers:
+        if w.is_expired(ref_day):
+            d = w.to_dict()
+            d["matched"] = w.id in matched_ids
+            w_report.expired.append(d)
+        if w.id not in matched_ids:
+            d = w.to_dict()
+            d["expired"] = w.is_expired(ref_day)
+            w_report.stale.append(d)
+
+    w_report.active_count = len(w_report.waived)
+    w_report.expired_count = len(w_report.expired)
+    w_report.stale_count = len(w_report.stale)
+
+    report.passed_checks = sum(1 for r in report.results if r.passed)
+    report.failed_checks = len(report.results) - report.passed_checks
+    report.passed = report.failed_checks == 0
+    return w_report
+
+
+def build_budget_snapshot(
+    manifest: BudgetManifest,
+    report: BudgetValidationReport,
+    source_name: str = "",
+) -> Dict[str, Any]:
+    """Build a deterministic JSON-serializable baseline snapshot for budget CI gating."""
+    results_map: Dict[str, Dict[str, Any]] = {}
+    findings_map: Dict[str, Dict[str, Any]] = {}
+
+    for res in report.results:
+        key = f"{res.interface}::{res.scenario}"
+        results_map[key] = {
+            "interface": res.interface,
+            "scenario": res.scenario,
+            "mode": res.mode,
+            "corner": res.corner or _infer_corner(res.scenario, res.mode),
+            "check": res.check,
+            "status": res.effective_status,
+            "passed": res.passed,
+            "used_ns": round(res.used_ns, 6),
+            "slack_ns": round(res.slack_ns, 6),
+        }
+        for f in res.findings:
+            if not f.waived:
+                findings_map[compute_budget_finding_id(f)] = f.to_dict()
+
+    return {
+        "schema_version": 1,
+        "chip": manifest.chip,
+        "source": source_name,
+        "summary": {
+            "passed": report.passed,
+            "total_checks": report.total_checks,
+            "passed_checks": report.passed_checks,
+            "failed_checks": report.failed_checks,
+            "active_violations": len(findings_map),
+        },
+        "results": results_map,
+        "findings": findings_map,
+    }
+
+
+def load_budget_snapshot(path: str) -> Dict[str, Any]:
+    """Load and validate a saved budget baseline snapshot JSON file."""
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise BudgetManifestError(f"cannot read budget baseline '{path}': {exc}") from exc
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise BudgetManifestError(f"malformed budget baseline JSON '{path}': {exc}") from exc
+    if (
+        not isinstance(data, dict)
+        or data.get("schema_version") != 1
+        or not isinstance(data.get("results"), dict)
+        or not isinstance(data.get("findings"), dict)
+    ):
+        raise BudgetManifestError(
+            f"invalid budget baseline schema in '{path}' (expected schema_version=1)"
+        )
+    return data
+
+
+def diff_budget_snapshots(
+    baseline_snap: Dict[str, Any],
+    current_snap: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Compare baseline and current budget snapshots to detect regressions."""
+    base_findings = baseline_snap.get("findings", {})
+    cur_findings = current_snap.get("findings", {})
+    base_results = baseline_snap.get("results", {})
+    cur_results = current_snap.get("results", {})
+
+    new_violations = [
+        {"id": fid, **cur_findings[fid]}
+        for fid in sorted(set(cur_findings) - set(base_findings))
+    ]
+    resolved_violations = [
+        {"id": fid, **base_findings[fid]}
+        for fid in sorted(set(base_findings) - set(cur_findings))
+    ]
+
+    new_failures: List[Dict[str, Any]] = []
+    new_missing_scenarios: List[Dict[str, Any]] = []
+    slack_regressions: List[Dict[str, Any]] = []
+    slack_improvements: List[Dict[str, Any]] = []
+
+    for key in sorted(set(base_results) | set(cur_results)):
+        b = base_results.get(key)
+        c = cur_results.get(key)
+        if c is None:
+            new_missing_scenarios.append({
+                "key": key,
+                "interface": b["interface"],
+                "scenario": b["scenario"],
+                "reason": "scenario removed since baseline",
+            })
+            continue
+        if c.get("status") == "MISSING" and (b is None or b.get("status") != "MISSING"):
+            new_missing_scenarios.append({
+                "key": key,
+                "interface": c["interface"],
+                "scenario": c["scenario"],
+                "reason": "scenario became MISSING",
+            })
+        if b is None:
+            if not c.get("passed", False):
+                new_failures.append({"key": key, "baseline_status": "ABSENT", "current_status": c.get("status")})
+            continue
+        if b.get("passed", False) and not c.get("passed", False):
+            new_failures.append({
+                "key": key,
+                "baseline_status": b.get("status"),
+                "current_status": c.get("status"),
+            })
+        b_slack = float(b.get("slack_ns", 0.0))
+        c_slack = float(c.get("slack_ns", 0.0))
+        if c.get("status") not in ("MISSING",) and b.get("status") not in ("MISSING",):
+            delta = round(c_slack - b_slack, 6)
+            if delta < -1e-6:
+                slack_regressions.append({
+                    "key": key,
+                    "interface": c["interface"],
+                    "scenario": c["scenario"],
+                    "baseline_slack_ns": b_slack,
+                    "current_slack_ns": c_slack,
+                    "delta_ns": delta,
+                })
+            elif delta > 1e-6:
+                slack_improvements.append({
+                    "key": key,
+                    "interface": c["interface"],
+                    "scenario": c["scenario"],
+                    "baseline_slack_ns": b_slack,
+                    "current_slack_ns": c_slack,
+                    "delta_ns": delta,
+                })
+
+    return {
+        "new_violations": new_violations,
+        "resolved_violations": resolved_violations,
+        "new_failures": new_failures,
+        "new_missing_scenarios": new_missing_scenarios,
+        "slack_regressions": slack_regressions,
+        "slack_improvements": slack_improvements,
+    }
+
+
+BUDGET_GATE_POLICIES = ("BLOCKERS_ONLY", "NO_REGRESSIONS", "STRICT")
+
+
+def evaluate_budget_gate(
+    policy: str,
+    baseline_snap: Optional[Dict[str, Any]],
+    current_snap: Dict[str, Any],
+    diff: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Evaluate a deterministic CI gate over budget validation and baseline diff."""
+    pol = str(policy or "").upper()
+    if pol not in BUDGET_GATE_POLICIES:
+        raise BudgetManifestError(
+            f"unknown budget gate policy '{policy}' (expected one of {', '.join(BUDGET_GATE_POLICIES)})"
+        )
+    if pol in ("NO_REGRESSIONS", "STRICT") and baseline_snap is None:
+        raise BudgetManifestError(f"--gate {pol} requires --baseline FILE")
+
+    if diff is None and baseline_snap is not None:
+        diff = diff_budget_snapshots(baseline_snap, current_snap)
+    diff = diff or {}
+
+    reasons: List[str] = []
+    cur_summary = current_snap.get("summary", {})
+    cur_failed = int(cur_summary.get("failed_checks", 0))
+
+    if pol == "BLOCKERS_ONLY":
+        if cur_failed > 0:
+            reasons.append(f"{cur_failed} failing budget check(s) in current run")
+    elif pol == "NO_REGRESSIONS":
+        if diff.get("new_violations"):
+            reasons.append(f"{len(diff['new_violations'])} new budget violation(s) vs baseline")
+        if diff.get("new_failures"):
+            reasons.append(f"{len(diff['new_failures'])} pass->fail scenario regression(s)")
+        if diff.get("new_missing_scenarios"):
+            reasons.append(f"{len(diff['new_missing_scenarios'])} newly missing scenario(s)")
+    elif pol == "STRICT":
+        if cur_failed > 0:
+            reasons.append(f"{cur_failed} failing budget check(s) in current run")
+        if diff.get("new_violations"):
+            reasons.append(f"{len(diff['new_violations'])} new budget violation(s) vs baseline")
+        if diff.get("new_failures"):
+            reasons.append(f"{len(diff['new_failures'])} pass->fail scenario regression(s)")
+        if diff.get("new_missing_scenarios"):
+            reasons.append(f"{len(diff['new_missing_scenarios'])} newly missing scenario(s)")
+        if diff.get("slack_regressions"):
+            reasons.append(f"{len(diff['slack_regressions'])} scenario slack regression(s)")
+
+    passed = len(reasons) == 0
+    return {
+        "policy": pol,
+        "result": "PASS" if passed else "FAIL",
+        "exit_code": 0 if passed else 1,
+        "reasons": reasons,
+    }
+
+
+def render_budget_html(
+    manifest: BudgetManifest,
+    report: BudgetValidationReport,
+    *,
+    manifest_path: str = "",
+    chip: str = "",
+    timestamp: str = "",
+    include_timestamp: bool = False,
+    waiver_report: Any = None,
+    gate_result: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Render a self-contained offline HTML report for a budget validation run."""
+    from rta.engine.budget.budget_html import render_budget_html as _render
+
+    return _render(
+        manifest,
+        report,
+        manifest_path=manifest_path,
+        chip=chip,
+        timestamp=timestamp,
+        include_timestamp=include_timestamp,
+        waiver_report=waiver_report,
+        gate_result=gate_result,
+    )
