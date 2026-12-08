@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass, field, asdict
 from typing import List, Dict, Optional, Any
 
-from sdc_preprocess import preprocess_sdc, parse_collection, NUM_PATTERN
+from sdc_preprocess import preprocess_sdc, parse_collection, NUM_PATTERN, collect_diagnostics
 
 
 # ── Parsed SDC structure ────────────────────────────────────────────────────────
@@ -82,6 +82,8 @@ class ParsedSDC:
     constraints_count: int = 0
     clocks_count: int = 0
 
+    diagnostics: List[str] = field(default_factory=list)
+
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
@@ -111,7 +113,13 @@ def parse_sdc(text: str, filename: str = "") -> ParsedSDC:
     result = ParsedSDC(filename=filename)
     # Normalize once: strip comments and join backslash-newline continuations
     # so multi-line commands are parsed identically to single-line ones.
-    text = '\n'.join(c.text for c in preprocess_sdc(text))
+    # Release-gate remediation (B-C08-06 / M07 class): the preprocessor's
+    # lexical diagnostics (unclosed bracket/brace, unterminated quote,
+    # dangling backslash) are carried through on the result — a converter that
+    # silently serializes a file Tcl cannot parse fabricates structure.
+    _pre = preprocess_sdc(text)
+    result.diagnostics = collect_diagnostics(_pre)
+    text = '\n'.join(c.text for c in _pre)
     lines = text.splitlines()
 
     # SDC version

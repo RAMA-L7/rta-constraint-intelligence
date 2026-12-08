@@ -131,6 +131,10 @@ def serialize_clock_relations(text: str) -> dict:
         "missing_constraints": [_jsonable(m) for m in r.missing_constraints],
         "advisories": [_jsonable(m) for m in r.advisories],
         "existing_groups": _jsonable(r.existing_groups),
+        # Release-gate remediation (B-C10-06 / B-C10-07): always present so
+        # MCP consumers see the same disclosures the CLI emits.
+        "diagnostics": list(r.diagnostics),
+        "disclosures": list(r.disclosures),
     }
 
 
@@ -373,14 +377,50 @@ def lint_sdc_json(text: str, fix: bool = True) -> dict:
 
 
 def convert_sdc_json(text: str, fmt: str = "json") -> dict:
+    """Convert SDC text to JSON or YAML.
+
+    N-9 remediation: an unsupported ``fmt`` (e.g. ``"xml"``) used to be
+    silently coerced to JSON — the caller asked for one format and got a
+    different one with no indication. Unknown formats are now rejected
+    explicitly (the API maps this to HTTP 400; MCP reports a tool error).
+    """
     from converter import parse_sdc, sdc_to_json, sdc_to_yaml
+    fmt = (fmt or "json").lower()
+    if fmt not in ("json", "yaml"):
+        raise ValueError(
+            f"unsupported convert format '{fmt}' (expected 'json' or 'yaml')")
     parsed = parse_sdc(text)
     data = parsed.to_dict()
+    # Release-gate remediation (B-C08-06 / M07 class): lexical syntax findings
+    # are part of the answer on every interface. They are carried in-band
+    # ("diagnostics") AND a non-empty set flips the API response to a
+    # deterministic 422 so a serializer can never pass silently.
+    diags = data.get("diagnostics", []) or []
     if fmt == "yaml":
-        return {"format": "yaml", "data": data,
+        body = {"format": "yaml", "data": data,
                 "text": sdc_to_yaml(text)}
-    return {"format": "json", "data": data,
-            "text": sdc_to_json(text)}
+    else:
+        body = {"format": "json", "data": data,
+                "text": sdc_to_json(text)}
+    if diags:
+        body["diagnostics"] = diags
+        body["error"] = ("input is not valid SDC (lexical syntax error) — "
+                         "see diagnostics")
+        body["code"] = "SDC_SYNTAX"
+        raise _SDCSyntaxError(body)
+    return body
+
+
+class _SDCSyntaxError(Exception):
+    """Raised by convert when the input carries lexical syntax diagnostics.
+
+    Carries the full response body so the API/MCP layers can return the same
+    structured payload an HTTP 422 would.
+    """
+
+    def __init__(self, body: dict):
+        super().__init__(body.get("error", "SDC syntax error"))
+        self.body = body
 
 
 def generate_sdc_json(params: dict) -> dict:
@@ -594,6 +634,20 @@ def diff_sdc_json(v1: str, v2: str) -> dict:
     base = build_snapshot(check_sdc(v1), source_name="v1")
     cur = build_snapshot(check_sdc(v2), source_name="v2")
     out = diff_snapshots(base, cur)
+    # Release-gate remediation (B-C06-17 / M07 class): a change list computed
+    # from a lexically invalid side is fabricated evidence — suppress it and
+    # surface the syntax diagnostics instead. The readiness authority above is
+    # unaffected (SDC-000 findings flow through it naturally).
+    from sdc_preprocess import preprocess_sdc as _pp, collect_diagnostics as _cd
+    _diags = _cd(_pp(v1)) + _cd(_pp(v2))
+    if _diags:
+        out["constraint_changes"] = {
+            "stats": {}, "changes": [],
+            "suppressed": True,
+            "diagnostics": _diags,
+            "error": ("constraint changes suppressed: at least one input is not "
+                      "valid SDC (lexical syntax error)")}
+        return out
     try:
         changes = analyze_constraint_changes(v1, v2)
         out["constraint_changes"] = {
@@ -854,8 +908,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, lint_sdc_json(sdc_text,
                                                      fix=bool(body.get("fix", True))))
             if path == "/api/convert":
-                return self._json(200, convert_sdc_json(sdc_text,
-                                                        fmt=body.get("format", "json")))
+                try:
+                    return self._json(200, convert_sdc_json(
+                        sdc_text, fmt=body.get("format", "json")))
+                except ValueError as conv_err:
+                    return self._json(400, {"error": str(conv_err)})
+                except _SDCSyntaxError as syn:
+                    # Release-gate remediation (B-C08-06): a syntactically
+                    # invalid input is a 422 with the diagnostics in-band —
+                    # never a silent 200 with fabricated structure.
+                    return self._json(422, syn.body)
             if path == "/api/generate":
                 return self._json(200, generate_sdc_json(body.get("params", {})))
             if path == "/api/corners":

@@ -194,7 +194,7 @@ def _render_readiness_diff(diff: dict) -> list[str]:
 
 def cmd_check(args):
     """Validate an SDC file and report errors / warnings / info."""
-    from checker import check_sdc
+    from checker import check_sdc, Issue
 
     try:
         text = args.file.read()
@@ -203,26 +203,61 @@ def cmd_check(args):
     finally:
         args.file.close()
 
-    # Optional design context (Phase 8): --netlist FILE [--top NAME]
-    context = None
-    design_note = ""
-    if getattr(args, "netlist", None):
-        try:
-            v_text = args.netlist.read()
-        except Exception as e:
-            fatal(f"cannot read netlist {args.netlist.name}: {e}")
-        finally:
-            args.netlist.close()
-        from design_context import parse_verilog
-        outcome = parse_verilog(v_text, top=getattr(args, "top", "") or "")
-        if outcome.errors:
-            fatal(f"netlist: {outcome.errors[0]}")
-        context = outcome.context
-        design_note = (f"Design context: {context.top_module} "
-                       f"({context.object_counts()['ports']} ports, "
-                       f"{context.object_counts()['instances']} instances)")
+    # Optional design context (Phase 8): --netlist FILE | --netlist-manifest JSON [--top NAME]
+    context, design_note = _load_design_context(args)
 
     result = check_sdc(text, context=context)
+
+    # ── Custom rules (N-3 / N-11 remediation) ───────────────────────────────
+    # Loaded BEFORE the baseline/gate so a violated `severity: error` rule is
+    # part of errors[]/readiness/the snapshot/the gate/the exit code.
+    #   * N-3: a missing or unloadable rules file is invalid input → exit 2.
+    #     It previously printed a stderr warning and carried on with exit 0,
+    #     silently skipping the policy the user explicitly asked for.
+    #   * N-11: a violated rule declared `severity: error` is promoted into
+    #     result.issues, so it counts as a real error (readiness + exit code).
+    custom_results: list = []
+    custom_rulesets: list = []
+    if args.custom_rules:
+        from custom_rules import load_ruleset, apply_rules
+        for rules_path in args.custom_rules:
+            try:
+                rs = load_ruleset(rules_path)
+            except Exception as e:
+                fatal(f"cannot load custom rules '{rules_path}': {e}", code=2)
+            custom_rulesets.append(rs)
+            custom_results.extend(apply_rules(text, rs))
+
+    _promoted_custom = 0
+    for r in custom_results:
+        if (not r.passed) and str(r.rule.severity).lower() == "error":
+            result.issues.append(Issue(
+                sev="error", code=r.rule.id,
+                msg=f"[custom rule {r.rule.id}/{r.rule.name}] {r.msg}"))
+            _promoted_custom += 1
+    if _promoted_custom:
+        try:
+            from constraint_readiness import analyze_readiness
+            result.readiness = analyze_readiness(result).to_dict()
+        except Exception:
+            pass
+
+    # ── Structured waivers (--waivers FILE) ─────────────────────────────────
+    waiver_report = None
+    if getattr(args, "waivers", ""):
+        from waivers import WaiverError, apply_waivers, load_waivers
+        try:
+            waiver_entries = load_waivers(args.waivers)
+        except WaiverError as e:
+            fatal(f"waivers: {e}", code=2)
+        _ctx_mode = "DESIGN_AWARE" if context is not None else "SDC_ONLY"
+        _, waiver_report = apply_waivers(result, waiver_entries, context_mode=_ctx_mode)
+        if waiver_report.active_count:
+            try:
+                from constraint_readiness import analyze_readiness
+                result.readiness = analyze_readiness(result).to_dict()
+            except Exception:
+                pass
 
     # ── Readiness baseline / diff / CI gate (Phase 12) ──────────────────────
     # --save-baseline writes a snapshot; --baseline compares against a
@@ -263,19 +298,6 @@ def cmd_check(args):
                                     policy_data=policy_data)
         readiness_diff["gate"] = gate_result
 
-    # Custom rules
-    custom_results: list = []
-    custom_rulesets: list = []
-    if args.custom_rules:
-        from custom_rules import load_ruleset, apply_rules
-        for rules_path in args.custom_rules:
-            try:
-                rs = load_ruleset(rules_path)
-                custom_rulesets.append(rs)
-                custom_results.extend(apply_rules(text, rs))
-            except Exception as e:
-                print(f"Warning: cannot load custom rules '{rules_path}': {e}", file=sys.stderr)
-
     out = OutputWriter(args.output)
 
     if args.format == "csv":
@@ -301,6 +323,18 @@ def cmd_check(args):
             for i in result.info:
                 ln = str(i.line) if i.line else ""
                 out.writeln(f"| {i.code} | info | {ln} | {i.msg[:80]} |")
+
+    elif args.format == "sarif":
+        from rta.cli.sarif import build_sarif_report
+        _ctx_mode = "DESIGN_AWARE" if context is not None else "SDC_ONLY"
+        sarif_doc = build_sarif_report(
+            result,
+            args.file.name,
+            verbose=args.verbose,
+            context_mode=_ctx_mode,
+            waiver_report=waiver_report,
+        )
+        out.json_out(sarif_doc)
 
     elif args.json:
         data = {
@@ -337,6 +371,8 @@ def cmd_check(args):
             ]
             data["summary"]["custom_rules_total"] = len(custom_results)
             data["summary"]["custom_rules_failed"] = sum(1 for r in custom_results if not r.passed)
+        if waiver_report is not None:
+            data["waivers"] = waiver_report.to_dict()
         out.json_out(data)
 
     elif args.junit:
@@ -500,6 +536,24 @@ def cmd_check(args):
             fail_count = sum(1 for r in custom_results if not r.passed)
             out.writeln(f"  Custom rules: {fail_count} failed / {len(custom_results)} total")
 
+        # Waivers summary (text output)
+        if waiver_report is not None:
+            out.writeln(
+                f"\n  Waivers: active={waiver_report.active_count} "
+                f"expired={waiver_report.expired_count} "
+                f"stale={waiver_report.stale_count}"
+            )
+            for exp in waiver_report.expired:
+                out.writeln(
+                    f"    [EXPIRED WAIVER] {exp['id']} ({exp['rule_id']}) "
+                    f"expired on {exp.get('expires_on', '')} — finding remains active"
+                )
+            for st in waiver_report.stale:
+                out.writeln(
+                    f"    [STALE WAIVER] {st['id']} ({st['rule_id']}) "
+                    f"did not match any current finding"
+                )
+
     out.flush()
 
     # CI gate exit-code contract (only when --gate requested).
@@ -546,11 +600,18 @@ def cmd_generate(args):
         rest = parts[1] if len(parts) > 1 else "5.0"
         period = 5.0
         port = ""
-        if ":" in rest:
-            period_str, port = rest.split(":", 1)
-            period = float(period_str)
-        else:
-            period = float(rest)
+        # N-5: a non-numeric period (e.g. `--clock clk=notanumber`) used to
+        # raise an uncaught ValueError traceback. It is invalid invocation →
+        # exit 2 with a clear message, never a stack trace.
+        try:
+            if ":" in rest:
+                period_str, port = rest.split(":", 1)
+                period = float(period_str)
+            else:
+                period = float(rest)
+        except ValueError:
+            fatal(f"invalid clock spec '{clk_str}': period must be a number "
+                  f"(expected NAME=PERIOD[:PORT])", code=2)
 
         clocks.append(ClockDef(
             name=name,
@@ -610,6 +671,19 @@ def cmd_diff(args):
     linked_v2 = _load_linked_files(args.linked_v2) if args.linked_v2 else None
 
     result = analyze_constraint_changes(v1_text, v2_text, linked_v1, linked_v2)
+
+    # Release-gate remediation (B-C06-17 / M07 class): a change list computed
+    # from a file Tcl cannot parse is fabricated evidence. When either side is
+    # lexically invalid the diff refuses to emit semantic conclusions (exit 2)
+    # and names the syntax findings instead.
+    from sdc_preprocess import preprocess_sdc as _pp, collect_diagnostics as _cd
+    _diags = _cd(_pp(v1_text)) + _cd(_pp(v2_text))
+    if _diags:
+        for d in _diags:
+            print(f"  [SDC-000] {d}", file=sys.stderr)
+        fatal("cannot diff: at least one input is not valid SDC "
+              "(lexical syntax error — see diagnostics)", code=2)
+
     out = OutputWriter(args.output)
 
     if args.json:
@@ -1038,6 +1112,11 @@ def _analyze_clock_relations(args):
                  "generated": c.is_generated, "virtual": c.is_virtual}
                 for c in result.clocks
             ],
+            # Release-gate remediation (B-C10-06 / B-C10-07): lexical syntax
+            # findings and semantic disclosures are always present (possibly
+            # empty) so a clean-looking result is a checked result.
+            "diagnostics": list(result.diagnostics),
+            "disclosures": list(result.disclosures),
             # P1-2/P1-7: stats.mismatches == len(mismatches),
             # stats.missing == len(missing_constraints) — always.
             "mismatches": [
@@ -1079,6 +1158,12 @@ def _analyze_clock_relations(args):
         if design_note:
             out.writeln(f"  {design_note}")
         out.writeln()
+        # Release-gate remediation: lexical syntax findings + disclosures are
+        # printed in both formats so text output cannot hide them either.
+        for _d in result.diagnostics:
+            out.writeln(f"  [SDC-000] {_d}")
+        for _d in result.disclosures:
+            out.writeln(f"  [{_d['code']}] {_d['severity'].upper()} {_d['message']}")
         out.writeln(f"  {'Clocks:':<24} {result.stats.get('clocks', 0)}")
         out.writeln(f"  {'Pairs:':<24} {result.stats.get('pairs', 0)}")
         out.writeln(f"  {'Synchronous:':<24} {result.stats.get('synchronous', 0)}")
@@ -1224,25 +1309,41 @@ def cmd_rules(args):
 # ── Subcommand: coverage ─────────────────────────────────────────────────────
 
 def _load_design_context(args):
-    """Parse an optional --netlist into a DesignContext; returns (ctx, note).
+    """Parse optional --netlist or --netlist-manifest into a DesignContext; returns (ctx, note).
 
-    Shared by coverage / analyze clock-relations / report check so the
-    netlist flag behaves identically across commands (additive — the core
-    parser module is never touched here).
+    Shared by check / coverage / analyze / report check so the netlist flags
+    behave identically across commands (additive — the core parser module is
+    never touched here).
     """
-    if not getattr(args, "netlist", None):
+    netlist = getattr(args, "netlist", None)
+    manifest = getattr(args, "netlist_manifest", "")
+    if netlist and manifest:
+        try:
+            netlist.close()
+        except Exception:
+            pass
+        fatal("cannot specify both --netlist and --netlist-manifest", code=2)
+    if not netlist and not manifest:
         return None, ""
-    try:
-        v_text = args.netlist.read()
-    except Exception as e:
-        fatal(f"cannot read netlist {args.netlist.name}: {e}")
-    finally:
-        args.netlist.close()
-    from design_context import parse_verilog
-    outcome = parse_verilog(v_text, top=getattr(args, "top", "") or "")
-    if outcome.errors:
-        fatal(f"netlist: {outcome.errors[0]}")
-    ctx = outcome.context
+    if manifest:
+        from design_context import load_netlist_manifest, NetlistManifestError
+        try:
+            ctx = load_netlist_manifest(manifest)
+        except (NetlistManifestError, ValueError) as e:
+            fatal(f"netlist manifest: {e}", code=2)
+    else:
+        try:
+            v_text = netlist.read()
+        except Exception as e:
+            fatal(f"cannot read netlist {netlist.name}: {e}")
+        finally:
+            netlist.close()
+        from design_context import parse_verilog
+        outcome = parse_verilog(v_text, top=getattr(args, "top", "") or "")
+        if outcome.errors:
+            # N-2: malformed netlist is invalid input → exit 2.
+            fatal(f"netlist: {outcome.errors[0]}", code=2)
+        ctx = outcome.context
     counts = ctx.object_counts()
     note = (f"Design context: {ctx.top_module} "
             f"({counts['ports']} ports, {counts['instances']} instances)")
@@ -1527,16 +1628,37 @@ def _write_report(html: str, output_path: str):
 # ── Subcommand: lint ─────────────────────────────────────────────────────────────
 
 def cmd_lint(args):
-    """Lint / reformat an SDC file."""
+    """Lint / reformat an SDC file.
+
+    F-02 remediation: the documented contract (README + ``lint --help``) is
+
+        rta lint design.sdc               # preview formatted output
+        rta lint design.sdc --fix         # fix in-place
+        rta lint design.sdc --check       # exit 1 if not clean
+        rta lint design.sdc --output f    # write to file
+
+    The no-flag mode is a PREVIEW: it must print the formatted text and never
+    touch the input file. Only ``--fix`` writes in place; only ``-o`` writes
+    to the named file. The previous implementation passed ``fix=not --check``
+    with ``output_path=filepath`` even when no write was requested, so the
+    "preview" silently overwrote its input.
+    """
     from linter import lint_sdc_file
 
     filepath = args.file
     if not os.path.exists(filepath):
         fatal(f"file not found: {filepath}")
 
-    output_path = args.output or (filepath if args.fix else "")
+    # Which file (if any) may be written: -o target, or the input on --fix.
+    # No-flag preview and --check write NOTHING.
+    output_path = ""
+    if args.output:
+        output_path = args.output
+    elif args.fix:
+        output_path = filepath
 
-    result = lint_sdc_file(filepath, fix=not args.check, output_path=output_path or None)
+    result = lint_sdc_file(filepath, fix=bool(output_path) and not args.check,
+                           output_path=output_path or None)
 
     if args.check:
         for issue in result.issues:
@@ -1550,11 +1672,16 @@ def cmd_lint(args):
     if args.output:
         print(f"Formatted SDC written to {args.output}")
     elif not args.fix:
-        # stdout
+        # Preview mode: formatted text to stdout; the input file is untouched.
         try:
             sys.stdout.reconfigure(encoding="utf-8")
         except AttributeError:
             pass
+        if not result.formatted_text:
+            # Formatting was skipped (no write target) — compute it for preview.
+            from linter import lint_sdc
+            preview = lint_sdc(result.original_text, fix=True)
+            result.formatted_text = preview.formatted_text
         print(result.formatted_text or result.original_text)
 
     if result.issues:
@@ -1565,7 +1692,7 @@ def cmd_lint(args):
 
 def cmd_convert(args):
     """Convert SDC to JSON or YAML."""
-    from converter import sdc_to_json, sdc_to_yaml
+    from converter import sdc_to_json, sdc_to_yaml, parse_sdc
 
     try:
         text = args.file.read()
@@ -1573,6 +1700,17 @@ def cmd_convert(args):
         fatal(f"cannot read {args.file.name}: {e}")
     finally:
         args.file.close()
+
+    # Release-gate remediation (B-C08-06 / M07 class): a file Tcl cannot parse
+    # must not be silently serialized — the converter would fabricate structure
+    # (a clock whose port field swallowed the rest of the file). Invalid input
+    # → exit 2 with the lexical diagnostics, mirroring `check`/`netlist`.
+    parsed = parse_sdc(text, args.file.name)
+    if parsed.diagnostics:
+        for d in parsed.diagnostics:
+            print(f"  [SDC-000] {d}", file=sys.stderr)
+        fatal(f"cannot convert '{args.file.name}': input is not valid SDC "
+              f"(lexical syntax error — see diagnostics)", code=2)
 
     if args.format == "yaml":
         output = sdc_to_yaml(text, args.file.name)
@@ -1592,14 +1730,22 @@ def cmd_batch(args):
     """Batch process SDC files in a directory."""
     from batch_runner import batch_check, batch_report, batch_lint
 
-    if args.batch_command == "check":
-        summary = batch_check(args.directory, verbose=args.verbose)
-    elif args.batch_command == "report":
-        summary = batch_report(args.directory, args.report_type, output_dir=args.output_dir)
-    elif args.batch_command == "lint":
-        summary = batch_lint(args.directory, fix=args.fix)
-    else:
-        fatal(f"unknown batch command: {args.batch_command}")
+    # N-6: a missing (or non-directory) batch path used to escape as an
+    # uncaught FileNotFoundError traceback. It is invalid input → exit 2.
+    if not os.path.isdir(args.directory):
+        fatal(f"batch directory not found: {args.directory}", code=2)
+
+    try:
+        if args.batch_command == "check":
+            summary = batch_check(args.directory, verbose=args.verbose)
+        elif args.batch_command == "report":
+            summary = batch_report(args.directory, args.report_type, output_dir=args.output_dir)
+        elif args.batch_command == "lint":
+            summary = batch_lint(args.directory, fix=args.fix)
+        else:
+            fatal(f"unknown batch command: {args.batch_command}")
+    except (FileNotFoundError, NotADirectoryError) as e:
+        fatal(f"batch input error: {e}", code=2)
 
     print(summary.print_summary())
 
@@ -1611,6 +1757,28 @@ def cmd_batch(args):
 
 
 # ── Main CLI ─────────────────────────────────────────────────────────────────
+
+def _add_netlist_args(subparser: argparse.ArgumentParser, netlist_help: str) -> None:
+    """Register mutually exclusive --netlist / --netlist-manifest and --top."""
+    group = subparser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--netlist", "-n",
+        type=argparse.FileType("r", encoding="utf-8"),
+        default=None,
+        help=netlist_help,
+    )
+    group.add_argument(
+        "--netlist-manifest",
+        default="",
+        metavar="JSON",
+        help="Optional JSON netlist manifest (DesignContext inventory) for design-aware analysis",
+    )
+    subparser.add_argument(
+        "--top",
+        default="",
+        help="Top module name (required if netlist has multiple candidates)",
+    )
+
 
 def build_parser() -> argparse.ArgumentParser:
     # `rta` is the Ṛta entry point (the legacy `sdc-tools` name was dropped in
@@ -1647,10 +1815,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--output", "-o", default="", help="Write output to file instead of stdout")
     p_check.add_argument("--verbose", "-v", action="store_true", help="Show info items and stats")
     p_check.add_argument("--custom-rules", action="append", default=[], metavar="YAML", help="Path to custom rules YAML file (repeatable)")
-    p_check.add_argument("--format", "-f", choices=["text", "csv", "markdown"], default="text", help="Output format (default: text)")
-    p_check.add_argument("--netlist", "-n", type=argparse.FileType("r", encoding="utf-8"), default=None,
-                         help="Optional Verilog netlist for design-aware validation (SDC-055..059) and constraint coverage (SDC-064..066)")
-    p_check.add_argument("--top", default="", help="Top module name (required if netlist has multiple candidates)")
+    p_check.add_argument("--format", "-f", choices=["text", "csv", "markdown", "sarif"], default="text", help="Output format (default: text)")
+    p_check.add_argument("--waivers", default="", metavar="FILE", help="Optional JSON/YAML waivers file keyed by deterministic finding ID")
+    _add_netlist_args(
+        p_check,
+        "Optional Verilog netlist for design-aware validation (SDC-055..059) and constraint coverage (SDC-064..066)",
+    )
     # ── Readiness baseline / CI gate (Phase 12) ──
     p_check.add_argument("--save-baseline", default="", metavar="JSON",
                          help="Write a machine-readable readiness snapshot to this JSON file")
@@ -1701,9 +1871,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("--json", action="store_true", help="Output JSON")
     p_analyze.add_argument("--output", "-o", default="", help="Write output to file")
     p_analyze.add_argument("--verbose", "-v", action="store_true", help="Show all clock pairs and definitions")
-    p_analyze.add_argument("--netlist", "-n", type=argparse.FileType("r", encoding="utf-8"), default=None,
-                           help="Optional Verilog netlist — cross-checks clock source ports against real design objects")
-    p_analyze.add_argument("--top", default="", help="Top module name (required if netlist has multiple candidates)")
+    _add_netlist_args(
+        p_analyze,
+        "Optional Verilog netlist — cross-checks clock source ports against real design objects",
+    )
 
     # ── rules ──
     p_rules = sub.add_parser("rules", help="Look up rule codes from the Rules Registry", description="Search, list, and inspect all SDC-NNN, CHG-XXX-NNN rule codes with descriptions and engineering context.")
@@ -1729,9 +1900,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_cov.add_argument("--json", action="store_true", help="Output JSON")
     p_cov.add_argument("--missing-only", action="store_true", help="Show only missing items")
     p_cov.add_argument("--output", "-o", default="", help="Write output to file")
-    p_cov.add_argument("--netlist", "-n", type=argparse.FileType("r", encoding="utf-8"), default=None,
-                       help="Optional Verilog netlist — design-aware port-level coverage (SDC-064..066) in addition to the category gap analysis")
-    p_cov.add_argument("--top", default="", help="Top module name (required if netlist has multiple candidates)")
+    _add_netlist_args(
+        p_cov,
+        "Optional Verilog netlist — design-aware port-level coverage (SDC-064..066) in addition to the category gap analysis",
+    )
 
     # ── report ──
     p_report = sub.add_parser("report", help="Generate HTML signoff reports", description="Generate professional HTML signoff reports from checker, diff, or analysis results.")
@@ -1744,9 +1916,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_rcheck.add_argument("--output", "-o", default="", help="Output HTML file")
     p_rcheck.add_argument("--baseline", default="", metavar="JSON",
                           help="Optional readiness baseline snapshot to include a Readiness Diff section")
-    p_rcheck.add_argument("--netlist", "-n", type=argparse.FileType("r", encoding="utf-8"), default=None,
-                          help="Optional Verilog netlist — report includes design-aware findings (SDC-055..066)")
-    p_rcheck.add_argument("--top", default="", help="Top module name (required if netlist has multiple candidates)")
+    _add_netlist_args(
+        p_rcheck,
+        "Optional Verilog netlist — report includes design-aware findings (SDC-055..066)",
+    )
     p_rcheck.add_argument("--gate", choices=["BLOCKERS_ONLY", "NO_READINESS_REGRESSION", "STRICT", "CUSTOM"],
                           default="", help="Optional CI gate verdict included in the report (requires --baseline)")
     p_rcheck.add_argument("--gate-policy", default="", metavar="FILE",

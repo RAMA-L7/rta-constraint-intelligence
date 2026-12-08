@@ -1013,6 +1013,23 @@ def evaluate_gate(policy: str, base: Optional[dict], cur: dict, diff: dict,
                 "reasons": ["baseline is incompatible with current analysis — "
                             "refusing to gate on an invalid comparison"]}
 
+    # N-12: a baseline produced by a DIFFERENT validator version is stale — its
+    # findings were computed under an older rule set, so a comparison against
+    # it is not sound. Previously the version mismatch only downgraded the
+    # compatibility status to COMPATIBLE_WITH_CONTEXT_CHANGE, and STRICT could
+    # then report PASS on a baseline that no longer describes comparable
+    # evidence (fail open). A baseline-dependent gate must fail closed and say
+    # exactly what to do: regenerate the baseline.
+    base_ver = (base or {}).get("tool_version") or ""
+    cur_ver = (cur.get("tool_version") or "") if isinstance(cur, dict) else ""
+    if base_ver != cur_ver and policy in (POLICY_STRICT, POLICY_NO_REGRESSION):
+        return {"policy": policy, "result": "FAIL", "exit_code": EXIT_INVALID,
+                "policy_used": True,
+                "reasons": [f"baseline was produced by a different validator "
+                            f"version ({base_ver or '?'} vs {cur_ver or '?'}) — "
+                            f"the comparison is not sound; regenerate the "
+                            f"baseline with --save-baseline before gating"]}
+
     classification = diff.get("classification", NEUTRAL_CHANGE)
 
     if policy == POLICY_NO_REGRESSION:

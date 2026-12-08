@@ -75,7 +75,7 @@ set_timing_derate -early -cell_delay 1.08 [all_nets]
 # ── DFT / Power ──
 set_case_analysis 0 [get_ports scan_en]
 set_ideal_network [get_ports rst_n]
-set_dont_use [get_lib_cells */SLOW_*
+set_dont_use [get_lib_cells */SLOW_*]
 set_max_dynamic_power 100 mW
 set_max_leakage_power 10 uW
 set_min_pulse_width -low 0.3 [all_clocks]

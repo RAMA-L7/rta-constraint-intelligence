@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import List, Dict
 
 from sdc_preprocess import (
-    preprocess_sdc, find_line, parse_collection,
+    preprocess_sdc, find_line, parse_collection, collect_diagnostics,
     extract_flag_numbers, NUM_PATTERN,
 )
 from support_boundary import analyze_scope
@@ -122,11 +122,21 @@ def _delay_value(text: str, command: str):
     Prefers the -max (setup-path) value so a statement carrying both -max and
     -min is compared on its setup constraint; falls back to -min, then to the
     first numeric literal in the statement.
+
+    F-01 remediation: the first-literal fallback must never fabricate a value
+    from an UNRESOLVED ``[expr ...]`` (a number inside the expression text is
+    an operand, not the delay). When any bracket expression survives
+    preprocessing (i.e. it could not be evaluated), the command carries no
+    comparable value — the caller must skip it and the SDC-050/TCL disclosure
+    path reports why. Inventing ``delay == first literal`` is exactly the
+    fabricated-evidence bug this file must not reproduce.
     """
     v = _flag_value(text, '-max')
     if v is None:
         v = _flag_value(text, '-min')
     if v is None:
+        if '[expr' in text or '[ Expr' in text:
+            return None   # unresolved expression: never guess
         m = re.search(r'(' + NUM_PATTERN + r')', text)
         v = float(m.group(1)) if m else None
     return v
@@ -337,6 +347,37 @@ def check_sdc(text: str, context=None) -> CheckResult:
     virtual_clocks = [c for c in clocks if '[get_ports' not in c and '[get_pins' not in c]
 
     # ── ERRORS ────────────────────────────────────────────────────────────────
+    # M07 remediation: lexical syntax diagnostics from preprocessing (unclosed
+    # bracket/brace, dangling continuation) are hard errors — Tcl itself would
+    # refuse to evaluate the file, so no analysis conclusion may be drawn from
+    # the debris. SDC-000 is reported once per diagnostic with the line info.
+    _syn = [d for d in collect_diagnostics(logical)
+            if 'unclosed' in d or 'unterminated' in d or 'dangling backslash' in d]
+    for d in _syn:
+        issues.append(Issue("error", "SDC-000",
+            f'SDC syntax error (Tcl cannot evaluate this file): {d}'))
+    # M02 remediation: a generated clock with NO primary create_clock has no
+    # timing master — the file does not constrain anything, but SDC-001's
+    # 'no create_clock' wording would be wrong (there IS a create_* command).
+    # SDC-049 names the actual defect: the generated clock has no master.
+    if gen_clocks and not clocks:
+        ln = find_line(logical, 'create_generated_clock') or 1
+        issues.append(Issue("error", "SDC-049",
+            'No primary create_clock — create_generated_clock has no master clock '
+            'to derive from; all paths are unconstrained.', line=ln))
+    # N-1 remediation: a value-bearing command that still references an
+    # unresolved $VARIABLE must be disclosed, never silently resolved to 0/empty.
+    _unresolved = [
+        (c, name) for c in clocks + gen_clocks + input_delay + output_delay
+        for name in re.findall(r'\$([A-Za-z_][A-Za-z0-9_]*)', c)
+    ]
+    for cmd_text, name in _unresolved:
+        ln = find_line(logical, cmd_text.strip()[:40])
+        issues.append(Issue("error", "SDC-050",
+            f'Variable "${name}" is used but has no value at this point '
+            f'(used before definition or undefined) — the constraint value is NOT resolved.',
+            line=ln))
+
     if not clocks and not gen_clocks:
         ln = find_line(logical, 'create_clock') or find_line(logical, 'set_input_delay') or 1
         issues.append(Issue("error", "SDC-001",

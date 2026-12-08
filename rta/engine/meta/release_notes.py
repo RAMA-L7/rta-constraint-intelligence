@@ -8,6 +8,38 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "1.5.12": [
+        "Correctness: inline Tcl `[expr ...]` I/O delays are evaluated with "
+        "Tcl-matching semantics (bounded, deterministic evaluator). False "
+        "SDC-008/009 blockers on `[expr]`-style SDCs (the ORFS house style) "
+        "are gone, and a genuinely violating delay is reported with its true "
+        "value and ratio.",
+        "Safety: `rta lint FILE` with no flags is a preview and never touches "
+        "the input; only `--fix` writes in place and only `-o` writes the "
+        "named file.",
+        "Lint: Tcl variable definitions and `current_design` keep their "
+        "evaluation order (lint output that stopped evaluating under Tcl is "
+        "fixed), and repeated lint passes are idempotent (no banner accretion).",
+        "Disclosure: malformed Tcl (unclosed bracket/brace, unterminated "
+        "quote, dangling backslash) is reported as SDC-000 by `check`, "
+        "surfaced by `analyze clock-relations`, and hard-fails `diff`/" 
+        "`convert` (exit 2) instead of fabricating change lists or structure.",
+        "Disclosure: a generated clock with no primary `create_clock` is "
+        "reported consistently (SDC-049) by both `check` and "
+        "`analyze clock-relations`; forward-referenced `$variables` are "
+        "reported (SDC-050), never silently resolved.",
+        "Fail-closed: custom-rule files that cannot be loaded are invalid "
+        "input (exit 2); violated `severity: error` custom rules now count as "
+        "errors (readiness + exit code); a CI gate refuses a baseline built "
+        "by a different validator version (exit 2, with a regeneration reason); "
+        "malformed Verilog netlists are rejected instead of becoming bogus "
+        "design context; `rta generate`/`rta batch` invalid input exits 2 "
+        "instead of a traceback.",
+        "API/MCP: `rta_convert` rejects unsupported formats (no silent JSON "
+        "coercion) and surfaces lexical syntax diagnostics (HTTP 422 / "
+        "SDC_SYNTAX) instead of serializing an unparseable file.",
+        "Docs: README `web` command row corrected (retired, exits 1).",
+    ],
     "1.5.11": [
         "Context-Aware Constraint Analysis: key findings (SDC-008/021/027/"
         "036/150 and interaction findings such as SDC-068) now carry "

@@ -3,7 +3,7 @@
 > **Ṛta brings order to timing intent, transforming constraints into trusted engineering knowledge through deterministic precision.**
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.5.11-blue" alt="Version">
+  <img src="https://img.shields.io/badge/Version-1.5.12-blue" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.10+-yellow" alt="Python">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-gray" alt="Platform">
@@ -43,7 +43,33 @@
 
 ## 🆕 What's New
 
-### v1.5.11 (latest)
+### 🧩 Multi-source MCP — 14 tools (committed on `feat/mcp-multi-source`; PR pending, not yet released)
+
+- 📚 **Six advisory context tools join the eight engine tools** — the MCP server now
+  exposes **14 tools**. Next to `rta_analyze`, `rta_diff`, `rta_rules` and the rest
+  it adds a local **docs corpus** (`rta_source_docs_search`), a **GitHub issue
+  tracker** (`rta_source_issues_search`), an owned **SQLite store** of recorded runs
+  (`rta_source_store_query` / `rta_source_store_record`), a configuration/health
+  readout (`rta_sources_health`), and **`rta_investigate`** — engine payload plus
+  matching docs and issues in one call.
+- ⚖️ **Sources are advisory — they never decide.** A context source supplies
+  evidence and context; it cannot produce or change a verdict. The deterministic
+  engine stays the sole authority, exactly as before.
+- 🔒 **Deny-by-default access.** The default `reader` role reaches only the eight
+  engine tools, `rta_sources_health`, and the local docs search; `engineer` and
+  `maintainer` unlock the rest, and the single mutating tool additionally needs
+  `RTA_MCP_ALLOW_MUTATIONS=1`. A denied call returns `FORBIDDEN` naming the required
+  role.
+- 🧱 **No new runtime dependencies** — stdlib `urllib`, `sqlite3`, `json`, `hashlib`;
+  everything except the GitHub search works offline.
+- 📄 **Status:** committed on branch `feat/mcp-multi-source` (PR pending); the decision
+  is recorded in [`ADR_001`](rta/docs/company/ADR_001_mcp_multi_source.md) as
+  **Proposed**. Guide: [Multi-Source MCP](docs/features/README-18-mcp-multi-source.md).
+  GitHub transport behaviour is covered by deterministic tests — live GitHub API
+  behaviour has not yet been exercised. Known limits: corpus ranking is lexical (not
+  semantic), and the store is single-machine and unencrypted.
+
+### v1.5.12 (latest)
 
 - 🧭 **Context-Aware Constraint Analysis** — key findings now carry
   machine-readable relevant context (resolved clocks, canonical endpoints,
@@ -116,7 +142,7 @@ Full details: `rta rules show SDC-150` … `rta rules show SDC-157`.
 ### Install from PyPI (recommended)
 ```bash
 pip install rta-constraint-intelligence
-rta --version        # Ṛta v1.5.11
+rta --version        # Ṛta v1.5.12
 ```
 
 ### Install from source
@@ -156,7 +182,7 @@ installed version is behind, it tells you the exact upgrade command.
 >
 > 📖 **New to the CLI?** Read the complete [**Ṛta CLI User Guide — Every Feature**](docs/features/README-11-cli-user-guide.md): installation, all 12 commands, exit codes, CI gates, netlist-aware checks, and a tested workflow.
 
-Ṛta ships with **887 pytest tests** across the engine, covering deterministic
+Ṛta ships with **930 pytest tests** across the engine, covering deterministic
 checks, netlist resolution, interactions, and readiness scoring — backed by
 **9 golden runners** and **42 benchmark suites**. All counts are recorded in
 `RELEASE_EVIDENCE.json` and regenerated via `python rta/evidence/build_evidence.py`.
@@ -189,7 +215,7 @@ docker run -it rta check sample.sdc                # CLI
 | 13 | [**Custom Rules Engine**](docs/features/README-07-custom-rules.md) | `rta/engine/rules/custom_rules.py` | `rta check --custom-rules` | YAML-based project-specific validation policies |
 | 14 | [**Rules Registry**](docs/features/README-08-rules-registry.md) | `rta/engine/rules/rules_registry.py` | `rta rules` | Centralized documentation of all 119 rule codes |
 | 15 | [**HTML Signoff Reports**](docs/features/README-09-reports.md) | `rta/engine/report/reporter.py` | `rta report` | Self-contained, zero-dependency HTML reports |
-| 16 | [**MCP Server**](docs/features/README-16-mcp-server.md) | `rta/api/mcp_server.py` | `rta-mcp` | Use the full engine from OpenCode / Claude / Cursor as native AI-assistant tools |
+| 16 | [**MCP Server**](docs/features/README-16-mcp-server.md) | `rta/api/mcp_server.py`, `rta/sources/` | `rta-mcp` | Use the engine from OpenCode / Claude / Cursor as native AI-assistant tools — **14 tools**: the 8 deterministic engine tools plus 6 **advisory context-source** tools (docs corpus, GitHub issues, SQLite store); see [Multi-Source MCP](docs/features/README-18-mcp-multi-source.md) |
 
 Plus:
 - **Advanced constraint-intelligence rules (SDC-150…157)** — rationale linting, reset/CDC structural completeness, DFT/scan-mode coverage, and AOCV/POCV derate methodology (see [What's New](#-whats-new)).
@@ -234,11 +260,44 @@ With custom rules:
 rta check design.sdc --custom-rules my_policy.yaml --custom-rules team_rules.yaml
 ```
 
-With CSV output (for CI/CD):
+With CSV, Markdown, or SARIF 2.1.0 output (for CI/CD and code scanning):
 ```bash
 rta check design.sdc --format csv > results.csv
 rta check design.sdc --format markdown > report.md
+rta check design.sdc --format sarif > results.sarif
 ```
+
+### Netlist Manifests, Safe-Tcl Expansion, SARIF & Waivers
+
+- **Export a netlist manifest from OpenSTA or Yosys** (instead of passing raw Verilog `--netlist`, mutually exclusive with `--netlist`):
+  ```bash
+  # OpenSTA (inside an OpenSTA session after link_design, or via env RTA_LIBERTY/RTA_VERILOG/RTA_TOP):
+  sta -exit scripts/export_manifest_opensta.tcl -args manifest.json
+
+  # Yosys (from `yosys -p "write_json design.json"`):
+  python scripts/export_manifest_yosys.py design.json -o manifest.json --top top
+
+  # Validate SDC wildcard/object references against the exported manifest:
+  rta check design.sdc --netlist-manifest manifest.json
+  ```
+- **Safe-Tcl preprocessing**: `preprocess_sdc` automatically evaluates `set`, `[expr ...]`, `foreach`, `if`/`else`, `while`, and `proc` inside a sandboxed `tkinter.Tcl` `-safe` interpreter (removing `open`, `exec`, `socket`, `file`, `load`, `source`) while preserving physical source line numbers. Unsupported or failing Tcl falls back to static preprocessing with a diagnostic and triggers `TCL_EXECUTION_REQUIRED` in scope reporting.
+- **SARIF 2.1.0 & Structured Waivers (`--waivers`)**: `--format sarif` emits SARIF 2.1.0 JSON (`tool.driver.name = "Rta"`) with deterministic finding IDs in `fingerprints` / `partialFingerprints`. Pass `--waivers waivers.json` (or `.yaml`) to suppress active, non-expired findings from failing `rta check` while reporting active, expired (still failing), and stale (unmatched) waiver counts. Invalid waiver or manifest files exit with code `2`.
+
+  Example `rta-waivers.json` (YAML with top-level `waivers:` is also supported):
+  ```json
+  {
+    "waivers": [
+      {
+        "id": "SDC-014:a1b2c3d4e5f60718",
+        "rule_id": "SDC-014",
+        "reason": "Legacy test clock placeholder verified in signoff STA",
+        "author": "alice@example.com",
+        "expires_on": "2027-06-30"
+      }
+    ]
+  }
+  ```
+  (`expires_on` is optional `YYYY-MM-DD`; omit for permanent waivers.)
 
 ### 🤖 CI Quality Gates
 
@@ -479,13 +538,14 @@ rta-constraint-intelligence/    (clone dir)
 │   │   ├── diff/               # constraint_diff (semantic diff)
 │   │   ├── generate/ lint/ convert/ batch/ corners/ report/
 │   ├── cli/cli.py              # command-line interface (12 commands)
-│   ├── api/                    # HTTP API server (workspace backend)
+│   ├── api/                    # HTTP API server + MCP server (14 tools) + access control
+│   ├── sources/                # advisory MCP context sources (corpus, GitHub, store)
 │   ├── workspace/              # static web UI (active web surface)
 │   ├── branding/               # product identity
 │   ├── evidence/               # release evidence, golden runners, benchmarks,
 │   │                           #   RELEASE_EVIDENCE.json
 │   ├── tools/                  # deploy_hf_space.py, report/, corners/, ...
-│   ├── tests/                  # 887 pytest tests
+│   ├── tests/                  # 930 pytest tests
 │   ├── examples/ docs/ knowledge/
 │   └── business-site/          # 🌐 marketing site (GitHub Pages)
 │
@@ -517,8 +577,8 @@ rta-constraint-intelligence/    (clone dir)
 | `batch` | Directory-wide processing | `check`, `lint`, `report`, `--fix` |
 | `report` | HTML reports | `check`, `diff`, `clock-relations`, `coverage` |
 | `whats-new` | Release notes | `--all` (full changelog) |
-| `web` | Launch browser UI | (opens `http://localhost:8501`) |
-| `rta-mcp` | Start the MCP server (AI-assistant tools over stdio) | registered in your client config — see [MCP docs](docs/features/README-16-mcp-server.md) |
+| `web` | Web UI | retired — prints how to launch the tool UI (exits 1) |
+| `rta-mcp` | Start the MCP server (14 AI-assistant tools over stdio) | registered in your client config — see [MCP docs](docs/features/README-16-mcp-server.md) · [Multi-Source MCP](docs/features/README-18-mcp-multi-source.md) |
 
 ---
 
