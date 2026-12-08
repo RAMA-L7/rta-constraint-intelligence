@@ -307,10 +307,16 @@ Validate block-to-block and block-to-pad I/O delay contracts against per-block `
 rta budget --manifest io_budget.json
 rta budget --manifest io_budget.json --format json
 rta budget --manifest io_budget.json --format csv > budget.csv
-rta budget --manifest io_budget.json --generate-sdcs ./generated_sdcs
+rta budget --manifest io_budget.json --generate-sdcs ./generated_sdcs --per-scenario
+rta budget --manifest io_budget.json --require-scenarios standard
+rta budget --manifest io_budget.json --save-baseline budget_base.json
+rta budget --manifest io_budget.json --baseline budget_base.json --gate STRICT
+rta budget report --manifest io_budget.json --format html -o budget_report.html
+rta budget report io_budget.json --format html --open -o budget_report.html
 ```
+(`--format html` produces a self-contained offline report with inline CSS, mode-corner scenario matrix, per-scenario sections, interface details, violations/missing-budget coverage, optional `--waivers`, `--gate`, and deterministic output unless `--include-timestamp` is passed.)
 
-Compact `io_budget.json` schema (`blocks` + `interfaces` with `setup`/`hold` scenarios):
+Compact `io_budget.json` schema (`blocks` + 4-scenario `scenarios` matrix + `interfaces`):
 ```json
 {
   "blocks": {
