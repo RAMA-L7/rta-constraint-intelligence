@@ -7,8 +7,8 @@ from rules_registry import APP_VERSION, get_rule
 from waivers import WaiverReport, compute_finding_id
 
 SARIF_SCHEMA = (
-    "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/"
-    "Schemata/sarif-schema-2.1.0.json"
+    "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/"
+    "sarif-schema-2.1.0.json"
 )
 
 

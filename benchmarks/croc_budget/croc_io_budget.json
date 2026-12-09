@@ -1,0 +1,263 @@
+{
+  "chip": "pulp_croc",
+  "blocks": {
+    "croc_top": "croc_top.sdc",
+    "croc_domain": "croc_domain.sdc",
+    "user_domain": "user_domain.sdc",
+    "uart": "uart.sdc",
+    "sram": "sram.sdc"
+  },
+  "scenarios": {
+    "functional_ss_slow": { "mode": "functional", "corner": "ss_slow", "check": "setup" },
+    "functional_ff_fast": { "mode": "functional", "corner": "ff_fast", "check": "hold" },
+    "scan_ss_slow":       { "mode": "scan",       "corner": "ss_slow", "check": "setup" },
+    "scan_ff_fast":       { "mode": "scan",       "corner": "ff_fast", "check": "hold" }
+  },
+  "interfaces": [
+    {
+      "name": "core_to_sram",
+      "driver_block": "croc_domain",
+      "receiver_block": "sram",
+      "clock": "clk_sys",
+      "period_ns": 10.0,
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "mode": "functional",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "xbar_mem_bank_obi_req[*]", "output_delay_max_ns": 4.0 },
+          "receiver": { "port": "obi_req_i", "input_delay_max_ns": 4.5 },
+          "interconnect_delay_ns": 0.4,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "functional_ff_fast",
+          "mode": "functional",
+          "corner": "ff_fast",
+          "check": "hold",
+          "driver": { "port": "xbar_mem_bank_obi_req[*]", "output_delay_min_ns": 0.4 },
+          "receiver": { "port": "obi_req_i", "input_delay_min_ns": 0.35 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        },
+        {
+          "scenario": "scan_ss_slow",
+          "mode": "scan",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "xbar_mem_bank_obi_req[*]", "output_delay_max_ns": 4.5 },
+          "receiver": { "port": "obi_req_i", "input_delay_max_ns": 4.6 },
+          "interconnect_delay_ns": 0.4,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "scan_ff_fast",
+          "mode": "scan",
+          "corner": "ff_fast",
+          "check": "hold",
+          "driver": { "port": "xbar_mem_bank_obi_req[*]", "output_delay_min_ns": 0.3 },
+          "receiver": { "port": "obi_req_i", "input_delay_min_ns": 0.25 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        }
+      ]
+    },
+    {
+      "name": "core_to_uart",
+      "driver_block": "croc_domain",
+      "receiver_block": "uart",
+      "clock": "clk_sys",
+      "period_ns": 10.0,
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "mode": "functional",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "uart_obi_req", "output_delay_max_ns": 3.8 },
+          "receiver": { "port": "obi_req_i", "input_delay_max_ns": 4.2 },
+          "interconnect_delay_ns": 0.5,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "functional_ff_fast",
+          "mode": "functional",
+          "corner": "ff_fast",
+          "check": "hold",
+          "driver": { "port": "uart_obi_req", "output_delay_min_ns": 0.4 },
+          "receiver": { "port": "obi_req_i", "input_delay_min_ns": 0.35 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        },
+        {
+          "scenario": "scan_ss_slow",
+          "mode": "scan",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "uart_obi_req", "output_delay_max_ns": 4.2 },
+          "receiver": { "port": "obi_req_i", "input_delay_max_ns": 4.5 },
+          "interconnect_delay_ns": 0.5,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "scan_ff_fast",
+          "mode": "scan",
+          "corner": "ff_fast",
+          "check": "hold",
+          "driver": { "port": "uart_obi_req", "output_delay_min_ns": 0.3 },
+          "receiver": { "port": "obi_req_i", "input_delay_min_ns": 0.25 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        }
+      ]
+    },
+    {
+      "name": "croc_to_user",
+      "driver_block": "croc_domain",
+      "receiver_block": "user_domain",
+      "clock": "clk_sys",
+      "period_ns": 10.0,
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "mode": "functional",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "user_sbr_obi_req_o", "output_delay_max_ns": 3.6 },
+          "receiver": { "port": "user_sbr_obi_req_i", "input_delay_max_ns": 4.4 },
+          "interconnect_delay_ns": 0.6,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "functional_ff_fast",
+          "mode": "functional",
+          "corner": "ff_fast",
+          "check": "hold",
+          "driver": { "port": "user_sbr_obi_req_o", "output_delay_min_ns": 0.45 },
+          "receiver": { "port": "user_sbr_obi_req_i", "input_delay_min_ns": 0.35 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        },
+        {
+          "scenario": "scan_ss_slow",
+          "mode": "scan",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "user_sbr_obi_req_o", "output_delay_max_ns": 4.1 },
+          "receiver": { "port": "user_sbr_obi_req_i", "input_delay_max_ns": 4.6 },
+          "interconnect_delay_ns": 0.6,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "scan_ff_fast",
+          "mode": "scan",
+          "corner": "ff_fast",
+          "check": "hold",
+          "driver": { "port": "user_sbr_obi_req_o", "output_delay_min_ns": 0.35 },
+          "receiver": { "port": "user_sbr_obi_req_i", "input_delay_min_ns": 0.25 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        }
+      ]
+    },
+    {
+      "name": "uart_to_pad",
+      "driver_block": "uart",
+      "receiver_block": "croc_top",
+      "clock": "clk_sys",
+      "period_ns": 10.0,
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "mode": "functional",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "txd_o", "output_delay_max_ns": 3.0 },
+          "receiver": { "port": "uart_tx_o", "input_delay_max_ns": 3.2 },
+          "interconnect_delay_ns": 0.8,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "functional_ff_fast",
+          "mode": "functional",
+          "corner": "ff_fast",
+          "check": "hold",
+          "driver": { "port": "txd_o", "output_delay_min_ns": 0.4 },
+          "receiver": { "port": "uart_tx_o", "input_delay_min_ns": 0.35 },
+          "interconnect_delay_ns": 0.2,
+          "hold_margin_ns": 0.2
+        },
+        {
+          "scenario": "scan_ss_slow",
+          "mode": "scan",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "txd_o", "output_delay_max_ns": 3.4 },
+          "receiver": { "port": "uart_tx_o", "input_delay_max_ns": 3.8 },
+          "interconnect_delay_ns": 0.8,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "scan_ff_fast",
+          "mode": "scan",
+          "corner": "ff_fast",
+          "check": "hold",
+          "driver": { "port": "txd_o", "output_delay_min_ns": 0.3 },
+          "receiver": { "port": "uart_tx_o", "input_delay_min_ns": 0.25 },
+          "interconnect_delay_ns": 0.2,
+          "hold_margin_ns": 0.2
+        }
+      ]
+    },
+    {
+      "name": "gpio_to_pad",
+      "driver_block": "croc_domain",
+      "receiver_block": "croc_top",
+      "clock": "clk_sys",
+      "period_ns": 10.0,
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "mode": "functional",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "gpio_o[*]", "output_delay_max_ns": 3.5 },
+          "receiver": { "port": "gpio_o[*]", "input_delay_max_ns": 3.5 },
+          "interconnect_delay_ns": 0.8,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "functional_ff_fast",
+          "mode": "functional",
+          "corner": "ff_fast",
+          "check": "hold",
+          "driver": { "port": "gpio_o[*]", "output_delay_min_ns": 0.4 },
+          "receiver": { "port": "gpio_o[*]", "input_delay_min_ns": 0.35 },
+          "interconnect_delay_ns": 0.2,
+          "hold_margin_ns": 0.2
+        },
+        {
+          "scenario": "scan_ss_slow",
+          "mode": "scan",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "gpio_o[*]", "output_delay_max_ns": 4.0 },
+          "receiver": { "port": "gpio_o[*]", "input_delay_max_ns": 4.0 },
+          "interconnect_delay_ns": 0.8,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "scan_ff_fast",
+          "mode": "scan",
+          "corner": "ff_fast",
+          "check": "hold",
+          "driver": { "port": "gpio_o[*]", "output_delay_min_ns": 0.3 },
+          "receiver": { "port": "gpio_o[*]", "input_delay_min_ns": 0.25 },
+          "interconnect_delay_ns": 0.2,
+          "hold_margin_ns": 0.2
+        }
+      ]
+    }
+  ]
+}

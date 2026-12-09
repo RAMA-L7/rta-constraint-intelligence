@@ -1,0 +1,332 @@
+{
+  "chip": "pulp_croc",
+  "cdc_validation": true,
+  "clocks": {
+    "clk_sys": { "period_ns": 10.0, "port": "clk_i" },
+    "clk_jtg": { "period_ns": 25.0, "port": "jtag_tck_i" },
+    "clk_rtc": { "period_ns": 50.0, "port": "ref_clk_i" }
+  },
+  "clock_groups": [
+    {
+      "type": "asynchronous",
+      "groups": [["clk_sys"], ["clk_jtg"], ["clk_rtc"]]
+    }
+  ],
+  "resets": [
+    {
+      "name": "rst_ni",
+      "active_low": true,
+      "synchronizer": "i_rstgen",
+      "target_clocks": ["clk_sys"]
+    },
+    {
+      "name": "jtag_trst_ni",
+      "active_low": true,
+      "target_clocks": ["clk_jtg"]
+    }
+  ],
+  "scan": {
+    "enable_signal": "testmode_i",
+    "functional_value": "0",
+    "scan_value": "1"
+  },
+  "blocks": {
+    "croc_top": "croc_top_func.sdc",
+    "croc_domain": "croc_domain.sdc",
+    "user_domain": "user_domain.sdc",
+    "uart": "uart.sdc",
+    "sram": "sram.sdc",
+    "dmi_jtag": "dmi_jtag.sdc"
+  },
+  "scenarios": {
+    "functional_ss_slow": {
+      "mode": "functional",
+      "corner": "ss_slow",
+      "check": "setup",
+      "blocks": { "croc_top": "croc_top_func.sdc" }
+    },
+    "functional_ff_fast": {
+      "mode": "functional",
+      "corner": "ff_fast",
+      "check": "hold",
+      "blocks": { "croc_top": "croc_top_func.sdc" }
+    },
+    "scan_ss_slow": {
+      "mode": "scan",
+      "corner": "ss_slow",
+      "check": "setup",
+      "blocks": { "croc_top": "croc_top_scan.sdc" }
+    },
+    "scan_ff_fast": {
+      "mode": "scan",
+      "corner": "ff_fast",
+      "check": "hold",
+      "blocks": { "croc_top": "croc_top_scan.sdc" }
+    }
+  },
+  "interfaces": [
+    {
+      "name": "core_to_sram",
+      "driver_block": "croc_domain",
+      "receiver_block": "sram",
+      "clock": "clk_sys",
+      "period_ns": 10.0,
+      "clock_relationship": "synchronous",
+      "crossing_type": "data",
+      "protocol": "valid_ready",
+      "valid_ready": true,
+      "data_width": 32,
+      "owner": "soc-memory",
+      "rationale": "Single-cycle synchronous OBI request/grant data transfer on clk_sys between main crossbar and SRAM banks",
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "driver": { "port": "xbar_mem_bank_obi_req[*]", "output_delay_max_ns": 4.0 },
+          "receiver": { "port": "obi_req_i", "input_delay_max_ns": 4.5 },
+          "interconnect_delay_ns": 0.4,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "functional_ff_fast",
+          "driver": { "port": "xbar_mem_bank_obi_req[*]", "output_delay_min_ns": 0.4 },
+          "receiver": { "port": "obi_req_i", "input_delay_min_ns": 0.35 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        },
+        {
+          "scenario": "scan_ss_slow",
+          "driver": { "port": "xbar_mem_bank_obi_req[*]", "output_delay_max_ns": 4.5 },
+          "receiver": { "port": "obi_req_i", "input_delay_max_ns": 4.6 },
+          "interconnect_delay_ns": 0.4,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "scan_ff_fast",
+          "driver": { "port": "xbar_mem_bank_obi_req[*]", "output_delay_min_ns": 0.3 },
+          "receiver": { "port": "obi_req_i", "input_delay_min_ns": 0.25 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        }
+      ]
+    },
+    {
+      "name": "core_to_uart",
+      "driver_block": "croc_domain",
+      "receiver_block": "uart",
+      "clock": "clk_sys",
+      "period_ns": 10.0,
+      "clock_relationship": "synchronous",
+      "crossing_type": "data",
+      "protocol": "valid_ready",
+      "valid_ready": true,
+      "data_width": 32,
+      "owner": "soc-periph",
+      "rationale": "Synchronous OBI peripheral bus transfer from demux to OBI UART on clk_sys",
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "driver": { "port": "uart_obi_req", "output_delay_max_ns": 3.8 },
+          "receiver": { "port": "obi_req_i", "input_delay_max_ns": 4.2 },
+          "interconnect_delay_ns": 0.5,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "functional_ff_fast",
+          "driver": { "port": "uart_obi_req", "output_delay_min_ns": 0.4 },
+          "receiver": { "port": "obi_req_i", "input_delay_min_ns": 0.35 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        },
+        {
+          "scenario": "scan_ss_slow",
+          "driver": { "port": "uart_obi_req", "output_delay_max_ns": 4.2 },
+          "receiver": { "port": "obi_req_i", "input_delay_max_ns": 4.5 },
+          "interconnect_delay_ns": 0.5,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "scan_ff_fast",
+          "driver": { "port": "uart_obi_req", "output_delay_min_ns": 0.3 },
+          "receiver": { "port": "obi_req_i", "input_delay_min_ns": 0.25 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        }
+      ]
+    },
+    {
+      "name": "croc_to_user",
+      "driver_block": "croc_domain",
+      "receiver_block": "user_domain",
+      "clock": "clk_sys",
+      "period_ns": 10.0,
+      "clock_relationship": "synchronous",
+      "crossing_type": "data",
+      "protocol": "valid_ready",
+      "valid_ready": true,
+      "data_width": 32,
+      "owner": "soc-interconnect",
+      "rationale": "Synchronous OBI subordinate bus boundary between croc_domain and user_domain on clk_sys",
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "driver": { "port": "user_sbr_obi_req_o", "output_delay_max_ns": 3.6 },
+          "receiver": { "port": "user_sbr_obi_req_i", "input_delay_max_ns": 4.4 },
+          "interconnect_delay_ns": 0.6,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "functional_ff_fast",
+          "driver": { "port": "user_sbr_obi_req_o", "output_delay_min_ns": 0.45 },
+          "receiver": { "port": "user_sbr_obi_req_i", "input_delay_min_ns": 0.35 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        },
+        {
+          "scenario": "scan_ss_slow",
+          "driver": { "port": "user_sbr_obi_req_o", "output_delay_max_ns": 4.1 },
+          "receiver": { "port": "user_sbr_obi_req_i", "input_delay_max_ns": 4.6 },
+          "interconnect_delay_ns": 0.6,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "scan_ff_fast",
+          "driver": { "port": "user_sbr_obi_req_o", "output_delay_min_ns": 0.35 },
+          "receiver": { "port": "user_sbr_obi_req_i", "input_delay_min_ns": 0.25 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        }
+      ]
+    },
+    {
+      "name": "uart_to_pad",
+      "driver_block": "uart",
+      "receiver_block": "croc_top",
+      "clock": "clk_sys",
+      "period_ns": 10.0,
+      "clock_relationship": "synchronous",
+      "crossing_type": "control",
+      "protocol": "2ff",
+      "synchronizer_stages": 2,
+      "data_width": 1,
+      "owner": "soc-io",
+      "rationale": "Single-bit UART TX serial control signal routed to chip pad boundary on clk_sys",
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "driver": { "port": "txd_o", "output_delay_max_ns": 3.0 },
+          "receiver": { "port": "uart_tx_o", "input_delay_max_ns": 3.2 },
+          "interconnect_delay_ns": 0.8,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "functional_ff_fast",
+          "driver": { "port": "txd_o", "output_delay_min_ns": 0.4 },
+          "receiver": { "port": "uart_tx_o", "input_delay_min_ns": 0.35 },
+          "interconnect_delay_ns": 0.2,
+          "hold_margin_ns": 0.2
+        },
+        {
+          "scenario": "scan_ss_slow",
+          "driver": { "port": "txd_o", "output_delay_max_ns": 3.4 },
+          "receiver": { "port": "uart_tx_o", "input_delay_max_ns": 3.8 },
+          "interconnect_delay_ns": 0.8,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "scan_ff_fast",
+          "driver": { "port": "txd_o", "output_delay_min_ns": 0.3 },
+          "receiver": { "port": "uart_tx_o", "input_delay_min_ns": 0.25 },
+          "interconnect_delay_ns": 0.2,
+          "hold_margin_ns": 0.2
+        }
+      ]
+    },
+    {
+      "name": "gpio_to_pad",
+      "driver_block": "croc_domain",
+      "receiver_block": "croc_top",
+      "clock": "clk_sys",
+      "period_ns": 10.0,
+      "clock_relationship": "synchronous",
+      "crossing_type": "quasi_static",
+      "protocol": "quasi_static",
+      "stability_assumption": "Updated infrequently via MMIO register writes and held stable across I/O sampling windows",
+      "data_width": 32,
+      "owner": "soc-io",
+      "rationale": "32-bit GPIO pad output bus driven from synchronous GPIO register state",
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "driver": { "port": "gpio_o[*]", "output_delay_max_ns": 3.5 },
+          "receiver": { "port": "gpio_o[*]", "input_delay_max_ns": 3.5 },
+          "interconnect_delay_ns": 0.8,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "functional_ff_fast",
+          "driver": { "port": "gpio_o[*]", "output_delay_min_ns": 0.4 },
+          "receiver": { "port": "gpio_o[*]", "input_delay_min_ns": 0.35 },
+          "interconnect_delay_ns": 0.2,
+          "hold_margin_ns": 0.2
+        },
+        {
+          "scenario": "scan_ss_slow",
+          "driver": { "port": "gpio_o[*]", "output_delay_max_ns": 4.0 },
+          "receiver": { "port": "gpio_o[*]", "input_delay_max_ns": 4.0 },
+          "interconnect_delay_ns": 0.8,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "scan_ff_fast",
+          "driver": { "port": "gpio_o[*]", "output_delay_min_ns": 0.3 },
+          "receiver": { "port": "gpio_o[*]", "input_delay_min_ns": 0.25 },
+          "interconnect_delay_ns": 0.2,
+          "hold_margin_ns": 0.2
+        }
+      ]
+    },
+    {
+      "name": "jtag_to_pad",
+      "driver_block": "dmi_jtag",
+      "receiver_block": "croc_top",
+      "clock": "clk_jtg",
+      "period_ns": 25.0,
+      "clock_relationship": "synchronous",
+      "crossing_type": "source_synchronous",
+      "protocol": "jtag_tck_tdo",
+      "data_width": 1,
+      "owner": "dft-debug",
+      "rationale": "JTAG TCK source-synchronous TDO output timed relative to clk_jtg (25ns)",
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "driver": { "port": "td_o", "output_delay_max_ns": 8.0 },
+          "receiver": { "port": "jtag_tdo_o", "input_delay_max_ns": 8.0 },
+          "interconnect_delay_ns": 1.0,
+          "setup_margin_ns": 1.0
+        },
+        {
+          "scenario": "functional_ff_fast",
+          "driver": { "port": "td_o", "output_delay_min_ns": 1.0 },
+          "receiver": { "port": "jtag_tdo_o", "input_delay_min_ns": 1.0 },
+          "interconnect_delay_ns": 0.2,
+          "hold_margin_ns": 0.3
+        },
+        {
+          "scenario": "scan_ss_slow",
+          "driver": { "port": "td_o", "output_delay_max_ns": 9.0 },
+          "receiver": { "port": "jtag_tdo_o", "input_delay_max_ns": 9.0 },
+          "interconnect_delay_ns": 1.0,
+          "setup_margin_ns": 1.0
+        },
+        {
+          "scenario": "scan_ff_fast",
+          "driver": { "port": "td_o", "output_delay_min_ns": 0.8 },
+          "receiver": { "port": "jtag_tdo_o", "input_delay_min_ns": 0.8 },
+          "interconnect_delay_ns": 0.2,
+          "hold_margin_ns": 0.3
+        }
+      ]
+    }
+  ]
+}

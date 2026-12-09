@@ -8,9 +8,11 @@ Validates hierarchical I/O budget manifests against per-block ``.sdc`` files:
   3. Block ``.sdc`` delay values match the manifest's declared delays (SDC-vs-contract drift).
 """
 
+import csv
 import datetime
 import hashlib
 from dataclasses import dataclass, field
+import io
 import json
 import os
 from pathlib import Path
@@ -18,6 +20,15 @@ import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from sdc_preprocess import preprocess_sdc
+
+
+def _budget_tool_version() -> str:
+    try:
+        from rules_registry import APP_VERSION
+        return str(APP_VERSION)
+    except ImportError:  # pragma: no cover
+        from rta.engine.rules.rules_registry import APP_VERSION
+        return str(APP_VERSION)
 
 
 class BudgetManifestError(ValueError):
@@ -40,6 +51,52 @@ STANDARD_SCENARIO_MATRIX: Dict[str, Tuple[str, str, str]] = {
     "scan_ss_slow": ("scan", "ss_slow", "setup"),
     "scan_ff_fast": ("scan", "ff_fast", "hold"),
 }
+
+VALID_CROSSING_TYPES = frozenset({
+    "control",
+    "data",
+    "quasi_static",
+    "reset",
+    "scan",
+    "source_synchronous",
+    "custom",
+})
+
+
+def _optional_int_ge1(obj: dict, key: str, ctx: str) -> Optional[int]:
+    if key not in obj or obj[key] is None:
+        return None
+    val = obj[key]
+    if isinstance(val, bool) or not isinstance(val, int) or val < 1:
+        raise BudgetManifestError(f"{ctx}.{key} must be an integer >= 1, got {val!r}")
+    return int(val)
+
+
+def _optional_bool(obj: dict, key: str, ctx: str) -> Optional[bool]:
+    if key not in obj or obj[key] is None:
+        return None
+    val = obj[key]
+    if not isinstance(val, bool):
+        raise BudgetManifestError(f"{ctx}.{key} must be a boolean, got {type(val).__name__}")
+    return bool(val)
+
+
+def _optional_str(obj: dict, key: str, ctx: str) -> str:
+    if key not in obj or obj[key] is None:
+        return ""
+    val = obj[key]
+    if not isinstance(val, str):
+        raise BudgetManifestError(f"{ctx}.{key} must be a string, got {type(val).__name__}")
+    return val.strip()
+
+
+def _parse_crossing_type(obj: dict, ctx: str) -> str:
+    raw = _optional_str(obj, "crossing_type", ctx).lower()
+    if raw and raw not in VALID_CROSSING_TYPES:
+        raise BudgetManifestError(
+            f"{ctx}.crossing_type must be one of {sorted(VALID_CROSSING_TYPES)}, got {raw!r}"
+        )
+    return raw
 
 
 def _infer_corner(scenario_name: str, mode: str) -> str:
@@ -80,6 +137,15 @@ class BudgetScenario:
     clock_relationship: str = ""   # "" | "synchronous" | "asynchronous" | "exclusive" | "cdc"
     cdc_synchronizer: str = ""
     max_cdc_delay_ns: Optional[float] = None
+    crossing_type: str = ""
+    protocol: str = ""
+    stability_assumption: str = ""
+    data_width: Optional[int] = None
+    gray_coded: Optional[bool] = None
+    valid_ready: Optional[bool] = None
+    synchronizer_stages: Optional[int] = None
+    owner: str = ""
+    rationale: str = ""
 
 
 @dataclass(frozen=True)
@@ -95,6 +161,15 @@ class BudgetInterface:
     clock_relationship: str = ""
     cdc_synchronizer: str = ""
     max_cdc_delay_ns: Optional[float] = None
+    crossing_type: str = ""
+    protocol: str = ""
+    stability_assumption: str = ""
+    data_width: Optional[int] = None
+    gray_coded: Optional[bool] = None
+    valid_ready: Optional[bool] = None
+    synchronizer_stages: Optional[int] = None
+    owner: str = ""
+    rationale: str = ""
 
 
 @dataclass
@@ -405,6 +480,15 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
         iface_max_cdc = None
         if raw_iface.get("max_cdc_delay_ns") is not None:
             iface_max_cdc = _require_num(raw_iface, "max_cdc_delay_ns", ictx)
+        iface_crossing_type = _parse_crossing_type(raw_iface, ictx)
+        iface_protocol = _optional_str(raw_iface, "protocol", ictx)
+        iface_stability = _optional_str(raw_iface, "stability_assumption", ictx)
+        iface_data_width = _optional_int_ge1(raw_iface, "data_width", ictx)
+        iface_gray_coded = _optional_bool(raw_iface, "gray_coded", ictx)
+        iface_valid_ready = _optional_bool(raw_iface, "valid_ready", ictx)
+        iface_sync_stages = _optional_int_ge1(raw_iface, "synchronizer_stages", ictx)
+        iface_owner = _optional_str(raw_iface, "owner", ictx)
+        iface_rationale = _optional_str(raw_iface, "rationale", ictx)
 
         raw_scenarios = raw_iface.get("scenarios")
         if not isinstance(raw_scenarios, list) or not raw_scenarios:
@@ -505,6 +589,27 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
             max_cdc = None
             if raw_sc.get("max_cdc_delay_ns") is not None:
                 max_cdc = _require_num(raw_sc, "max_cdc_delay_ns", sctx)
+            sc_crossing_type = _parse_crossing_type(raw_sc, sctx)
+            sc_protocol = _optional_str(raw_sc, "protocol", sctx)
+            sc_stability = _optional_str(raw_sc, "stability_assumption", sctx)
+            sc_data_width = _optional_int_ge1(raw_sc, "data_width", sctx)
+            sc_gray_coded = _optional_bool(raw_sc, "gray_coded", sctx)
+            sc_valid_ready = _optional_bool(raw_sc, "valid_ready", sctx)
+            sc_sync_stages = _optional_int_ge1(raw_sc, "synchronizer_stages", sctx)
+            sc_owner = _optional_str(raw_sc, "owner", sctx)
+            sc_rationale = _optional_str(raw_sc, "rationale", sctx)
+
+            eff_base_clk = sc_clock or clock
+            eff_drv_clk = drv_clk or iface_drv_clk or eff_base_clk
+            eff_rcv_clk = rcv_clk or iface_rcv_clk or eff_base_clk
+            eff_clk_rel = clk_rel or iface_clk_rel
+            eff_ctype = sc_crossing_type or iface_crossing_type
+            if (eff_drv_clk != eff_rcv_clk or eff_clk_rel in ("asynchronous", "cdc")) and not eff_ctype:
+                raise BudgetManifestError(
+                    f"[IOB-CDC-003] {sctx} cross-clock interface '{name}' ({eff_drv_clk} -> {eff_rcv_clk}) "
+                    f"requires explicit 'crossing_type' ({', '.join(sorted(VALID_CROSSING_TYPES))}) "
+                    f"— add crossing_type (and protocol/rationale) to the interface or scenario definition"
+                )
 
             scenarios.append(
                 BudgetScenario(
@@ -527,6 +632,15 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
                     clock_relationship=clk_rel,
                     cdc_synchronizer=cdc_sync,
                     max_cdc_delay_ns=max_cdc,
+                    crossing_type=sc_crossing_type,
+                    protocol=sc_protocol,
+                    stability_assumption=sc_stability,
+                    data_width=sc_data_width,
+                    gray_coded=sc_gray_coded,
+                    valid_ready=sc_valid_ready,
+                    synchronizer_stages=sc_sync_stages,
+                    owner=sc_owner,
+                    rationale=sc_rationale,
                 )
             )
 
@@ -543,6 +657,15 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
                 clock_relationship=iface_clk_rel,
                 cdc_synchronizer=iface_cdc_sync,
                 max_cdc_delay_ns=iface_max_cdc,
+                crossing_type=iface_crossing_type,
+                protocol=iface_protocol,
+                stability_assumption=iface_stability,
+                data_width=iface_data_width,
+                gray_coded=iface_gray_coded,
+                valid_ready=iface_valid_ready,
+                synchronizer_stages=iface_sync_stages,
+                owner=iface_owner,
+                rationale=iface_rationale,
             )
         )
 
@@ -580,22 +703,38 @@ def load_budget_manifest(path: str, require_sdcs: bool = True) -> BudgetManifest
     try:
         raw = p.read_text(encoding="utf-8")
     except OSError as exc:
-        raise BudgetManifestError(f"cannot read budget manifest '{path}': {exc}") from exc
+        raise BudgetManifestError(
+            f"[IOB-FILE-MISSING] cannot read budget manifest '{path}': {exc} "
+            f"— verify --manifest path or generate one with 'rta budget init-from-rtl'"
+        ) from exc
     except UnicodeDecodeError as exc:
-        raise BudgetManifestError(f"budget manifest '{path}' is not valid UTF-8: {exc}") from exc
+        raise BudgetManifestError(
+            f"[IOB-SCHEMA] budget manifest '{path}' is not valid UTF-8: {exc}"
+        ) from exc
 
     data = _parse_manifest_text(raw, path)
-    manifest = validate_budget_data(data, base_dir=str(p.resolve().parent))
+    try:
+        manifest = validate_budget_data(data, base_dir=str(p.resolve().parent))
+    except BudgetManifestError as exc:
+        msg = str(exc)
+        if str(path) in msg or msg.startswith("[IOB-"):
+            raise
+        raise BudgetManifestError(
+            f"[IOB-SCHEMA] in '{path}': {msg} "
+            f"— fix the manifest schema (see README Budget Schema Reference)"
+        ) from exc
     if require_sdcs:
         for bname, bpath in manifest.blocks.items():
             if not Path(bpath).is_file():
                 raise BudgetManifestError(
-                    f"block '{bname}' SDC file does not exist: '{bpath}'"
+                    f"[IOB-SDC-MISSING] in '{path}': block '{bname}' SDC file does not exist: '{bpath}' "
+                    f"— create the SDC or run 'rta budget --manifest {path} --generate-sdcs <dir>'"
                 )
         for (bname, sc_name), spath in manifest.scenario_blocks.items():
             if not Path(spath).is_file():
                 raise BudgetManifestError(
-                    f"block '{bname}' scenario '{sc_name}' SDC file does not exist: '{spath}'"
+                    f"[IOB-SDC-MISSING] in '{path}': block '{bname}' scenario '{sc_name}' SDC file does not exist: '{spath}' "
+                    f"— run 'rta budget --manifest {path} --generate-sdcs <dir> --per-scenario'"
                 )
     return manifest
 
@@ -1123,18 +1262,35 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
         return json.dumps(report.to_dict(), indent=2)
 
     if fmt == "csv":
-        lines = [
-            "interface,scenario,mode,check,clock,period_ns,driver_ns,interconnect_ns,"
-            "receiver_ns,margin_ns,used_ns,slack_ns,status"
-        ]
+        cdc_lookup: Dict[Tuple[str, str], Any] = {}
+        if getattr(report, "cdc_report", None) is not None:
+            for ic in report.cdc_report.interface_checks:
+                cdc_lookup[(ic.interface, ic.scenario)] = ic
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\n")
+        writer.writerow([
+            "interface", "scenario", "mode", "check", "clock", "period_ns",
+            "driver_ns", "interconnect_ns", "receiver_ns", "margin_ns", "used_ns",
+            "slack_ns", "crossing_type", "protocol", "synchronizer_stages",
+            "stability_assumption", "owner", "rationale", "cdc_reason", "status",
+        ])
         for r in report.results:
+            ic = cdc_lookup.get((r.interface, r.scenario))
+            ctype = ic.crossing_type if ic else ""
+            proto = ic.protocol if ic else ""
+            stages = str(ic.synchronizer_stages) if (ic and ic.synchronizer_stages is not None) else ""
+            stab = ic.stability_assumption if ic else ""
+            owner = ic.owner if ic else ""
+            rat = ic.rationale if ic else ""
+            cdc_reason = ic.cdc_reason if ic else ""
             status = "PASS" if r.passed else "FAIL"
-            lines.append(
-                f"{r.interface},{r.scenario},{r.mode},{r.check},{r.clock},"
-                f"{r.period_ns:g},{r.driver_delay_ns:g},{r.interconnect_delay_ns:g},"
-                f"{r.receiver_delay_ns:g},{r.margin_ns:g},{r.used_ns:g},{r.slack_ns:g},{status}"
-            )
-        return "\n".join(lines)
+            writer.writerow([
+                r.interface, r.scenario, r.mode, r.check, r.clock,
+                f"{r.period_ns:g}", f"{r.driver_delay_ns:g}", f"{r.interconnect_delay_ns:g}",
+                f"{r.receiver_delay_ns:g}", f"{r.margin_ns:g}", f"{r.used_ns:g}",
+                f"{r.slack_ns:g}", ctype, proto, stages, stab, owner, rat, cdc_reason, status,
+            ])
+        return buf.getvalue().rstrip("\n")
 
     status_lbl = "PASS" if report.passed else "FAIL"
     lines = [
@@ -1197,10 +1353,27 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
         )
         for ic in cdc_rep.interface_checks:
             itag = "OK" if ic.passed else "FAIL"
+            meta_parts: List[str] = [ic.relationship]
+            if ic.crossing_type:
+                meta_parts.append(f"type={ic.crossing_type}")
+            if ic.protocol:
+                meta_parts.append(f"protocol={ic.protocol}")
+            if ic.synchronizer_stages is not None:
+                meta_parts.append(f"stages={ic.synchronizer_stages}")
+            if ic.stability_assumption:
+                meta_parts.append(f"stability={ic.stability_assumption}")
+            if ic.owner:
+                meta_parts.append(f"owner={ic.owner}")
+            if ic.rationale:
+                meta_parts.append(f"rationale={ic.rationale}")
+            meta_parts.append(f"group={'yes' if ic.clock_group_covered else 'no'}")
+            meta_parts.append(f"eff={ic.effective_period_ns:g}ns")
             lines.append(
                 f"    [{itag}] {ic.interface} ({ic.scenario}): {ic.driver_clock} -> {ic.receiver_clock} "
-                f"[{ic.relationship}, group={'yes' if ic.clock_group_covered else 'no'}, eff={ic.effective_period_ns:g}ns]"
+                f"[{', '.join(meta_parts)}]"
             )
+            if ic.cdc_reason:
+                lines.append(f"         reason: {ic.cdc_reason}")
         for rc in cdc_rep.reset_checks:
             lines.append(
                 f"    [RST:{rc.get('status', '?')}] {rc.get('reset')}: "
@@ -1297,6 +1470,146 @@ def generate_budget_sdcs(
     return written
 
 
+def serialize_budget_manifest_dict(
+    manifest: BudgetManifest,
+    *,
+    blocks_override: Optional[Dict[str, Any]] = None,
+    scenarios_override: Optional[Dict[str, Any]] = None,
+    delay_overrides: Optional[Dict[Tuple[str, str], Tuple[float, float]]] = None,
+) -> Dict[str, Any]:
+    """Serialize a ``BudgetManifest`` back to JSON dict preserving all CDC/clock/reset/scan metadata."""
+    overrides = delay_overrides or {}
+    out_ifaces: List[Dict[str, Any]] = []
+    for iface in manifest.interfaces:
+        out_scs: List[Dict[str, Any]] = []
+        for sc in iface.scenarios:
+            drv_d, rcv_d = overrides.get(
+                (iface.name, sc.scenario),
+                (sc.driver_delay_ns, sc.receiver_delay_ns),
+            )
+            d_key = "output_delay_max_ns" if sc.check == "setup" else "output_delay_min_ns"
+            r_key = "input_delay_max_ns" if sc.check == "setup" else "input_delay_min_ns"
+            m_key = "setup_margin_ns" if sc.check == "setup" else "hold_margin_ns"
+            drv_obj: Dict[str, Any] = {"port": sc.driver_port, d_key: drv_d}
+            if sc.driver_clock:
+                drv_obj["clock"] = sc.driver_clock
+            if sc.driver_period_ns is not None:
+                drv_obj["period_ns"] = sc.driver_period_ns
+            rcv_obj: Dict[str, Any] = {"port": sc.receiver_port, r_key: rcv_d}
+            if sc.receiver_clock:
+                rcv_obj["clock"] = sc.receiver_clock
+            if sc.receiver_period_ns is not None:
+                rcv_obj["period_ns"] = sc.receiver_period_ns
+            sc_dict: Dict[str, Any] = {
+                "scenario": sc.scenario,
+                "mode": sc.mode,
+                "corner": sc.corner or _infer_corner(sc.scenario, sc.mode),
+                "check": sc.check,
+                "driver": drv_obj,
+                "receiver": rcv_obj,
+                "interconnect_delay_ns": sc.interconnect_delay_ns,
+                m_key: sc.margin_ns,
+            }
+            if sc.clock:
+                sc_dict["clock"] = sc.clock
+            if sc.period_ns is not None:
+                sc_dict["period_ns"] = sc.period_ns
+            if sc.clock_relationship:
+                sc_dict["clock_relationship"] = sc.clock_relationship
+            if sc.cdc_synchronizer:
+                sc_dict["cdc_synchronizer"] = sc.cdc_synchronizer
+            if sc.max_cdc_delay_ns is not None:
+                sc_dict["max_cdc_delay_ns"] = sc.max_cdc_delay_ns
+            if sc.crossing_type:
+                sc_dict["crossing_type"] = sc.crossing_type
+            if sc.protocol:
+                sc_dict["protocol"] = sc.protocol
+            if sc.stability_assumption:
+                sc_dict["stability_assumption"] = sc.stability_assumption
+            if sc.data_width is not None:
+                sc_dict["data_width"] = sc.data_width
+            if sc.gray_coded is not None:
+                sc_dict["gray_coded"] = sc.gray_coded
+            if sc.valid_ready is not None:
+                sc_dict["valid_ready"] = sc.valid_ready
+            if sc.synchronizer_stages is not None:
+                sc_dict["synchronizer_stages"] = sc.synchronizer_stages
+            if sc.owner:
+                sc_dict["owner"] = sc.owner
+            if sc.rationale:
+                sc_dict["rationale"] = sc.rationale
+            out_scs.append(sc_dict)
+
+        if_dict: Dict[str, Any] = {
+            "name": iface.name,
+            "driver_block": iface.driver_block,
+            "receiver_block": iface.receiver_block,
+            "clock": iface.clock,
+            "period_ns": iface.period_ns,
+            "scenarios": out_scs,
+        }
+        if iface.driver_clock:
+            if_dict["driver_clock"] = iface.driver_clock
+        if iface.receiver_clock:
+            if_dict["receiver_clock"] = iface.receiver_clock
+        if iface.clock_relationship:
+            if_dict["clock_relationship"] = iface.clock_relationship
+        if iface.cdc_synchronizer:
+            if_dict["cdc_synchronizer"] = iface.cdc_synchronizer
+        if iface.max_cdc_delay_ns is not None:
+            if_dict["max_cdc_delay_ns"] = iface.max_cdc_delay_ns
+        if iface.crossing_type:
+            if_dict["crossing_type"] = iface.crossing_type
+        if iface.protocol:
+            if_dict["protocol"] = iface.protocol
+        if iface.stability_assumption:
+            if_dict["stability_assumption"] = iface.stability_assumption
+        if iface.data_width is not None:
+            if_dict["data_width"] = iface.data_width
+        if iface.gray_coded is not None:
+            if_dict["gray_coded"] = iface.gray_coded
+        if iface.valid_ready is not None:
+            if_dict["valid_ready"] = iface.valid_ready
+        if iface.synchronizer_stages is not None:
+            if_dict["synchronizer_stages"] = iface.synchronizer_stages
+        if iface.owner:
+            if_dict["owner"] = iface.owner
+        if iface.rationale:
+            if_dict["rationale"] = iface.rationale
+        out_ifaces.append(if_dict)
+
+    payload: Dict[str, Any] = {}
+    if manifest.chip:
+        payload["chip"] = manifest.chip
+    if manifest.cdc_validation:
+        payload["cdc_validation"] = True
+    if manifest.clock_domains:
+        payload["clocks"] = dict(manifest.clock_domains)
+    if manifest.clock_groups:
+        payload["clock_groups"] = list(manifest.clock_groups)
+    if manifest.resets:
+        payload["resets"] = list(manifest.resets)
+    if manifest.scan_config:
+        payload["scan"] = dict(manifest.scan_config)
+    payload["blocks"] = blocks_override if blocks_override is not None else (manifest.raw_blocks or manifest.blocks)
+    if scenarios_override is not None:
+        payload["scenarios"] = scenarios_override
+    elif manifest.scenarios:
+        sc_map: Dict[str, Any] = {}
+        for k, v in manifest.scenarios.items():
+            entry: Dict[str, Any] = {"mode": v.mode, "corner": v.corner, "check": v.check}
+            b_ovr: Dict[str, str] = {}
+            for (b_ref, sc_ref), spath in manifest.scenario_blocks.items():
+                if sc_ref == k:
+                    b_ovr[b_ref] = spath
+            if b_ovr:
+                entry["blocks"] = b_ovr
+            sc_map[k] = entry
+        payload["scenarios"] = sc_map
+    payload["interfaces"] = out_ifaces
+    return payload
+
+
 def _generate_per_scenario_sdcs(manifest: BudgetManifest, out_path: Path) -> Dict[str, str]:
     """Generate ``<out_path>/<scenario>/<block>.sdc`` + ``budget_manifest.json``."""
     scenario_order: List[str] = list(manifest.scenarios.keys())
@@ -1309,12 +1622,15 @@ def _generate_per_scenario_sdcs(manifest: BudgetManifest, out_path: Path) -> Dic
     blocks_manifest: Dict[str, Dict[str, str]] = {b: {} for b in manifest.blocks}
     scenarios_manifest: Dict[str, Dict[str, str]] = {}
 
+    top_blocks = [b for b in manifest.blocks if b == "top" or b.endswith("_top")]
+    primary_top_blk = top_blocks[0] if top_blocks else (sorted(manifest.blocks)[0] if manifest.blocks else "")
+
     for sc_name in scenario_order:
         sc_dir = out_path / sc_name
         sc_dir.mkdir(parents=True, exist_ok=True)
         sc_def = manifest.scenarios.get(sc_name)
 
-        blk_clocks: Dict[str, Dict[str, float]] = {b: {} for b in manifest.blocks}
+        blk_clocks: Dict[str, Dict[str, Tuple[float, str]]] = {b: {} for b in manifest.blocks}
         blk_lines: Dict[str, List[str]] = {b: [] for b in manifest.blocks}
         seen_io: Dict[str, set] = {b: set() for b in manifest.blocks}
         sc_mode = sc_def.mode if sc_def else ""
@@ -1329,24 +1645,30 @@ def _generate_per_scenario_sdcs(manifest: BudgetManifest, out_path: Path) -> Dic
                 sc_corner = sc_corner or sc.corner or _infer_corner(sc_name, sc.mode)
                 sc_check = sc_check or sc.check
                 clk = sc.clock or iface.clock
+                drv_clk = sc.driver_clock or iface.driver_clock or clk
+                rcv_clk = sc.receiver_clock or iface.receiver_clock or clk
                 period = sc.period_ns if sc.period_ns is not None else iface.period_ns
+                drv_period = sc.driver_period_ns if sc.driver_period_ns is not None else period
+                rcv_period = sc.receiver_period_ns if sc.receiver_period_ns is not None else period
                 mm_flag = "-max" if sc.check == "setup" else "-min"
 
-                blk_clocks[iface.driver_block].setdefault(clk, period)
-                blk_clocks[iface.receiver_block].setdefault(clk, period)
+                drv_cport = str((manifest.clock_domains.get(drv_clk) or {}).get("port", "") or drv_clk)
+                rcv_cport = str((manifest.clock_domains.get(rcv_clk) or {}).get("port", "") or rcv_clk)
+                blk_clocks[iface.driver_block].setdefault(drv_clk, (drv_period, drv_cport))
+                blk_clocks[iface.receiver_block].setdefault(rcv_clk, (rcv_period, rcv_cport))
 
-                drv_sig = ("output", sc.driver_port, clk, mm_flag, sc.driver_delay_ns)
+                drv_sig = ("output", sc.driver_port, drv_clk, mm_flag, sc.driver_delay_ns)
                 if drv_sig not in seen_io[iface.driver_block]:
                     seen_io[iface.driver_block].add(drv_sig)
                     blk_lines[iface.driver_block].append(
-                        f"set_output_delay {mm_flag} -clock {clk} "
+                        f"set_output_delay {mm_flag} -clock {drv_clk} "
                         f"{sc.driver_delay_ns:g} [get_ports {{{sc.driver_port}}}]"
                     )
-                rcv_sig = ("input", sc.receiver_port, clk, mm_flag, sc.receiver_delay_ns)
+                rcv_sig = ("input", sc.receiver_port, rcv_clk, mm_flag, sc.receiver_delay_ns)
                 if rcv_sig not in seen_io[iface.receiver_block]:
                     seen_io[iface.receiver_block].add(rcv_sig)
                     blk_lines[iface.receiver_block].append(
-                        f"set_input_delay {mm_flag} -clock {clk} "
+                        f"set_input_delay {mm_flag} -clock {rcv_clk} "
                         f"{sc.receiver_delay_ns:g} [get_ports {{{sc.receiver_port}}}]"
                     )
 
@@ -1360,14 +1682,39 @@ def _generate_per_scenario_sdcs(manifest: BudgetManifest, out_path: Path) -> Dic
         for bname, orig_path in manifest.blocks.items():
             fname = os.path.basename(orig_path) or f"{bname}.sdc"
             dest = sc_dir / fname
+            if bname == primary_top_blk:
+                for cname, cfg in manifest.clock_domains.items():
+                    if isinstance(cfg, dict) and isinstance(cfg.get("period_ns"), (int, float)):
+                        cport = str(cfg.get("port", "") or cname)
+                        blk_clocks[bname].setdefault(cname, (float(cfg["period_ns"]), cport))
+
             lines = [
                 f"# Generated by Rta I/O-Budget Engine for block '{bname}' — scenario '{sc_name}'",
                 f"# mode={sc_mode or '-'} corner={sc_corner or '-'} check={sc_check or '-'}",
                 "set sdc_version 2.2",
                 "",
             ]
-            for clk, period in sorted(blk_clocks[bname].items()):
-                lines.append(f"create_clock -name {clk} -period {period:g} [get_ports {clk}]")
+            for clk, (period, cport) in sorted(blk_clocks[bname].items()):
+                lines.append(f"create_clock -name {clk} -period {period:g} [get_ports {cport}]")
+            if bname == primary_top_blk:
+                for mg in manifest.clock_groups:
+                    if isinstance(mg, dict) and len(mg.get("groups", []) or []) >= 2:
+                        gtype = str(mg.get("type", "asynchronous")).lstrip("-")
+                        g_args = " ".join(f"-group {{{' '.join(str(x) for x in g)}}}" for g in mg["groups"])
+                        lines.append(f"set_clock_groups -{gtype} {g_args}")
+                scan_sig = str(manifest.scan_config.get("enable_signal", "") or "").strip()
+                if scan_sig:
+                    s_val = str(
+                        manifest.scan_config.get("scan_value", "1")
+                        if sc_mode.lower() == "scan"
+                        else manifest.scan_config.get("functional_value", "0")
+                    )
+                    lines.append(f"set_case_analysis {s_val} [get_ports {scan_sig}]")
+                for rc in manifest.resets:
+                    rname = str(rc.get("name", "") or "").strip()
+                    if rname:
+                        lines.append(f"set_max_delay 10.0 -from [get_ports {rname}]")
+                        lines.append(f"set_false_path -hold -from [get_ports {rname}]")
             if blk_lines[bname]:
                 lines.append("")
                 lines.extend(blk_lines[bname])
@@ -1380,45 +1727,11 @@ def _generate_per_scenario_sdcs(manifest: BudgetManifest, out_path: Path) -> Dic
             blocks_manifest[bname][sc_name] = rel_path
             written[f"{sc_name}/{bname}"] = str(dest)
 
-    # Emit budget_manifest.json pointing to per-scenario SDCs
-    out_ifaces = []
-    for iface in manifest.interfaces:
-        out_scs = []
-        for sc in iface.scenarios:
-            d_key = "output_delay_max_ns" if sc.check == "setup" else "output_delay_min_ns"
-            r_key = "input_delay_max_ns" if sc.check == "setup" else "input_delay_min_ns"
-            m_key = "setup_margin_ns" if sc.check == "setup" else "hold_margin_ns"
-            sc_dict: Dict[str, Any] = {
-                "scenario": sc.scenario,
-                "mode": sc.mode,
-                "corner": sc.corner or _infer_corner(sc.scenario, sc.mode),
-                "check": sc.check,
-                "driver": {"port": sc.driver_port, d_key: sc.driver_delay_ns},
-                "receiver": {"port": sc.receiver_port, r_key: sc.receiver_delay_ns},
-                "interconnect_delay_ns": sc.interconnect_delay_ns,
-                m_key: sc.margin_ns,
-            }
-            if sc.clock:
-                sc_dict["clock"] = sc.clock
-            if sc.period_ns is not None:
-                sc_dict["period_ns"] = sc.period_ns
-            out_scs.append(sc_dict)
-        out_ifaces.append({
-            "name": iface.name,
-            "driver_block": iface.driver_block,
-            "receiver_block": iface.receiver_block,
-            "clock": iface.clock,
-            "period_ns": iface.period_ns,
-            "scenarios": out_scs,
-        })
-
-    manifest_payload: Dict[str, Any] = {
-        "blocks": blocks_manifest,
-        "scenarios": scenarios_manifest,
-        "interfaces": out_ifaces,
-    }
-    if manifest.chip:
-        manifest_payload["chip"] = manifest.chip
+    manifest_payload = serialize_budget_manifest_dict(
+        manifest,
+        blocks_override=blocks_manifest,
+        scenarios_override=scenarios_manifest,
+    )
     manifest_dest = out_path / "budget_manifest.json"
     try:
         manifest_dest.write_text(json.dumps(manifest_payload, indent=2), encoding="utf-8")
@@ -1527,6 +1840,7 @@ def build_budget_snapshot(
 
     return {
         "schema_version": 1,
+        "tool_version": _budget_tool_version(),
         "chip": manifest.chip,
         "source": source_name,
         "summary": {
@@ -1546,11 +1860,17 @@ def load_budget_snapshot(path: str) -> Dict[str, Any]:
     try:
         raw = Path(path).read_text(encoding="utf-8")
     except OSError as exc:
-        raise BudgetManifestError(f"cannot read budget baseline '{path}': {exc}") from exc
+        raise BudgetManifestError(
+            f"[IOB-BASELINE] cannot read budget baseline '{path}': {exc} "
+            f"— verify --baseline path or generate one with '--save-baseline {path}'"
+        ) from exc
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise BudgetManifestError(f"malformed budget baseline JSON '{path}': {exc}") from exc
+        raise BudgetManifestError(
+            f"[IOB-BASELINE] malformed budget baseline JSON '{path}': {exc} "
+            f"— regenerate with 'rta budget --manifest <file> --save-baseline {path}'"
+        ) from exc
     if (
         not isinstance(data, dict)
         or data.get("schema_version") != 1
@@ -1558,7 +1878,8 @@ def load_budget_snapshot(path: str) -> Dict[str, Any]:
         or not isinstance(data.get("findings"), dict)
     ):
         raise BudgetManifestError(
-            f"invalid budget baseline schema in '{path}' (expected schema_version=1)"
+            f"[IOB-BASELINE] invalid budget baseline schema in '{path}' (expected schema_version=1) "
+            f"— regenerate with 'rta budget --manifest <file> --save-baseline {path}'"
         )
     return data
 
@@ -1665,6 +1986,32 @@ def evaluate_budget_gate(
         )
     if pol in ("NO_REGRESSIONS", "STRICT") and baseline_snap is None:
         raise BudgetManifestError(f"--gate {pol} requires --baseline FILE")
+
+    if baseline_snap is not None and pol in ("NO_REGRESSIONS", "STRICT"):
+        base_ver = str(baseline_snap.get("tool_version", "") or "").strip()
+        cur_ver = str(current_snap.get("tool_version", "") or "").strip()
+        if base_ver and cur_ver and base_ver != cur_ver:
+            return {
+                "policy": pol,
+                "result": "FAIL",
+                "exit_code": 2,
+                "reasons": [
+                    f"[IOB-BASELINE] stale budget baseline (generated by v{base_ver}, current tool is v{cur_ver}) "
+                    f"— regenerate baseline with 'rta budget --manifest <file> --save-baseline <path>'"
+                ],
+            }
+        base_chip = str(baseline_snap.get("chip", "") or "").strip()
+        cur_chip = str(current_snap.get("chip", "") or "").strip()
+        if base_chip and cur_chip and base_chip != cur_chip:
+            return {
+                "policy": pol,
+                "result": "FAIL",
+                "exit_code": 2,
+                "reasons": [
+                    f"[IOB-BASELINE] baseline chip '{base_chip}' does not match current manifest chip '{cur_chip}' "
+                    f"— pass the matching baseline or regenerate via --save-baseline"
+                ],
+            }
 
     if diff is None and baseline_snap is not None:
         diff = diff_budget_snapshots(baseline_snap, current_snap)

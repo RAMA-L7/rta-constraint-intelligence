@@ -232,7 +232,7 @@ def test_all_root_shims_in_py_modules():
     assert m, "py-modules block not found in pyproject.toml"
     listed = {n.strip().strip('"').strip("'") for n in m.group(1).split(",") if n.strip()}
 
-    shim_re = re.compile(r"^#.*migration shim.*moved to rta\.", re.M)
+    shim_re = re.compile(r"(?:migration|Compatibility)\s+shim", re.M)
     missing = []
     for py in sorted((ROOT / "rta").parent.glob("*.py")):
         if py.name.startswith("_"):

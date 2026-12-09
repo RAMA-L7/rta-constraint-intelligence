@@ -3,7 +3,7 @@
 > **Ṛta brings order to timing intent, transforming constraints into trusted engineering knowledge through deterministic precision.**
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.5.12-blue" alt="Version">
+  <img src="https://img.shields.io/badge/Version-2.0.0--beta-blue" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.10+-yellow" alt="Python">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-gray" alt="Platform">
@@ -37,13 +37,23 @@
 
 **READY ≠ STA signoff. Coverage ≠ correctness. CI pass ≠ timing closure.** Ṛta is honest about what it does and doesn't prove.
 
-**Scope:** block-level (single flat RTL or gate-level netlist) today. Hierarchical, full-chip resolution is a planned extension of the same design-context model — see `rta/engine/context/design_context.py`.
+**Scope:** block-level SDC validation and hierarchical SoC I/O-budget verification (`rta budget`) across real RTL/netlists, 4-corner MMMC scenarios, and type-aware CDC contracts.
 
 ---
 
 ## 🆕 What's New
 
-### 🧩 Multi-source MCP — 14 tools (committed on `feat/mcp-multi-source`; PR pending, not yet released)
+### v2.0.0-beta (Hierarchical SoC I/O-Budget, MMMC, CDC & Real-RTL Validation)
+
+- 🧱 **Hierarchical SoC I/O-Budget Engine (`rta budget`)** — validates driver/receiver `set_output_delay` / `set_input_delay` contracts across block boundaries, catches SDC-vs-contract drift (`IOB-001`..`IOB-007`), and synthesizes clean per-block `.sdc` files (`--generate-sdcs`).
+- 🌐 **4-Scenario MMMC Matrix** — standard setup/hold corners (`functional_ss_slow`, `functional_ff_fast`, `scan_ss_slow`, `scan_ff_fast`), `--require-scenarios`, `--per-scenario` SDC emission, baseline snapshots, and `--gate` CI checks.
+- 🔍 **Real-RTL & Modeled-Netlist Connectivity** — SystemVerilog RTL fileset elaboration (`--rtl-fileset`, `rta budget init-from-rtl`), modeled-manifest diffing (`--compare-manifest`, `IOB-CMP-001`..`007`), and cross-block pin/bus resolution (`IOB-NET-001`..`006`).
+- ⏱️ **Crossing-Type-Aware CDC Validation (`rta budget cdc` / `--check-cdc`)** — verifies clock relationships, `set_clock_groups`, explicit `crossing_type` contracts (`control`, `data`, `quasi_static`, `reset`, `scan`, `source_synchronous`, `custom`), reset synchronizers, and scan clocking (`IOB-CDC-001`..`006`).
+- 🔁 **Closed-Loop STA Feedback (`update-from-sta` / `approve` / `reject`)** — converts OpenSTA path slack into margin-preserving budget revision proposals that require explicit `--confirm` approval before modifying approved manifests.
+- 📊 **Offline HTML, CSV & SARIF 2.1.0 Reports** — `--format html` (inline CSS, zero external requests), `--format csv`, `--format sarif` for both `check` and `budget`, OpenSTA/Yosys manifest exporters, structured `--waivers`, and sandboxed safe-Tcl preprocessing.
+- 🧪 **Reproducible PULP Croc End-to-End Demo** — run `python scripts/demo_croc_e2e.py` from real Croc RTL through CI gate.
+
+### 🧩 Multi-source MCP — 14 tools (committed on `feat/mcp-multi-source`)
 
 - 📚 **Six advisory context tools join the eight engine tools** — the MCP server now
   exposes **14 tools**. Next to `rta_analyze`, `rta_diff`, `rta_rules` and the rest
@@ -142,7 +152,7 @@ Full details: `rta rules show SDC-150` … `rta rules show SDC-157`.
 ### Install from PyPI (recommended)
 ```bash
 pip install rta-constraint-intelligence
-rta --version        # Ṛta v1.5.12
+rta --version        # Ṛta v2.0.0b0
 ```
 
 ### Install from source
@@ -281,7 +291,12 @@ rta check design.sdc --format sarif > results.sarif
   rta check design.sdc --netlist-manifest manifest.json
   ```
 - **Safe-Tcl preprocessing**: `preprocess_sdc` automatically evaluates `set`, `[expr ...]`, `foreach`, `if`/`else`, `while`, and `proc` inside a sandboxed `tkinter.Tcl` `-safe` interpreter (removing `open`, `exec`, `socket`, `file`, `load`, `source`) while preserving physical source line numbers. Unsupported or failing Tcl falls back to static preprocessing with a diagnostic and triggers `TCL_EXECUTION_REQUIRED` in scope reporting.
-- **SARIF 2.1.0 & Structured Waivers (`--waivers`)**: `--format sarif` emits SARIF 2.1.0 JSON (`tool.driver.name = "Rta"`) with deterministic finding IDs in `fingerprints` / `partialFingerprints`. Pass `--waivers waivers.json` (or `.yaml`) to suppress active, non-expired findings from failing `rta check` while reporting active, expired (still failing), and stale (unmatched) waiver counts. Invalid waiver or manifest files exit with code `2`.
+- **SARIF 2.1.0 & Structured Waivers (`--waivers`)**: `--format sarif` emits valid SARIF 2.1.0 JSON (`$schema` OASIS Errata 01, `tool.driver.name = "Rta"`) with deterministic finding IDs in `fingerprints` / `partialFingerprints` on both `rta check` and `rta budget report`:
+  ```bash
+  rta check design.sdc --format sarif > results.sarif
+  rta budget report --manifest io_budget.json --check-cdc --format sarif -o budget.sarif
+  ```
+  Pass `--waivers waivers.json` (or `.yaml`) to suppress active, non-expired findings from failing `rta check` or `rta budget` while reporting active, expired (still failing), and stale (unmatched) waiver counts. Invalid waiver or manifest files exit with code `2`.
 
   Example `rta-waivers.json` (YAML with top-level `waivers:` is also supported):
   ```json
@@ -316,11 +331,24 @@ rta budget report io_budget.json --format html --open -o budget_report.html
 rta budget report --manifest benchmarks/croc_budget/croc_io_budget.json --netlist-manifest benchmarks/croc_budget/croc_netlist_manifest.json --format html -o budget_report.html
 rta budget report --manifest benchmarks/croc_budget/croc_io_budget.json --rtl-fileset benchmarks/croc_budget/croc_rtl_fileset.json --format html -o budget_rtl_report.html
 rta budget report --manifest benchmarks/croc_budget/croc_io_budget.json --rtl-fileset benchmarks/croc_budget/croc_rtl_fileset.json --compare-manifest benchmarks/croc_budget/croc_netlist_manifest.json --format html -o budget_rtl_compare_report.html
-rta budget --manifest io_budget.json --netlist rtl/chip_top.v --top chip_top
+rta budget cdc --manifest benchmarks/croc_budget/croc_cdc_budget.json --rtl-fileset benchmarks/croc_budget/croc_rtl_fileset.json --format html -o budget_cdc_report.html
+rta budget --manifest io_budget.json --netlist rtl/chip_top.v --top chip_top --check-cdc
 ```
-(`--format html` produces a self-contained offline report with inline CSS, mode-corner scenario matrix, per-scenario sections, interface details, violations/missing-budget coverage, optional `--waivers`, `--gate`, structural connectivity checks [`IOB-NET-001`..`IOB-NET-006`] labeled by validation source [`REAL RTL`, `MANIFEST ONLY`, or `REAL RTL + MANIFEST`] with real-RTL vs modeled-manifest diffing [`IOB-CMP-001`..`IOB-CMP-007`], and deterministic output unless `--include-timestamp` is passed. Structural netlist connectivity checks do not prove timing closure or replace full STA signoff.)
+(`--format html` produces a self-contained offline report with inline CSS, mode-corner scenario matrix, per-scenario sections, interface details, violations/missing-budget coverage, optional `--waivers`, `--gate`, structural connectivity checks [`IOB-NET-001`..`IOB-NET-006`] labeled by validation source [`REAL RTL`, `MANIFEST ONLY`, or `REAL RTL + MANIFEST`] with real-RTL vs modeled-manifest diffing [`IOB-CMP-001`..`IOB-CMP-007`], clock-domain & CDC validation [`rta budget cdc` / `--check-cdc`: `IOB-CDC-001`..`IOB-CDC-006` covering clock relations, missing clock groups, async crossings, reset synchronization, scan-mode clocking, and cross-domain consistency], and deterministic output unless `--include-timestamp` is passed. Structural netlist connectivity and CDC checks do not prove timing closure or replace full STA signoff.)
 
-Compact `io_budget.json` schema (`blocks` + 4-scenario `scenarios` matrix + `interfaces`):
+#### MMMC Scenario Matrix & Budget Schema Reference
+
+- **Standard 4-corner MMMC matrix** (`--require-scenarios standard` or comma-separated list, `--scenario <name>` filter):
+  - `functional_ss_slow`: `mode="functional"`, `corner="ss_slow"`, `check="setup"`
+  - `functional_ff_fast`: `mode="functional"`, `corner="ff_fast"`, `check="hold"`
+  - `scan_ss_slow`: `mode="scan"`, `corner="ss_slow"`, `check="setup"`
+  - `scan_ff_fast`: `mode="scan"`, `corner="ff_fast"`, `check="hold"`
+- **Manifest schema fields**:
+  - Top-level: `chip`, `blocks` (`block -> sdc_path`), `scenarios` (`name -> {mode, corner, check, blocks?}`), `interfaces` (list), optional CDC fields (`cdc_validation`, `clocks`, `clock_groups`, `resets`, `scan`).
+  - Interface: `name`, `driver_block`, `receiver_block`, `clock`, `period_ns`, `scenarios` (list of scenario contracts), optional CDC metadata (`driver_clock`, `receiver_clock`, `clock_relationship`, `crossing_type`, `protocol`, `stability_assumption`, `data_width`, `gray_coded`, `valid_ready`, `synchronizer_stages`, `owner`, `rationale`).
+  - Scenario entry: `scenario`, `mode`, `corner`, `check`, `driver` (`port`, `output_delay_max_ns` / `output_delay_min_ns`, optional `clock`, `period_ns`), `receiver` (`port`, `input_delay_max_ns` / `input_delay_min_ns`, optional `clock`, `period_ns`), `interconnect_delay_ns`, `setup_margin_ns` / `hold_margin_ns`.
+
+Compact `io_budget.json` example (`blocks` + `scenarios` matrix + `interfaces`):
 ```json
 {
   "blocks": {
@@ -350,6 +378,22 @@ Compact `io_budget.json` schema (`blocks` + 4-scenario `scenarios` matrix + `int
 }
 ```
 
+#### Crossing-Type-Aware CDC Classification (`crossing_type`)
+
+Cross-clock budget interfaces (`driver.clock != receiver.clock` or async/CDC relationships) require an explicit `crossing_type` so validation does not blindly demand a generic 2FF synchronizer everywhere (`IOB-CDC-001`..`IOB-CDC-006`):
+
+| `crossing_type` | Required Contract / Protection |
+| --- | --- |
+| `control` | `2ff`, `handshake`, `async_fifo`, or approved custom synchronizer (`synchronizer_stages >= 2` when flop-based) |
+| `data` | `handshake`, `async_fifo`, `gray_coded` pointer, or qualified `valid_ready` protocol (bit-wise multi-bit transfers without a safe protocol are rejected) |
+| `quasi_static` | Explicit `stability_assumption` + `rationale` documentation (no generic synchronizer required) |
+| `reset` | Reset synchronizer (`rstgen` / `reset_sync`) + deassertion sequencing (`set_max_delay` / `set_false_path`) |
+| `scan` | Scan-mode isolation (`set_case_analysis` on `testmode_i` / `scan_en` or exclusive scan clock groups) |
+| `source_synchronous` | Interface-specific timing model (`protocol`, e.g. `source_sync_ddr`); exempt from generic 2FF rule |
+| `custom` | Explicit `owner`, `rationale`, and approved validation `protocol` |
+
+Schema fields: `crossing_type`, `protocol`, `stability_assumption`, `data_width`, `gray_coded`, `valid_ready`, `synchronizer_stages`, `owner`, `rationale`. Note: Budget PASS validates contract consistency and crossing classification only; it never substitutes for STA signoff or formal CDC signoff.
+
 #### Closed-Loop STA Feedback & Budget Revisions (`update-from-sta` / `approve` / `reject`)
 
 1. **Generate a revision proposal from STA timing feedback** (never modifies the approved budget):
@@ -375,6 +419,36 @@ Compact `io_budget.json` schema (`blocks` + 4-scenario `scenarios` matrix + `int
    # Or reject while retaining the original budget unchanged:
    rta budget reject --proposal proposed_budget.json --reason "Fix RTL pipeline stage first"
    ```
+
+#### Complete Reproducible PULP Croc End-to-End Demo
+
+Run the entire deterministic closed-loop SoC flow against real PULP Croc RTL (`benchmarks/croc/`) in one command:
+
+```bash
+python scripts/demo_croc_e2e.py --out-dir benchmarks/croc_budget/demo_out
+```
+
+Stages executed sequentially (all exit `0` cleanly):
+
+1. **RTL → Budget Manifest** (`rta budget init-from-rtl --rtl-fileset ... --seed ... --output 01_croc_budget.json`): parses real SystemVerilog RTL and emits the MMMC I/O-budget contract.
+2. **Per-Scenario SDC Generation** (`rta budget --generate-sdcs ... --per-scenario`): synthesizes 4-corner (`functional_ss_slow`, `functional_ff_fast`, `scan_ss_slow`, `scan_ff_fast`) block SDCs with `create_clock`, `set_clock_groups`, per-mode `set_case_analysis`, and async reset exceptions.
+3. **Real-RTL Netlist Connectivity Validation** (`rta budget report --rtl-fileset ... --format json`): verifies driver/receiver ports, bus widths, and hierarchical connectivity on `croc_soc`.
+4. **CDC & Clock-Domain Validation** (`rta budget cdc --rtl-fileset ... --save-baseline 04_baseline_snapshot.json`): validates clock groups, reset synchronizers, scan clocking, and `crossing_type` contracts while saving a CI baseline snapshot.
+5. **STA Feedback → Budget Proposal** (`rta budget update-from-sta --feedback benchmarks/croc_budget/sta_feedback.json`): analyzes OpenSTA path slack and proposes revised delays without modifying the approved manifest.
+6. **Explicit Approval & SDC Re-Sync** (`rta budget approve --confirm --approver ...` + `--generate-sdcs --per-scenario`): commits the approved revision and regenerates synchronized block SDCs.
+7. **Self-Contained Reports** (`rta budget report --format html|csv|sarif`): exports offline HTML, CSV, and SARIF 2.1.0 (`07_croc_budget_report.sarif`) artifacts.
+8. **CI Regression Gate** (`rta budget --baseline 04_baseline_snapshot.json --gate NO_REGRESSIONS`): enforces zero regressions across all budget, connectivity, and CDC checks (`PASS`).
+
+Note: A `PASS` verdict from `rta budget` / `rta budget cdc` confirms contract consistency, RTL structural connectivity, and CDC rule checks only—it never replaces full-chip STA signoff or formal CDC signoff.
+
+- **CI gate exit codes & stale baselines**: Both `rta check --gate` and `rta budget --gate {BLOCKERS_ONLY,NO_REGRESSIONS,STRICT}` return `0` on pass, `1` on regression/violation failure, and `2` on invalid input or stale baseline (`tool_version` or `chip` mismatch — regenerate via `--save-baseline`).
+
+### 🔄 Migrating from v1.x to v2.0.0-beta
+
+1. **Backward-compatible v1 flows**: `rta check`, `generate`, `diff`, `corners`, `analyze`, `rules`, `coverage`, `lint`, `convert`, `batch`, and `report` keep the exact same CLI flags, exit codes, and root shim imports (`checker`, `io_budget`, `sta_feedback`, `waivers`).
+2. **Additive JSON outputs**: JSON payloads from `check` and `budget` retain v1 keys while adding optional context, waiver, gate, `netlist_validation`, `cdc_validation`, and SARIF 2.1.0 properties.
+3. **Regenerate saved baselines**: Baseline snapshots carry `tool_version`; regenerate existing v1/older snapshots before enforcing `NO_REGRESSIONS` or `STRICT` CI gates (`rta check ... --save-baseline` or `rta budget ... --save-baseline`).
+4. **New v2 CDC & MMMC strictness**: Cross-clock interfaces in `rta budget cdc` require an explicit `crossing_type`, and `--require-scenarios standard` enforces the 4-corner MMMC matrix (`functional_ss_slow`, `functional_ff_fast`, `scan_ss_slow`, `scan_ff_fast`).
 
 ### 🤖 CI Quality Gates
 
@@ -642,7 +716,8 @@ rta-constraint-intelligence/    (clone dir)
 
 | Command | Purpose | Key Flags |
 |---------|---------|-----------|
-| `check` | Validate SDC | `--json`, `--junit`, `--custom-rules`, `--netlist`, `--top`, `--verbose`, `--format`, `--baseline`, `--gate` |
+| `check` | Validate SDC | `--json`, `--junit`, `--custom-rules`, `--netlist`, `--netlist-manifest`, `--waivers`, `--top`, `--verbose`, `--format`, `--baseline`, `--gate` |
+| `budget` | Hierarchical I/O budgets, MMMC, CDC & STA | `init-from-rtl`, `report`, `cdc`, `update-from-sta`, `approve`, `reject`, `--manifest`, `--rtl-fileset`, `--generate-sdcs`, `--per-scenario`, `--format`, `--gate`, `--baseline` |
 | `generate` | Generate SDC | `--clock`, `--design`, `--derate`, `--operating-condition` |
 | `diff` | Semantic diff | `--linked-v1`, `--linked-v2`, `--json`, `--verbose` |
 | `corners` | Manage corners | `list`, `show <name>` |

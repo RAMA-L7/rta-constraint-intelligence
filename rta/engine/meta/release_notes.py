@@ -8,6 +8,31 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "2.0.0b0": [
+        "Hierarchical SoC I/O-Budget Engine (`rta budget`): block-to-block and "
+        "block-to-pad delay budget validation, SDC-vs-contract drift detection "
+        "(IOB-001..IOB-007), and clean block SDC synthesis (`--generate-sdcs`).",
+        "4-Scenario MMMC Matrix: standard functional/scan setup & hold corners "
+        "(`functional_ss_slow`, `functional_ff_fast`, `scan_ss_slow`, "
+        "`scan_ff_fast`), `--require-scenarios`, per-scenario SDC generation "
+        "(`--per-scenario`), baseline snapshots, and CI gates (`--gate`).",
+        "Real-RTL & Modeled-Netlist Validation: SystemVerilog RTL fileset "
+        "elaboration (`--rtl-fileset`, `rta budget init-from-rtl`), modeled-manifest "
+        "diffing (`--compare-manifest`, IOB-CMP-001..007), and cross-block "
+        "connectivity checks (IOB-NET-001..006).",
+        "Type-Aware CDC Validation (`rta budget cdc` / `--check-cdc`): clock "
+        "relationships, clock groups, crossing types (`control`, `data`, "
+        "`quasi_static`, `reset`, `scan`, `source_synchronous`, `custom`), reset "
+        "synchronizers, scan isolation, and cross-domain consistency "
+        "(IOB-CDC-001..006).",
+        "Closed-Loop STA Feedback (`update-from-sta` / `approve` / `reject`): "
+        "deterministic delay revision proposals preserving setup/hold margins "
+        "with explicit `--confirm` approval workflow.",
+        "Reports & CI Integrations: self-contained offline HTML reports, CSV, "
+        "SARIF 2.1.0 (`--format sarif` for both `check` and `budget`), OpenSTA/"
+        "Yosys netlist manifest exporters, structured `--waivers`, and "
+        "sandboxed safe-Tcl preprocessing.",
+    ],
     "1.5.12": [
         "Correctness: inline Tcl `[expr ...]` I/O delays are evaluated with "
         "Tcl-matching semantics (bounded, deterministic evaluator). False "

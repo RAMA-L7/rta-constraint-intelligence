@@ -2,6 +2,110 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
+## [2.0.0-beta] — 2026-12-09
+
+### Added — Hierarchical SoC I/O-Budget Engine, MMMC, CDC & Reproducible Croc E2E
+
+- **Hierarchical I/O-Budget Engine (`rta budget`)** — validates block-to-block and block-to-pad `set_output_delay`/`set_input_delay` contracts, detects SDC-vs-contract drift (`IOB-001`..`IOB-007`), and synthesizes clean per-block `.sdc` templates (`--generate-sdcs`).
+- **4-Scenario MMMC Matrix** — standard setup/hold corners (`functional_ss_slow`, `functional_ff_fast`, `scan_ss_slow`, `scan_ff_fast`), `--require-scenarios`, `--per-scenario` SDC emission, budget baseline snapshots (`--save-baseline`), and CI gates (`--gate {BLOCKERS_ONLY,NO_REGRESSIONS,STRICT}`).
+- **Real-RTL & Modeled-Netlist Structural Validation** — SystemVerilog RTL fileset elaboration (`--rtl-fileset`, `rta budget init-from-rtl`), modeled-manifest diffing (`--compare-manifest`, `IOB-CMP-001`..`007`), and cross-block connectivity checks (`IOB-NET-001`..`006`).
+- **Crossing-Type-Aware CDC Validation (`rta budget cdc` / `--check-cdc`)** — validates clock domain relationships, `set_clock_groups`, explicit `crossing_type` contracts (`control`, `data`, `quasi_static`, `reset`, `scan`, `source_synchronous`, `custom`), reset synchronizers, scan isolation, and cross-domain consistency (`IOB-CDC-001`..`006`).
+- **Closed-Loop STA Feedback (`update-from-sta` / `approve` / `reject`)** — deterministically proposes budget delay revisions preserving configured margins; requires explicit `--confirm` approval before updating approved manifests.
+- **Reports & Pre-STA Tooling** — self-contained offline HTML reports (`--format html`, `--open`, `--include-timestamp`), CSV reports, SARIF 2.1.0 (`--format sarif` for `check` and `budget`), OpenSTA/Yosys manifest exporters (`scripts/`), structured `--waivers`, sandboxed safe-Tcl preprocessing, and reproducible PULP Croc end-to-end demo (`scripts/demo_croc_e2e.py`).
+
+### Fixed — Release-Readiness Hardening
+
+- Added missing root shim modules (`io_budget`, `sta_feedback`, `waivers`) to `pyproject.toml` `[tool.setuptools] py-modules` and widened the packaging shim test in `rta/tests/test_evidence.py` so installed CLI console scripts (`rta budget`, `rta check --waivers`) never fail with `ModuleNotFoundError`.
+- Added `tool_version` and `chip` stale-baseline rejection (exit `2`) to `rta budget --baseline --gate`.
+- Updated `SARIF_SCHEMA` to the live OASIS SARIF 2.1.0 Errata 01 schema URL and fixed `rta.engine.budget.budget_sarif` registry fallback import.
+- Synchronized package metadata, `APP_VERSION`, `RELEASE_NOTES`, and `RELEASE_EVIDENCE.json` to `2.0.0b0`.
+
+### Included from `feat/mcp-multi-source`
+
+- **MCP multi-source: advisory context sources (14 tools total)** (`rta/sources/`, `rta/api/access.py`) behind deny-by-default role controls (`RTA_MCP_ROLE`, `RTA_MCP_ALLOW_MUTATIONS=1`).
+
+*(Note: Budget PASS, CDC PASS, and CI gate PASS validate contract consistency, structural connectivity, and crossing classification only; they never substitute for full STA signoff or formal CDC signoff.)*
+
+## [Unreleased]
+
+### Added — MCP multi-source: advisory context sources (14 tools total)
+
+The MCP server gains six **advisory context-source** tools around the eight
+frozen engine tools — 14 tools total. Sources supply context only; they cannot
+produce or change a verdict.
+
+- **`rta/sources/`** — a local documentation corpus (`corpus`), a GitHub issue
+  tracker (`github`), and an owned SQLite store of recorded runs (`store`),
+  behind one adapter envelope (`ok` / `degraded` / `cached` / `fetched_at` /
+  `error` / `note`).
+- **Six new tools** — `rta_sources_health` (configuration, breaker state, cache
+  stats, active role; never calls the network), `rta_source_docs_search`,
+  `rta_source_issues_search`, `rta_source_store_query`,
+  `rta_source_store_record` (the only mutating tool), and `rta_investigate`
+  (engine payload plus matching docs and issues in one call).
+- **`rta/api/access.py`** — deny-by-default role boundary (`reader` <
+  `engineer` < `maintainer`); an unset or unrecognised `RTA_MCP_ROLE` falls
+  back to `reader`; a tool listed in no role is allowed for nobody; mutations
+  additionally require `RTA_MCP_ALLOW_MUTATIONS=1`. A denied call returns
+  `isError: true` with `code: "FORBIDDEN"` naming the required role, and is
+  recorded in the audit trail.
+- **Reliability policy** — per-source timeout, retry, circuit breaker, and
+  cache controls, all environment-configurable (`RTA_SOURCE_*`); auth/quota
+  failures deliberately do not trip the breaker.
+- **No new runtime dependencies** — stdlib `urllib`, `sqlite3`, `json`,
+  `hashlib`. The eight engine tools are unchanged, still first, and still the
+  authority; no source can fake a PASS or change a verdict.
+
+### Documentation
+
+- `docs/features/README-18-mcp-multi-source.md` — the three sources, the role
+  matrix, configuration reference, and the per-source failure matrix.
+- `docs/features/README-16-mcp-server.md` — pointer to the context-source layer.
+- `rta/docs/company/ADR_001_mcp_multi_source.md` — the architecture decision,
+  currently **Proposed**.
+- README now surfaces the 14-tool / advisory-source model alongside the engine
+  catalog.
+
+### Notes
+
+- Committed on branch `feat/mcp-multi-source` (PR pending); **not yet released**.
+- GitHub transport behaviour is covered by deterministic tests; **live GitHub
+  API behaviour has not yet been exercised**.
+- Known limitations: corpus ranking is lexical (not semantic); the store is
+  single-machine and unencrypted; sources cannot validate anything; composite
+  issue search uses the rule ids that fired.
+
+## [1.5.12] — 2026-09-30
+
+### Fixed — correctness and safety remediation (release-gate validated)
+
+18 defects fixed and pinned by 43 permanent regression tests (both mirrors).
+Highlights:
+
+- **F-01**: bounded Tcl `[expr]` evaluation — no fabricated delay/ratio
+  evidence; no false SDC-008/009 on `[expr]`-style SDCs.
+- **F-02**: `rta lint` with no flags is a preview; it no longer overwrites
+  its input file.
+- **N-07/N-08**: lint preserves Tcl evaluation order (`set` definitions,
+  `current_design`) and is idempotent (no banner accretion).
+- **M07/N-13**: malformed Tcl (bracket/brace/quote/backslash) is disclosed as
+  SDC-000 by `check`, surfaced by `analyze clock-relations`, and hard-fails
+  `diff`/`convert`; multi-clock files are fully parsed.
+- **M02**: a generated clock with no primary clock is disclosed (SDC-049) on
+  `check` and `analyze clock-relations` alike.
+- **N-01/N-02/N-03/N-04/N-05/N-06/N-09/N-10/N-11/N-12/C-2**: explicit
+  dispositions instead of silent wrong behavior (forward vars, malformed
+  netlists, unloadable custom rules, typo'd rule fields, bad CLI input,
+  format coercion, virtual-clock flag, severity:error rules, stale-baseline
+  gates).
+
+### Documentation
+
+- README `web` command row corrected (retired, exits 1).
+
+Full evidence: `04_remediation_campaign/` and `05_release_gate/` in the
+benchmark workspace (transcripts, replays, hashes).
+
 ## [1.5.11] — 2026-08-24
 
 ### Added — Context-Aware Constraint Analysis

@@ -772,6 +772,33 @@ def cmd_budget(args):
     )
 
     action = getattr(args, "action", None)
+    if action == "init-from-rtl":
+        from rta.engine.budget.rtl_netlist import (
+            RtlFilesetError,
+            generate_budget_manifest_from_rtl,
+            load_rtl_fileset,
+        )
+
+        rtl_fs_path = (getattr(args, "rtl_fileset", "") or getattr(args, "manifest_pos", "") or "").strip()
+        if not rtl_fs_path:
+            fatal("budget init-from-rtl: --rtl-fileset JSON is required", code=2)
+        seed_path = (getattr(args, "seed", "") or "").strip()
+        seed_data = None
+        if seed_path:
+            try:
+                seed_data = _json.loads(Path(seed_path).read_text(encoding="utf-8"))
+            except (OSError, _json.JSONDecodeError) as e:
+                fatal(f"budget init-from-rtl: cannot read seed '{seed_path}': {e}", code=2)
+        try:
+            fs = load_rtl_fileset(rtl_fs_path, top_override=getattr(args, "top", "") or "")
+            payload, _ctx, _info = generate_budget_manifest_from_rtl(fs, seed_manifest=seed_data)
+        except RtlFilesetError as e:
+            fatal(f"budget init-from-rtl: {e}", code=2)
+        out = OutputWriter(args.output)
+        out.json_out(payload)
+        out.flush()
+        sys.exit(0)
+
     if action == "update-from-sta":
         from sta_feedback import (
             StaFeedbackError,
@@ -1113,6 +1140,19 @@ def cmd_budget(args):
             out.flush()
         if open_browser and target_path:
             webbrowser.open(Path(target_path).resolve().as_uri())
+    elif args.format == "sarif":
+        from rta.engine.budget.budget_sarif import build_budget_sarif_report
+
+        sarif_doc = build_budget_sarif_report(
+            manifest,
+            report,
+            manifest_path=manifest_path,
+            waiver_report=waiver_report,
+            gate_result=gate_result,
+            sta_proposal=sta_proposal,
+        )
+        out.json_out(sarif_doc)
+        out.flush()
     elif args.format == "json":
         payload = report.to_dict()
         if report.netlist_report is not None:
@@ -2274,8 +2314,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Validate hierarchical SoC I/O timing budgets",
         description="Verify block-to-block and block-to-pad I/O delay budgets across scenarios or synthesize block .sdc templates.",
     )
-    p_budget.add_argument("action", nargs="?", choices=["report", "cdc", "update-from-sta", "approve", "reject"], default=None,
-                          help="Optional sub-action: report, cdc, update-from-sta, approve, reject")
+    p_budget.add_argument("action", nargs="?", choices=["report", "cdc", "init-from-rtl", "update-from-sta", "approve", "reject"], default=None,
+                          help="Optional sub-action: report, cdc, init-from-rtl, update-from-sta, approve, reject")
     p_budget.add_argument("manifest_pos", nargs="?", default="", metavar="MANIFEST",
                           help="Optional positional path to JSON/YAML I/O-budget manifest")
     p_budget.add_argument("--manifest", "-m", default="", metavar="FILE",
@@ -2289,7 +2329,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_budget.add_argument("--approver", default="", help="Approver identifier for budget approve")
     p_budget.add_argument("--reviewer", default="", help="Reviewer identifier for budget reject")
     p_budget.add_argument("--reason", default="", help="Approval note or required rejection reason")
-    p_budget.add_argument("--format", "-f", choices=["text", "json", "csv", "html"], default="text",
+    p_budget.add_argument("--seed", default="", metavar="FILE",
+                          help="Optional seed I/O-budget JSON when running init-from-rtl")
+    p_budget.add_argument("--format", "-f", choices=["text", "json", "csv", "html", "sarif"], default="text",
                           help="Output format (default: text)")
     p_budget.add_argument("--generate-sdcs", default="", metavar="DIR",
                           help="Synthesize clean block .sdc files from manifest into DIR")

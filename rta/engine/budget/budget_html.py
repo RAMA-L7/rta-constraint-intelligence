@@ -688,17 +688,44 @@ def render_budget_html(
             ipill = _status_pill("PASS" if ic.passed else "FAIL")
             dp = f"{ic.driver_period_ns:g}ns" if ic.driver_period_ns is not None else "-"
             rp = f"{ic.receiver_period_ns:g}ns" if ic.receiver_period_ns is not None else "-"
+            stages_disp = str(ic.synchronizer_stages) if ic.synchronizer_stages is not None else "-"
+            owner_rat = ""
+            if ic.owner and ic.rationale:
+                owner_rat = f"{_esc(ic.owner)}: {_esc(ic.rationale)}"
+            elif ic.owner or ic.rationale:
+                owner_rat = _esc(ic.owner or ic.rationale)
+            else:
+                owner_rat = "-"
             cdc_rows.append(
                 f"<tr>"
                 f"<td><code>{_esc(ic.interface)}</code></td>"
                 f"<td><code>{_esc(ic.scenario)}</code></td>"
-                f"<td><code>{_esc(ic.driver_clock)}</code> ({_esc(dp)})</td>"
-                f"<td><code>{_esc(ic.receiver_clock)}</code> ({_esc(rp)})</td>"
+                f"<td><code>{_esc(ic.driver_clock)}</code> ({_esc(dp)}) &rarr; <code>{_esc(ic.receiver_clock)}</code> ({_esc(rp)})</td>"
                 f"<td>{_esc(ic.relationship)}</td>"
-                f"<td>{'Yes' if ic.clock_group_covered else 'No'}</td>"
-                f"<td><code>{_esc(ic.synchronizer or '-')}</code></td>"
+                f"<td><code>{_esc(ic.crossing_type or '-')}</code></td>"
+                f"<td><code>{_esc(ic.protocol or ic.synchronizer or '-')}</code></td>"
+                f"<td>{_esc(stages_disp)}</td>"
+                f"<td>{_esc(ic.stability_assumption or '-')}</td>"
+                f"<td>{owner_rat}</td>"
+                f"<td>{_esc(ic.cdc_reason or '-')}</td>"
                 f"<td>{ipill}</td>"
                 f"</tr>"
+            )
+        cdc_find_html = ""
+        if cdc_rep.findings:
+            cf_rows = "".join(
+                f"<tr><td><code>{_esc(f.code)}</code></td>"
+                f"<td><code>{_esc(f.interface)}</code></td>"
+                f"<td><code>{_esc(f.scenario)}</code></td>"
+                f"<td><code>{_esc(f.clock)}</code></td>"
+                f"<td>{_esc(f.message)}</td></tr>"
+                for f in cdc_rep.findings
+            )
+            cdc_find_html = (
+                f"<div style='margin-top:10px;'><strong style='font-size:12px;'>CDC Findings &amp; Exact Reasons</strong>"
+                f"<div class='table-wrap'><table><thead><tr>"
+                f"<th>Code</th><th>Interface</th><th>Scenario</th><th>Clock</th><th>Exact Reason</th>"
+                f"</tr></thead><tbody>{cf_rows}</tbody></table></div></div>"
             )
         rst_html = ""
         if cdc_rep.reset_checks:
@@ -739,10 +766,11 @@ def render_budget_html(
             f"Missing clock groups: <strong>{len(cdc_rep.missing_clock_groups)}</strong> &middot; "
             f"CDC violations: <strong>{len(cdc_rep.findings)}</strong></p>"
             f"<div class='table-wrap'><table><thead><tr>"
-            f"<th>Interface</th><th>Scenario</th><th>Driver Clock</th><th>Receiver Clock</th>"
-            f"<th>Relationship</th><th>Clock Group</th><th>Synchronizer</th><th>Status</th>"
+            f"<th>Interface</th><th>Scenario</th><th>Clocks (Drv &rarr; Rcv)</th>"
+            f"<th>Relationship</th><th>Crossing Type</th><th>Protocol</th><th>Stages</th>"
+            f"<th>Stability Assumption</th><th>Owner &amp; Rationale</th><th>CDC Reason</th><th>Status</th>"
             f"</tr></thead><tbody>{''.join(cdc_rows)}</tbody></table></div>"
-            f"{rst_html}{scan_html}"
+            f"{cdc_find_html}{rst_html}{scan_html}"
             f"</div>"
         )
 
@@ -754,7 +782,7 @@ def render_budget_html(
     <div class="footer">
       <div><strong>Ṛta v{_esc(APP_VERSION)}</strong> &middot; Inputs: <code>{_esc(' | '.join(input_files_list))}</code></div>
       <div class="disclaimer">
-        Disclaimer: Budget PASS does not equal STA signoff. Hierarchical I/O-budget verification validates SDC constraint coverage, contract consistency, and arithmetic margin closure only; full static timing analysis (STA) across extracted parasitics and signoff PVT corners is still required.
+        Disclaimer: Budget PASS does not equal STA signoff or formal CDC signoff. Hierarchical I/O-budget verification validates SDC constraint coverage, contract consistency, crossing classification, and arithmetic margin closure only; full static timing analysis (STA) and dedicated CDC signoff across extracted parasitics and signoff PVT corners remain required.
       </div>
     </div>
     """

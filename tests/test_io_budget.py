@@ -653,3 +653,43 @@ class TestModeCornerMatrixAndCiGate:
         )
         assert c_bad == 2
         assert "--baseline" in err_bad
+
+        # Stale baseline (different tool_version) returns exit 2 with [IOB-BASELINE]
+        stale_snap = json.loads(baseline_file.read_text(encoding="utf-8"))
+        stale_snap["tool_version"] = "1.5.12"
+        stale_file = tmp_path / "stale_version.json"
+        stale_file.write_text(json.dumps(stale_snap), encoding="utf-8")
+        c_stale, out_stale, _ = _run_cli(
+            [
+                "budget",
+                "--manifest", str(CROC_MANIFEST),
+                "--baseline", str(stale_file),
+                "--gate", "STRICT",
+                "--format", "json",
+            ],
+            capsys,
+        )
+        assert c_stale == 2
+        stale_gate = json.loads(out_stale)["gate"]
+        assert stale_gate["exit_code"] == 2
+        assert "[IOB-BASELINE]" in stale_gate["reasons"][0]
+
+        # Chip-mismatched baseline returns exit 2 with [IOB-BASELINE]
+        chip_snap = json.loads(baseline_file.read_text(encoding="utf-8"))
+        chip_snap["chip"] = "other_soc"
+        chip_file = tmp_path / "stale_chip.json"
+        chip_file.write_text(json.dumps(chip_snap), encoding="utf-8")
+        c_chip, out_chip, _ = _run_cli(
+            [
+                "budget",
+                "--manifest", str(CROC_MANIFEST),
+                "--baseline", str(chip_file),
+                "--gate", "NO_REGRESSIONS",
+                "--format", "json",
+            ],
+            capsys,
+        )
+        assert c_chip == 2
+        chip_gate = json.loads(out_chip)["gate"]
+        assert chip_gate["exit_code"] == 2
+        assert "[IOB-BASELINE]" in chip_gate["reasons"][0]

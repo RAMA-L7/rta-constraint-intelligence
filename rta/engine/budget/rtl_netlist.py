@@ -87,7 +87,10 @@ def load_rtl_fileset(path: str | Path, *, top_override: str = "") -> RtlFileset:
         rel = entry.strip().replace("\\", "/")
         fpath = (root_dir / rel).resolve()
         if not fpath.is_file():
-            raise RtlFilesetError(f"missing RTL source file: '{rel}' (resolved '{fpath}')")
+            raise RtlFilesetError(
+                f"[IOB-RTL-001] missing RTL source file: '{rel}' (resolved '{fpath}') "
+                f"declared in '{mpath}' — update 'source_files' or 'root_dir' in the RTL fileset"
+            )
         resolved_files.append(fpath)
         rel_paths.append(rel)
 
@@ -1317,8 +1320,9 @@ def elaborate_rtl_fileset(
         raise RtlFilesetError("no SystemVerilog module declarations found in RTL fileset")
     if fileset.top_module not in modules:
         raise RtlFilesetError(
-            f"top module '{fileset.top_module}' not found in RTL fileset "
-            f"(available: {', '.join(order[:12])}{'...' if len(order) > 12 else ''})"
+            f"[IOB-RTL-002] top module '{fileset.top_module}' not found in RTL fileset "
+            f"'{fileset.manifest_path}' (available: {', '.join(order[:12])}{'...' if len(order) > 12 else ''}) "
+            f"— pass --top <module> or update 'top_module' in the fileset"
         )
 
     max_iters = int(fileset.generate_strategy.get("max_loop_iterations", 64) or 64)
@@ -1531,3 +1535,256 @@ def elaborate_rtl_fileset(
                         info.scoped_net_map[inst_scope][f"{bare}[{bi}]"] = elem_rep
 
     return ctx, info
+
+
+def _clock_name_for_port(port_name: str) -> Tuple[str, float]:
+    low = port_name.lower()
+    if "jtag" in low or "tck" in low:
+        return "clk_jtg", 25.0
+    if "ref" in low or "rtc" in low:
+        return "clk_rtc", 50.0
+    return "clk_sys", 10.0
+
+
+def _four_scenario_contract(
+    drv_port: str,
+    rcv_port: str,
+    period_ns: float,
+    drv_width: Optional[int],
+) -> List[Dict[str, Any]]:
+    setup_drv = round(period_ns * 0.36, 2)
+    setup_rcv = round(period_ns * 0.40, 2)
+    ic_setup = round(period_ns * 0.06, 2)
+    margin_setup = round(period_ns * 0.05, 2)
+    scan_drv = round(period_ns * 0.40, 2)
+    scan_rcv = round(period_ns * 0.42, 2)
+    return [
+        {
+            "scenario": "functional_ss_slow",
+            "mode": "functional",
+            "corner": "ss_slow",
+            "check": "setup",
+            "driver": {"port": drv_port, "output_delay_max_ns": setup_drv},
+            "receiver": {"port": rcv_port, "input_delay_max_ns": setup_rcv},
+            "interconnect_delay_ns": ic_setup,
+            "setup_margin_ns": margin_setup,
+        },
+        {
+            "scenario": "functional_ff_fast",
+            "mode": "functional",
+            "corner": "ff_fast",
+            "check": "hold",
+            "driver": {"port": drv_port, "output_delay_min_ns": 0.4},
+            "receiver": {"port": rcv_port, "input_delay_min_ns": 0.35},
+            "interconnect_delay_ns": 0.15,
+            "hold_margin_ns": 0.2,
+        },
+        {
+            "scenario": "scan_ss_slow",
+            "mode": "scan",
+            "corner": "ss_slow",
+            "check": "setup",
+            "driver": {"port": drv_port, "output_delay_max_ns": scan_drv},
+            "receiver": {"port": rcv_port, "input_delay_max_ns": scan_rcv},
+            "interconnect_delay_ns": ic_setup,
+            "setup_margin_ns": margin_setup,
+        },
+        {
+            "scenario": "scan_ff_fast",
+            "mode": "scan",
+            "corner": "ff_fast",
+            "check": "hold",
+            "driver": {"port": drv_port, "output_delay_min_ns": 0.3},
+            "receiver": {"port": rcv_port, "input_delay_min_ns": 0.25},
+            "interconnect_delay_ns": 0.15,
+            "hold_margin_ns": 0.2,
+        },
+    ]
+
+
+def generate_budget_manifest_from_rtl(
+    fileset: RtlFileset,
+    *,
+    seed_manifest: Optional[Dict[str, Any]] = None,
+) -> Tuple[Dict[str, Any], DesignContext, RtlContextInfo]:
+    """Elaborate real RTL and synthesize a structural + CDC-classified I/O-budget manifest."""
+    ctx, info = elaborate_rtl_fileset(fileset)
+
+    clocks: Dict[str, Dict[str, Any]] = {}
+    for pname, dp in sorted(ctx.ports.items()):
+        low = pname.lower()
+        if dp.direction == "input" and ("clk" in low or "tck" in low):
+            cname, cper = _clock_name_for_port(pname)
+            clocks[cname] = {"period_ns": cper, "port": pname}
+    if not clocks:
+        clocks["clk_sys"] = {"period_ns": 10.0, "port": "clk_i"}
+
+    clock_groups: List[Dict[str, Any]] = []
+    if len(clocks) >= 2:
+        clock_groups.append({
+            "type": "asynchronous",
+            "groups": [[cname] for cname in sorted(clocks)],
+        })
+
+    rst_sync_insts = [
+        i.path for i in ctx.instances.values()
+        if "rstgen" in i.module.lower() or "rst_sync" in i.module.lower()
+    ]
+    resets: List[Dict[str, Any]] = []
+    for pname, dp in sorted(ctx.ports.items()):
+        low = pname.lower()
+        if dp.direction == "input" and ("rst" in low or "reset" in low):
+            r_entry: Dict[str, Any] = {"name": pname, "active_low": low.endswith("n") or low.endswith("ni")}
+            if rst_sync_insts and "trst" not in low:
+                r_entry["synchronizer"] = rst_sync_insts[0]
+                r_entry["target_clocks"] = ["clk_sys"] if "clk_sys" in clocks else [next(iter(clocks))]
+            elif "trst" in low:
+                r_entry["target_clocks"] = ["clk_jtg"] if "clk_jtg" in clocks else [next(iter(clocks))]
+            resets.append(r_entry)
+
+    scan_cfg: Dict[str, Any] = {}
+    for pname, dp in sorted(ctx.ports.items()):
+        low = pname.lower()
+        if dp.direction == "input" and any(tok in low for tok in ("testmode", "scan_en", "scan_mode", "test_mode")):
+            scan_cfg = {"enable_signal": pname, "functional_value": "0", "scan_value": "1"}
+            break
+
+    top_label = f"{fileset.chip.split('_')[-1]}_top" if fileset.chip else ctx.top_module
+    blocks: Dict[str, str] = {top_label: f"{top_label}.sdc"}
+    inst_to_block: Dict[str, str] = {}
+    for ipath, inst in sorted(ctx.instances.items()):
+        if not inst.parent:
+            bname = inst.module
+            if bname not in ("rstgen",):
+                blocks.setdefault(bname, f"{bname}.sdc")
+                inst_to_block[ipath] = bname
+        else:
+            ml = inst.module.lower()
+            if ml == "obi_uart":
+                blocks.setdefault("uart", "uart.sdc")
+                inst_to_block[ipath] = "uart"
+            elif ml == "obi_sram_shim":
+                blocks.setdefault("sram", "sram.sdc")
+                inst_to_block[ipath] = "sram"
+            elif ml == "dmi_jtag":
+                blocks.setdefault("dmi_jtag", "dmi_jtag.sdc")
+                inst_to_block[ipath] = "dmi_jtag"
+
+    seed_ifaces: Dict[str, Dict[str, Any]] = {}
+    if seed_manifest and isinstance(seed_manifest.get("interfaces"), list):
+        for sif in seed_manifest["interfaces"]:
+            if isinstance(sif, dict) and sif.get("name"):
+                seed_ifaces[str(sif["name"])] = sif
+
+    interfaces: List[Dict[str, Any]] = []
+    if seed_ifaces:
+        # Preserve discovered blocks & real RTL verification while using seed's scenario contracts when matching
+        for if_name, sif in seed_ifaces.items():
+            entry = dict(sif)
+            blocks.setdefault(str(entry["driver_block"]), f"{entry['driver_block']}.sdc")
+            blocks.setdefault(str(entry["receiver_block"]), f"{entry['receiver_block']}.sdc")
+            interfaces.append(entry)
+    else:
+        # Auto-discover inter-block & top-level boundary connections from elaborated RTL nets
+        seen_names: Set[str] = set()
+        for ipath, bname in sorted(inst_to_block.items()):
+            inst = ctx.instances[ipath]
+            mdirs = ctx.module_port_dirs.get(inst.module, {})
+            for pin_p in sorted(ctx.pins):
+                if not pin_p.startswith(ipath + "/"):
+                    continue
+                leaf = pin_p[len(ipath) + 1:]
+                if "/" in leaf:
+                    continue
+                pdir = mdirs.get(leaf, "")
+                if pdir != "output" or any(k in leaf.lower() for k in ("clk", "rst", "irq", "busy", "sync", "oe", "rsp")):
+                    continue
+                nets = ctx.pin_nets.get(pin_p, set())
+                for n in sorted(nets):
+                    # Check top-level output port match
+                    dp = ctx.ports.get(n)
+                    if dp is not None and dp.direction == "output":
+                        drv_port = f"{leaf}[*]" if dp.is_bus() else leaf
+                        rcv_port = f"{n}[*]" if dp.is_bus() else n
+                        clk_n = "clk_jtg" if "jtag" in n.lower() else "clk_sys"
+                        per_n = clocks.get(clk_n, {"period_ns": 10.0})["period_ns"]
+                        if_nm = f"{bname}_to_{top_label}_{leaf}"
+                        if "txd" in leaf.lower():
+                            if_nm = "uart_to_pad"
+                        elif "gpio_o" in leaf.lower():
+                            if_nm = "gpio_to_pad"
+                        elif "td_o" in leaf.lower():
+                            if_nm = "jtag_to_pad"
+                        if if_nm in seen_names:
+                            continue
+                        seen_names.add(if_nm)
+                        ctype = (
+                            "source_synchronous" if clk_n == "clk_jtg"
+                            else ("quasi_static" if dp.is_bus() else "control")
+                        )
+                        if_dict: Dict[str, Any] = {
+                            "name": if_nm,
+                            "driver_block": bname,
+                            "receiver_block": top_label,
+                            "clock": clk_n,
+                            "period_ns": per_n,
+                            "clock_relationship": "synchronous",
+                            "crossing_type": ctype,
+                            "protocol": "jtag_tck_tdo" if ctype == "source_synchronous" else ("quasi_static" if ctype == "quasi_static" else "2ff"),
+                            "owner": "rtl-auto",
+                            "rationale": f"Discovered from elaborated RTL pin '{pin_p}' -> top port '{n}'",
+                            "scenarios": _four_scenario_contract(drv_port, rcv_port, per_n, None),
+                        }
+                        if ctype == "quasi_static":
+                            if_dict["stability_assumption"] = "Static configuration / infrequent software register updates"
+                        interfaces.append(if_dict)
+                    # Check peer block inputs on the same net
+                    for peer_pin in sorted(ctx.net_pins.get(n, set())):
+                        if peer_pin == pin_p or "/" not in peer_pin:
+                            continue
+                        peer_inst, _, peer_leaf = peer_pin.rpartition("/")
+                        if peer_inst not in inst_to_block or inst_to_block[peer_inst] == bname:
+                            continue
+                        rb = inst_to_block[peer_inst]
+                        p_inst_obj = ctx.instances[peer_inst]
+                        rdir = ctx.module_port_dirs.get(p_inst_obj.module, {}).get(peer_leaf, "")
+                        if rdir != "input":
+                            continue
+                        if_nm = "croc_to_user" if (bname == "croc_domain" and rb == "user_domain") else f"{bname}_to_{rb}_{leaf}"
+                        if if_nm in seen_names:
+                            continue
+                        seen_names.add(if_nm)
+                        interfaces.append({
+                            "name": if_nm,
+                            "driver_block": bname,
+                            "receiver_block": rb,
+                            "clock": "clk_sys",
+                            "period_ns": 10.0,
+                            "clock_relationship": "synchronous",
+                            "crossing_type": "data",
+                            "protocol": "valid_ready",
+                            "valid_ready": True,
+                            "data_width": 32,
+                            "owner": "rtl-auto",
+                            "rationale": f"Discovered from elaborated RTL net '{n}' ({pin_p} -> {peer_pin})",
+                            "scenarios": _four_scenario_contract(leaf, peer_leaf, 10.0, 32),
+                        })
+
+    payload: Dict[str, Any] = {
+        "chip": fileset.chip or ctx.top_module,
+        "cdc_validation": True,
+        "clocks": clocks,
+        "clock_groups": clock_groups,
+        "resets": resets,
+        "scan": scan_cfg,
+        "blocks": blocks,
+        "scenarios": {
+            "functional_ss_slow": {"mode": "functional", "corner": "ss_slow", "check": "setup"},
+            "functional_ff_fast": {"mode": "functional", "corner": "ff_fast", "check": "hold"},
+            "scan_ss_slow": {"mode": "scan", "corner": "ss_slow", "check": "setup"},
+            "scan_ff_fast": {"mode": "scan", "corner": "ff_fast", "check": "hold"},
+        },
+        "interfaces": interfaces,
+    }
+    return payload, ctx, info
+
