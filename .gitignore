@@ -26,3 +26,4 @@ benchmarks/croc_budget/demo_out/
 benchmarks/croc_budget/*.html
 benchmarks/croc_budget/budget_*.json
 benchmarks/croc_budget/proposed_budget.json
+benchmarks/croc_budget/rtl_crosscheck.*

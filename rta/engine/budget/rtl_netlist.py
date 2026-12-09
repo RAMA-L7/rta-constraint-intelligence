@@ -48,6 +48,7 @@ class RtlContextInfo:
     generated_instances: List[str] = field(default_factory=list)
     scoped_nets: Dict[str, Dict[str, Tuple[Optional[int], Optional[int]]]] = field(default_factory=dict)
     scoped_net_map: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    module_port_ranges: Dict[str, Dict[str, Tuple[Optional[int], Optional[int]]]] = field(default_factory=dict)
     warnings: List[str] = field(default_factory=list)
 
 
@@ -1383,6 +1384,10 @@ def elaborate_rtl_fileset(
     for mn, svmod in modules.items():
         ctx.module_ports[mn] = [p.name for p in svmod.ports]
         ctx.module_port_dirs[mn] = {p.name: (p.direction or "inout") for p in svmod.ports}
+        menv = _make_mod_env(svmod, top_overrides if mn == fileset.top_module else {})
+        info.module_port_ranges[mn] = {
+            p.name: _eval_range(p.msb_expr, p.lsb_expr, menv) for p in svmod.ports
+        }
 
     def _scoped(mod_scope: str, sig: str) -> str:
         return f"{mod_scope}/{sig}" if mod_scope else sig

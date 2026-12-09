@@ -2063,6 +2063,7 @@ def render_budget_html(
     waiver_report: Any = None,
     gate_result: Optional[Dict[str, Any]] = None,
     sta_proposal: Optional[Dict[str, Any]] = None,
+    crosscheck_report: Any = None,
 ) -> str:
     """Render a self-contained offline HTML report for a budget validation run."""
     from rta.engine.budget.budget_html import render_budget_html as _render
@@ -2077,6 +2078,7 @@ def render_budget_html(
         waiver_report=waiver_report,
         gate_result=gate_result,
         sta_proposal=sta_proposal,
+        crosscheck_report=crosscheck_report,
     )
 
 

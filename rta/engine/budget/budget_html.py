@@ -148,6 +148,7 @@ def render_budget_html(
     waiver_report: Any = None,
     gate_result: Optional[Dict[str, Any]] = None,
     sta_proposal: Optional[Dict[str, Any]] = None,
+    crosscheck_report: Any = None,
 ) -> str:
     """Render a self-contained offline HTML report for a hierarchical I/O budget run."""
     chip_label = chip or getattr(manifest, "chip", "") or "(unspecified)"
@@ -774,6 +775,11 @@ def render_budget_html(
             f"</div>"
         )
 
+    crosscheck_html = ""
+    if crosscheck_report is not None:
+        from rta.engine.budget.rtl_crosscheck import render_crosscheck_html_section
+        crosscheck_html = render_crosscheck_html_section(crosscheck_report)
+
     # 7. Footer
     input_files_list = [budget_file] + [
         f"{b}: {p}" for b, p in sorted(manifest.blocks.items())
@@ -803,6 +809,7 @@ def render_budget_html(
 {per_scenario_html}
 {sta_html}
 {netlist_html}
+{crosscheck_html}
 {cdc_html}
 {details_html}
 {violations_html}
