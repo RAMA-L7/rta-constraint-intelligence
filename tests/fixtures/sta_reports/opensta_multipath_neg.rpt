@@ -1,0 +1,25 @@
+Design: pulp_croc
+Scenario: functional_ss_slow
+Startpoint: obi_req_i (input port clocked by clk_sys)
+Endpoint: i_sram_shim/req_q_0 (rising edge-triggered flip-flop clocked by clk_sys)
+Path Group: clk_sys
+Path Type: max
+
+  Delay    Time   Description
+---------------------------------------------------------
+           4.10   data arrival time
+           4.50   data required time
+---------------------------------------------------------
+           0.40   slack (MET)
+
+Startpoint: obi_req_i (input port clocked by clk_sys)
+Endpoint: i_sram_shim/req_q_1 (rising edge-triggered flip-flop clocked by clk_sys)
+Path Group: clk_sys
+Path Type: max
+
+  Delay    Time   Description
+---------------------------------------------------------
+           4.75   data arrival time
+           4.50   data required time
+---------------------------------------------------------
+          -0.25   slack (VIOLATED)

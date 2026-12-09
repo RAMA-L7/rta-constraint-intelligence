@@ -1,0 +1,173 @@
+budget_manifest: benchmarks/croc_budget/croc_io_budget.json
+fixtures:
+  - file: pt_full_pos.rpt
+    tool: primetime
+    style: full
+    scenario: functional_ss_slow
+    interface: croc_to_user
+    check_type: setup
+    worst_slack: 0.30
+    mapped_path_count: 1
+    expected_exit: 0
+    strict: true
+    expected_warning: false
+    expected_error: ""
+
+  - file: pt_summary_neg.rpt
+    tool: primetime
+    style: summary
+    scenario: functional_ss_slow
+    interface: uart_to_pad
+    check_type: setup
+    worst_slack: -0.45
+    mapped_path_count: 1
+    expected_exit: 0
+    strict: false
+    expected_warning: false
+    expected_unsupported: 1
+    expected_error: ""
+
+  - file: pt_multi_corner.rpt
+    tool: primetime
+    style: multi_corner
+    scenario: functional_ss_slow
+    interface: uart_to_pad
+    check_type: setup
+    worst_slack: -0.25
+    mapped_path_count: 2
+    expected_exit: 0
+    strict: true
+    expected_warning: false
+    expected_error: ""
+
+  - file: pt_multi_scenario.rpt
+    tool: primetime
+    style: multi_scenario
+    scenario: functional_ss_slow
+    interface: croc_to_user
+    check_type: setup
+    worst_slack: -0.45
+    mapped_path_count: 2
+    expected_exit: 0
+    strict: true
+    expected_warning: false
+    expected_error: ""
+
+  - file: pt_bus_port.rpt
+    tool: primetime
+    style: bus_port
+    scenario: functional_ss_slow
+    interface: gpio_to_pad
+    check_type: setup
+    worst_slack: -0.15
+    mapped_path_count: 2
+    expected_exit: 0
+    strict: true
+    expected_warning: false
+    expected_error: ""
+
+  - file: pt_unmapped_warn.rpt
+    tool: primetime
+    style: unmapped_and_unconstrained
+    scenario: functional_ss_slow
+    interface: croc_to_user
+    check_type: setup
+    worst_slack: 0.20
+    mapped_path_count: 1
+    expected_unmapped: 1
+    expected_exit: 2
+    strict: true
+    expected_warning: true
+    expected_error: "[IOB-STA-STRICT]"
+
+  - file: tempus_full_neg.rpt
+    tool: tempus
+    style: full
+    scenario: functional_ss_slow
+    interface: croc_to_user
+    check_type: setup
+    worst_slack: -0.35
+    mapped_path_count: 1
+    expected_exit: 0
+    strict: true
+    expected_warning: false
+    expected_error: ""
+
+  - file: tempus_summary_pos.rpt
+    tool: tempus
+    style: summary
+    scenario: functional_ss_slow
+    interface: croc_to_user
+    check_type: setup
+    worst_slack: 1.25
+    mapped_path_count: 1
+    expected_exit: 0
+    strict: false
+    expected_warning: false
+    expected_unsupported: 1
+    expected_error: ""
+
+  - file: tempus_multipath_mixed.rpt
+    tool: tempus
+    style: multi_path
+    scenario: functional_ss_slow
+    interface: croc_to_user
+    check_type: setup
+    worst_slack: -0.30
+    mapped_path_count: 2
+    expected_exit: 0
+    strict: true
+    expected_warning: false
+    expected_error: ""
+
+  - file: opensta_full_pos.rpt
+    tool: opensta
+    style: full
+    scenario: functional_ss_slow
+    interface: core_to_sram
+    check_type: setup
+    worst_slack: 0.30
+    mapped_path_count: 1
+    expected_exit: 0
+    strict: true
+    expected_warning: false
+    expected_error: ""
+
+  - file: opensta_multipath_neg.rpt
+    tool: opensta
+    style: multi_path
+    scenario: functional_ss_slow
+    interface: core_to_sram
+    check_type: setup
+    worst_slack: -0.25
+    mapped_path_count: 1
+    expected_exit: 0
+    strict: true
+    expected_warning: false
+    expected_error: ""
+
+  - file: opensta_bus_hold.rpt
+    tool: opensta
+    style: bus_port_hold
+    scenario: functional_ff_fast
+    interface: core_to_sram
+    check_type: hold
+    worst_slack: -0.08
+    mapped_path_count: 2
+    expected_exit: 0
+    strict: true
+    expected_warning: false
+    expected_error: ""
+
+  - file: malformed_unknown.rpt
+    tool: unknown
+    style: invalid
+    scenario: "-"
+    interface: "-"
+    check_type: "-"
+    worst_slack: 0.0
+    mapped_path_count: 0
+    expected_exit: 2
+    strict: true
+    expected_warning: false
+    expected_error: "[IOB-STA-FORMAT]"

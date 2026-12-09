@@ -772,6 +772,49 @@ def cmd_budget(args):
     )
 
     action = getattr(args, "action", None)
+    if action == "cross-check-rtl":
+        from rta.engine.budget.rtl_crosscheck import (
+            cross_check_rtl,
+            format_crosscheck_text,
+            render_crosscheck_html,
+        )
+        from rta.engine.budget.rtl_netlist import RtlFilesetError, load_rtl_fileset
+
+        rtl_fs_path = (getattr(args, "rtl_fileset", "") or getattr(args, "manifest_pos", "") or "").strip()
+        if not rtl_fs_path:
+            fatal("budget cross-check-rtl: --rtl-fileset JSON is required", code=2)
+        try:
+            fs = load_rtl_fileset(rtl_fs_path, top_override=getattr(args, "top", "") or "")
+            xc = cross_check_rtl(
+                fs,
+                tool=getattr(args, "tool", "auto") or "auto",
+                tool_bin=getattr(args, "tool_bin", "") or "",
+            )
+        except RtlFilesetError as e:
+            fatal(f"budget cross-check-rtl: {e}", code=2)
+
+        req_fmt = str(getattr(args, "format", "text") or "text").lower()
+        out_path = str(getattr(args, "output", "") or "")
+        if req_fmt == "text" and out_path:
+            if out_path.lower().endswith(".json"):
+                req_fmt = "json"
+            elif out_path.lower().endswith(".html"):
+                req_fmt = "html"
+
+        out = OutputWriter(out_path)
+        if req_fmt == "html":
+            out.write(render_crosscheck_html(xc))
+        elif req_fmt == "json":
+            out.json_out(xc.to_dict())
+        else:
+            out.writeln(format_crosscheck_text(xc))
+        out.flush()
+        if getattr(args, "open", False) and req_fmt == "html" and out_path:
+            webbrowser.open(Path(out_path).resolve().as_uri())
+        if xc.error_message and xc.exit_code == 2:
+            sys.stderr.write(f"Error: {xc.error_message}\nAction: {xc.recommended_action}\n")
+        sys.exit(xc.exit_code)
+
     if action == "init-from-rtl":
         from rta.engine.budget.rtl_netlist import (
             RtlFilesetError,
@@ -799,33 +842,165 @@ def cmd_budget(args):
         out.flush()
         sys.exit(0)
 
+    if action == "import-sta":
+        from rta.engine.budget.sta_adapters import (
+            convert_paths_to_feedback,
+            parse_sta_report_detailed,
+        )
+        from sta_feedback import StaFeedbackError
+
+        manifest_flag = getattr(args, "manifest", "") or ""
+        manifest_pos = getattr(args, "manifest_pos", "") or ""
+        manifest_path = manifest_flag or manifest_pos
+        if not manifest_path:
+            fatal("budget import-sta: --manifest FILE is required", code=2)
+
+        report_files: List[str] = list(getattr(args, "sta_report", []) or [])
+        fb_arg = getattr(args, "feedback", "") or ""
+        if fb_arg:
+            report_files.insert(0, fb_arg)
+        if not report_files:
+            fatal("budget import-sta: --sta-report FILE or --feedback FILE is required", code=2)
+
+        req_sta_tool = (getattr(args, "sta_tool", "auto") or "auto").lower()
+        if req_sta_tool == "auto" and (getattr(args, "tool", "auto") or "auto") in ("primetime", "tempus", "opensta", "json"):
+            req_sta_tool = getattr(args, "tool")
+        elif getattr(args, "tool", "auto") in ("surelog", "verilator"):
+            fatal("budget import-sta: '--tool' for import-sta must be primetime, tempus, opensta, json, or auto", code=2)
+
+        strict_mode = bool(getattr(args, "strict", False))
+        try:
+            manifest = load_budget_manifest(manifest_path, require_sdcs=False)
+            parsed_paths = []
+            json_records: List[Dict[str, Any]] = []
+            tools_used = set()
+            all_warnings: List[Dict[str, Any]] = []
+            all_unsup: List[Dict[str, Any]] = []
+            for rpath in report_files:
+                det = parse_sta_report_detailed(rpath, tool=req_sta_tool)
+                tools_used.add(det.tool)
+                all_warnings.extend(det.warnings)
+                all_unsup.extend(det.unsupported_constructs)
+                if det.tool == "json":
+                    from sta_feedback import load_sta_feedback
+                    json_records.extend(r.to_dict() for r in load_sta_feedback(rpath))
+                else:
+                    parsed_paths.extend(det.paths)
+
+            unmapped: List[Dict[str, Any]] = []
+            if parsed_paths:
+                payload, unmapped = convert_paths_to_feedback(
+                    parsed_paths,
+                    manifest,
+                    scenario=getattr(args, "scenario", "") or "",
+                    mode=getattr(args, "mode", "") or "",
+                    corner=getattr(args, "corner", "") or "",
+                    chip=getattr(args, "chip", "") or "",
+                    interface=getattr(args, "interface", "") or "",
+                    block=getattr(args, "block", "") or "",
+                    parsed_reports=len(report_files),
+                    parse_warnings=all_warnings,
+                    unsupported_constructs=all_unsup,
+                )
+                if json_records:
+                    payload["records"] = json_records + payload["records"]
+                    payload["coverage"]["mapped_records"] = len(payload["records"])
+            else:
+                payload = {
+                    "chip": (getattr(args, "chip", "") or manifest.chip or "soc_chip"),
+                    "source_tool": "json",
+                    "records": json_records,
+                    "coverage": {
+                        "parsed_reports": len(report_files),
+                        "parsed_paths": len(json_records),
+                        "mapped_paths": len(json_records),
+                        "mapped_records": len(json_records),
+                        "unmapped_paths": 0,
+                        "warnings": len(all_warnings),
+                        "unsupported_constructs": len(all_unsup),
+                    },
+                    "unmapped_paths": [],
+                    "warnings": all_warnings,
+                    "unsupported_constructs": all_unsup,
+                }
+        except (BudgetManifestError, StaFeedbackError) as e:
+            fatal(f"budget import-sta: {e}", code=2)
+
+        strict_fail_msg = ""
+        if strict_mode and (unmapped or all_warnings):
+            off = unmapped[0] if unmapped else all_warnings[0]
+            payload["strict_failed"] = True
+            strict_fail_msg = (
+                f"[IOB-STA-STRICT] file='{off.get('file', '-')}' line={off.get('line', 0)} "
+                f"tool='{off.get('tool', '-')}' scenario='{off.get('scenario', '-')}' "
+                f"interface='{off.get('interface', '-')}' port='{off.get('port', '-')}' "
+                f"reason='{off.get('reason', 'unmapped path or parse warning')}'"
+            )
+
+        out = OutputWriter(args.output)
+        if getattr(args, "format", "text") == "text" and not args.output:
+            cov = payload["coverage"]
+            out.writeln(
+                f"Imported {len(payload['records'])} STA feedback record(s) "
+                f"[tools={', '.join(sorted(tools_used))}] for chip '{payload['chip']}'"
+            )
+            out.writeln(
+                f"  Coverage: reports={cov['parsed_reports']} parsed_paths={cov['parsed_paths']} "
+                f"mapped={cov['mapped_paths']} unmapped={cov['unmapped_paths']} "
+                f"warnings={cov['warnings']} unsupported={cov['unsupported_constructs']}"
+            )
+        else:
+            out.json_out(payload)
+        out.flush()
+        if strict_fail_msg:
+            fatal(f"budget import-sta: {strict_fail_msg}", code=2)
+        sys.exit(0)
+
     if action == "update-from-sta":
         from sta_feedback import (
             StaFeedbackError,
             analyze_sta_feedback,
             format_proposal_text,
-            load_sta_feedback,
         )
+        from rta.engine.budget.sta_adapters import load_sta_feedback_or_report
 
         manifest_flag = getattr(args, "manifest", "") or ""
         manifest_pos = getattr(args, "manifest_pos", "") or ""
         manifest_path = manifest_flag or manifest_pos
         if not manifest_path:
             fatal("budget update-from-sta: --manifest FILE is required", code=2)
+        report_files: List[str] = list(getattr(args, "sta_report", []) or [])
         feedback_path = getattr(args, "feedback", "") or ""
-        if not feedback_path:
-            fatal("budget update-from-sta: --feedback FILE is required", code=2)
+        if feedback_path:
+            report_files.insert(0, feedback_path)
+        if not report_files:
+            fatal("budget update-from-sta: --feedback FILE or --sta-report FILE is required", code=2)
+
+        req_sta_tool = (getattr(args, "sta_tool", "auto") or "auto").lower()
+        if req_sta_tool == "auto" and (getattr(args, "tool", "auto") or "auto") in ("primetime", "tempus", "opensta", "json"):
+            req_sta_tool = getattr(args, "tool")
 
         try:
             manifest = load_budget_manifest(manifest_path, require_sdcs=True)
             report = validate_io_budgets(manifest)
-            records = load_sta_feedback(feedback_path)
+            records, _meta = load_sta_feedback_or_report(
+                report_files,
+                manifest=manifest,
+                tool=req_sta_tool,
+                scenario=getattr(args, "scenario", "") or "",
+                mode=getattr(args, "mode", "") or "",
+                corner=getattr(args, "corner", "") or "",
+                chip=getattr(args, "chip", "") or "",
+                interface=getattr(args, "interface", "") or "",
+                block=getattr(args, "block", "") or "",
+                strict=bool(getattr(args, "strict", False)),
+            )
             proposal = analyze_sta_feedback(
                 manifest,
                 records,
                 budget_report=report,
                 manifest_path=manifest_path,
-                feedback_path=feedback_path,
+                feedback_path=", ".join(report_files),
             )
         except (BudgetManifestError, StaFeedbackError) as e:
             fatal(f"budget update-from-sta: {e}", code=2)
@@ -1096,19 +1271,46 @@ def cmd_budget(args):
             sta_proposal = load_proposal(proposal_arg)
         except StaFeedbackError as e:
             fatal(f"budget: {e}", code=2)
-    elif feedback_arg:
-        from sta_feedback import StaFeedbackError, analyze_sta_feedback, load_sta_feedback
+    elif feedback_arg or getattr(args, "sta_report", None):
+        from sta_feedback import StaFeedbackError, analyze_sta_feedback
+        from rta.engine.budget.sta_adapters import load_sta_feedback_or_report
+        rfiles = list(getattr(args, "sta_report", []) or [])
+        if feedback_arg:
+            rfiles.insert(0, feedback_arg)
+        req_sta_tool = (getattr(args, "sta_tool", "auto") or "auto").lower()
         try:
-            records = load_sta_feedback(feedback_arg)
+            records, _meta = load_sta_feedback_or_report(
+                rfiles,
+                manifest=manifest,
+                tool=req_sta_tool,
+                scenario=getattr(args, "scenario", "") or "",
+                mode=getattr(args, "mode", "") or "",
+                corner=getattr(args, "corner", "") or "",
+                chip=getattr(args, "chip", "") or "",
+                interface=getattr(args, "interface", "") or "",
+                block=getattr(args, "block", "") or "",
+                strict=bool(getattr(args, "strict", False)),
+            )
             sta_proposal = analyze_sta_feedback(
                 manifest,
                 records,
                 budget_report=report,
                 manifest_path=manifest_path,
-                feedback_path=feedback_arg,
+                feedback_path=", ".join(rfiles),
             )
         except StaFeedbackError as e:
             fatal(f"budget: {e}", code=2)
+
+    crosscheck_report = None
+    if getattr(args, "cross_check_rtl", False):
+        if not rtl_fileset_path:
+            fatal("budget: --cross-check-rtl requires --rtl-fileset JSON", code=2)
+        from rta.engine.budget.rtl_crosscheck import cross_check_rtl
+        crosscheck_report = cross_check_rtl(
+            fs,
+            tool=getattr(args, "tool", "auto") or "auto",
+            tool_bin=getattr(args, "tool_bin", "") or "",
+        )
 
     if args.format == "html":
         html_doc = render_budget_html(
@@ -1120,6 +1322,7 @@ def cmd_budget(args):
             waiver_report=waiver_report,
             gate_result=gate_result,
             sta_proposal=sta_proposal,
+            crosscheck_report=crosscheck_report,
         )
         target_path = args.output
         if open_browser and not target_path:
@@ -1172,6 +1375,8 @@ def cmd_budget(args):
             payload["gate"] = gate_result
         if sta_proposal is not None:
             payload["sta_feedback"] = sta_proposal
+        if crosscheck_report is not None:
+            payload["rtl_crosscheck"] = crosscheck_report.to_dict()
         out.json_out(payload)
         out.flush()
     else:
@@ -2314,14 +2519,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="Validate hierarchical SoC I/O timing budgets",
         description="Verify block-to-block and block-to-pad I/O delay budgets across scenarios or synthesize block .sdc templates.",
     )
-    p_budget.add_argument("action", nargs="?", choices=["report", "cdc", "init-from-rtl", "update-from-sta", "approve", "reject"], default=None,
-                          help="Optional sub-action: report, cdc, init-from-rtl, update-from-sta, approve, reject")
+    p_budget.add_argument("action", nargs="?", choices=["report", "cdc", "init-from-rtl", "update-from-sta", "approve", "reject", "cross-check-rtl", "import-sta"], default=None,
+                          help="Optional sub-action: report, cdc, init-from-rtl, update-from-sta, approve, reject, cross-check-rtl, import-sta")
     p_budget.add_argument("manifest_pos", nargs="?", default="", metavar="MANIFEST",
                           help="Optional positional path to JSON/YAML I/O-budget manifest")
     p_budget.add_argument("--manifest", "-m", default="", metavar="FILE",
                           help="Path to JSON/YAML I/O-budget manifest")
     p_budget.add_argument("--feedback", default="", metavar="FILE",
-                          help="Path to STA feedback JSON for update-from-sta or report")
+                          help="Path to STA feedback JSON or raw PrimeTime/Tempus/OpenSTA timing report")
+    p_budget.add_argument("--sta-report", action="append", default=[], metavar="FILE",
+                          help="Repeatable path to PrimeTime, Tempus, or OpenSTA timing report for import-sta / update-from-sta")
+    p_budget.add_argument("--sta-tool", choices=["auto", "primetime", "tempus", "opensta", "json"], default="auto",
+                          help="STA report format for import-sta / update-from-sta (default: auto)")
+    p_budget.add_argument("--interface", default="",
+                          help="Optional interface name filter/disambiguator for STA report import")
+    p_budget.add_argument("--block", default="",
+                          help="Optional block name disambiguator for STA report import")
+    p_budget.add_argument("--mode", default="",
+                          help="Optional mode override (functional/scan) for STA report import")
+    p_budget.add_argument("--corner", default="",
+                          help="Optional corner override (e.g. ss_slow, ff_fast) for STA report import")
+    p_budget.add_argument("--strict", action="store_true",
+                          help="Fail (exit 2) on any unmapped STA path or parse warning")
     p_budget.add_argument("--proposal", default="", metavar="FILE",
                           help="Path to STA budget proposal JSON for approve, reject, or report")
     p_budget.add_argument("--confirm", "--yes", action="store_true", dest="confirm",
@@ -2360,6 +2579,12 @@ def build_parser() -> argparse.ArgumentParser:
                           help="Run strict clock-domain and CDC-aware validation (clock relations, groups, async crossings, resets, scan mode)")
     p_budget.add_argument("--rtl-fileset", default="", metavar="JSON",
                           help="Optional real RTL fileset manifest (SystemVerilog sources, includes, macros, parameters)")
+    p_budget.add_argument("--tool", choices=["auto", "surelog", "verilator", "primetime", "tempus", "opensta", "json"], default="auto",
+                          help="Optional external RTL/STA tool selector (default: auto)")
+    p_budget.add_argument("--tool-bin", default="", metavar="PATH",
+                          help="Explicit path to external surelog or verilator binary for cross-check-rtl")
+    p_budget.add_argument("--cross-check-rtl", action="store_true",
+                          help="Include external RTL frontend cross-check section in budget report")
     p_budget.add_argument("--compare-manifest", default="", metavar="JSON",
                           help="Optional modeled netlist manifest to diff against real elaborated RTL")
     _add_netlist_args(
