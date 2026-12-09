@@ -10,7 +10,7 @@ this module is the single documentation source for the UI reference table.
 from dataclasses import dataclass
 from typing import List, Dict, Optional
 
-APP_VERSION = "2.0.0b0"
+APP_VERSION = "2.0.0b1"
 
 
 @dataclass

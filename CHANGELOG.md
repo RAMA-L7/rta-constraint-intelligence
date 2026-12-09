@@ -2,6 +2,21 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
+## [2.0.0-beta.1] — 2026-12-09
+
+### Added — Post-Release Hardening & External RTL Cross-Check
+
+- **External SystemVerilog Cross-Check (`rta budget cross-check-rtl`)** (`rta/engine/budget/rtl_crosscheck.py`):
+  - Optional Surelog (preferred) and Verilator frontend integration without adding required install dependencies; automatically selects `--json-only` (`.tree.json` + `.meta.json`) for Verilator `>= 5.046`, `--xml-only` for legacy Verilator `4.0..5.045`, and rejects `< 4.0` with `[IOB-XCHK-UNSUP-VER]`, recording tool name, version, invocation mode, output files, and parser limitations.
+  - Compares internal elaboration against external ASTs across module count, instance hierarchy, port directions, bus ranges, net connectivity, generated instance names, and unsupported SV constructs.
+  - Classifies discrepancies cleanly (`CRITICAL`: endpoint/connectivity mismatch; `WARNING`: hierarchy/naming/bus-range mismatch; `INFO`: unsupported construct/parser limitation) with computed match rate and actionable remediation.
+  - Adds self-contained HTML and JSON report sections (`--format html|json|text` or `--cross-check-rtl` inside `rta budget report`).
+  - Returns exit `2` with actionable installation instructions and a full JSON/HTML report containing internal elaboration stats when the requested external tool is unavailable.
+- **Internal Bus-Range Inventory** (`rta/engine/budget/rtl_netlist.py`): populated `RtlContextInfo.module_port_ranges` across evaluated sub-module ports for parameter-aware bus width cross-checking.
+- **Synthetic & CLI Tests** (`tests/test_rtl_crosscheck.py`): added unit/CLI tests covering hierarchy, generate-for loops, parameterized modules, bus connections, conditional generates, missing modules, unknown instances, Verilator XML parsing, and external tool unavailability.
+- **Real STA Timing Report Import Adapters** (`rta/engine/budget/sta_adapters.py`, `rta budget import-sta`): added deterministic parsers for Synopsys PrimeTime (`report_timing`), Cadence Tempus (`report_timing`), and OpenSTA (`report_checks`) converting raw STA paths directly into validated `sta_feedback.json` or directly feeding `rta budget update-from-sta` / `rta budget report --feedback`.
+- **STA-Report Regression Corpus & Strict Mode** (`tests/fixtures/sta_reports/`, `tests/test_sta_corpus.py`, `rta budget import-sta --strict`): added multi-tool/multi-style regression fixtures with `manifest.yaml`, structured coverage reporting (`parsed_reports`, `mapped_paths`, `unmapped_paths`, `warnings`, `unsupported_constructs`), actionable file/line/tool/scenario/interface/port diagnostics, and `--strict` failure mode (exit `2` on unmapped paths or parse warnings).
+
 ## [2.0.0-beta] — 2026-12-09
 
 ### Added — Hierarchical SoC I/O-Budget Engine, MMMC, CDC & Reproducible Croc E2E

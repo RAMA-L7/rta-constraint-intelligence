@@ -1,8 +1,8 @@
-# Ṛta v2.0.0-beta Release Readiness Checklist
+# Ṛta v2.0.0-beta / v2.0.0-beta.1 Release Readiness Checklist
 
-**Target version:** `2.0.0b0` (`v2.0.0-beta`)  
+**Target version:** `2.0.0b1` (`v2.0.0-beta.1`, first beta patch following `v2.0.0-beta`)  
 **Branch:** `feat/mcp-multi-source`  
-**Status:** Verified for Beta Release (Deterministic pre-STA & I/O-budget layer; **not** a substitute for STA signoff or formal CDC signoff)
+**Status:** Verified for Beta Patch Release (Deterministic pre-STA & I/O-budget layer; **not** a substitute for STA signoff or formal CDC signoff)
 
 ---
 
@@ -44,5 +44,9 @@
 - [x] `RELEASE_EVIDENCE.json` synchronized via `python rta/evidence/build_evidence.py --check`.
 - [x] All `check` / `budget` / `cdc` / `gate` docs explicitly state that budget/CDC/CI PASS does **not** equal full-chip STA signoff or formal CDC signoff.
 
-## 6. Test Suite Verification
+## 6. Test Suite & Beta.1 Cross-Check Hardening Verification
 - [x] Full `pytest -q` suite passes cleanly with zero failures.
+- [x] `rta budget cross-check-rtl` implemented with optional `surelog` (preferred) and `verilator` (alternative) adapters; zero new install dependencies.
+- [x] Differences classified as `CRITICAL` (endpoint/connectivity), `WARNING` (hierarchy/naming/bus range), and `INFO` (unsupported constructs / SV limitations such as `interface`/`modport`/`typedef struct packed` on PULP Croc).
+- [x] Synthetic RTL fixture tests pass for hierarchy, `generate-for`, parameterized modules, bus connections, conditional `generate-if`, missing module, unknown instance, and tool-unavailable exit `2`.
+- [x] PULP Croc demo reports archived and `RELEASE_EVIDENCE.json` updated cleanly (`2.0.0b1`).

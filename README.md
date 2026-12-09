@@ -3,7 +3,7 @@
 > **Ṛta brings order to timing intent, transforming constraints into trusted engineering knowledge through deterministic precision.**
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-2.0.0--beta-blue" alt="Version">
+  <img src="https://img.shields.io/badge/Version-2.0.0--beta.1-blue" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.10+-yellow" alt="Python">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-gray" alt="Platform">
@@ -42,6 +42,10 @@
 ---
 
 ## 🆕 What's New
+
+### v2.0.0-beta.1 (Post-Release Hardening)
+
+- 🔬 **Optional External RTL Cross-Check (`rta budget cross-check-rtl`)** — compares Ṛta's internal SystemVerilog elaborator against optional Surelog (preferred) or Verilator frontends (modules, hierarchy, port directions, bus ranges, net connectivity, generated instances, unsupported constructs) with `CRITICAL` / `WARNING` / `INFO` classification, match rate, HTML/JSON reports, and clear remediation when neither tool is installed.
 
 ### v2.0.0-beta (Hierarchical SoC I/O-Budget, MMMC, CDC & Real-RTL Validation)
 
@@ -152,7 +156,7 @@ Full details: `rta rules show SDC-150` … `rta rules show SDC-157`.
 ### Install from PyPI (recommended)
 ```bash
 pip install rta-constraint-intelligence
-rta --version        # Ṛta v2.0.0b0
+rta --version        # Ṛta v2.0.0b1
 ```
 
 ### Install from source
@@ -332,9 +336,20 @@ rta budget report --manifest benchmarks/croc_budget/croc_io_budget.json --netlis
 rta budget report --manifest benchmarks/croc_budget/croc_io_budget.json --rtl-fileset benchmarks/croc_budget/croc_rtl_fileset.json --format html -o budget_rtl_report.html
 rta budget report --manifest benchmarks/croc_budget/croc_io_budget.json --rtl-fileset benchmarks/croc_budget/croc_rtl_fileset.json --compare-manifest benchmarks/croc_budget/croc_netlist_manifest.json --format html -o budget_rtl_compare_report.html
 rta budget cdc --manifest benchmarks/croc_budget/croc_cdc_budget.json --rtl-fileset benchmarks/croc_budget/croc_rtl_fileset.json --format html -o budget_cdc_report.html
+rta budget cross-check-rtl --rtl-fileset benchmarks/croc_budget/croc_rtl_fileset.json --tool surelog --output benchmarks/croc_budget/rtl_crosscheck.json
+rta budget cross-check-rtl --rtl-fileset benchmarks/croc_budget/croc_rtl_fileset.json --tool verilator --format html --output benchmarks/croc_budget/rtl_crosscheck.html
 rta budget --manifest io_budget.json --netlist rtl/chip_top.v --top chip_top --check-cdc
 ```
 (`--format html` produces a self-contained offline report with inline CSS, mode-corner scenario matrix, per-scenario sections, interface details, violations/missing-budget coverage, optional `--waivers`, `--gate`, structural connectivity checks [`IOB-NET-001`..`IOB-NET-006`] labeled by validation source [`REAL RTL`, `MANIFEST ONLY`, or `REAL RTL + MANIFEST`] with real-RTL vs modeled-manifest diffing [`IOB-CMP-001`..`IOB-CMP-007`], clock-domain & CDC validation [`rta budget cdc` / `--check-cdc`: `IOB-CDC-001`..`IOB-CDC-006` covering clock relations, missing clock groups, async crossings, reset synchronization, scan-mode clocking, and cross-domain consistency], and deterministic output unless `--include-timestamp` is passed. Structural netlist connectivity and CDC checks do not prove timing closure or replace full STA signoff.)
+
+#### External RTL Cross-Check (`cross-check-rtl`) & Supported Verilator Versions
+
+- **Tool preference:** Surelog (`--tool surelog`, preferred) and Verilator (`--tool verilator`) are strictly optional; normal `rta` installation does not require either binary.
+- **Supported Verilator versions:**
+  - **Verilator `>= 5.046`** (modern): automatically invokes `--json-only --Mdir <tmp>` and parses `.tree.json` + `.meta.json` (`--xml-only` was removed in 5.046).
+  - **Verilator `4.0` – `5.045`** (legacy): automatically invokes `--xml-only --xml-output <tmp>/verilator.xml` and parses the XML netlist AST.
+  - **Verilator `< 4.0`**: rejected cleanly with exit `2` (`[IOB-XCHK-UNSUP-VER]`).
+- Reports record `tool_name`, `external_tool_version`, `invocation_mode`, `output_files`, `parser_limitations`, `match_rate`, classified differences (`CRITICAL` / `WARNING` / `INFO`), and `recommended_action`.
 
 #### MMMC Scenario Matrix & Budget Schema Reference
 
@@ -394,23 +409,38 @@ Cross-clock budget interfaces (`driver.clock != receiver.clock` or async/CDC rel
 
 Schema fields: `crossing_type`, `protocol`, `stability_assumption`, `data_width`, `gray_coded`, `valid_ready`, `synchronizer_stages`, `owner`, `rationale`. Note: Budget PASS validates contract consistency and crossing classification only; it never substitutes for STA signoff or formal CDC signoff.
 
-#### Closed-Loop STA Feedback & Budget Revisions (`update-from-sta` / `approve` / `reject`)
+#### Closed-Loop STA Feedback & Budget Revisions (`import-sta` / `update-from-sta` / `approve` / `reject`)
 
-1. **Generate a revision proposal from STA timing feedback** (never modifies the approved budget):
+1. **Import real PrimeTime, Tempus, or OpenSTA timing reports** (optional — `update-from-sta --feedback` also accepts raw `.rpt` files directly or normalized `sta_feedback.json`):
+   ```bash
+   # Convert one or more PrimeTime / Tempus / OpenSTA reports into sta_feedback.json:
+   rta budget import-sta \
+     --manifest benchmarks/croc_budget/croc_io_budget.json \
+     --sta-report pt_setup.rpt --sta-report tempus_hold.rpt \
+     --strict --output sta_feedback.json
+   ```
+   - Supported `--sta-tool` options: `auto` (default), `primetime`, `tempus`, `opensta`, `json` (plus optional `--scenario`, `--interface`, `--block`, `--strict`).
+   - **Recommended STA report commands** (for highest mapping accuracy on I/O ports):
+     - **PrimeTime**: `report_timing -path_type full -delay_type max -max_paths 50 -nosplit` (and `-delay_type min` for hold)
+     - **Tempus**: `report_timing -late -max_paths 50` (and `-early` for hold; include `Analysis View:`)
+     - **OpenSTA**: `report_checks -path_delay max -format full_clock_expanded -group_count 50` (and `-path_delay min` for hold)
+   - **Coverage & strict mode**: `import-sta` emits a `coverage` object (`parsed_reports`, `parsed_paths`, `mapped_paths`, `unmapped_paths`, `warnings`, `unsupported_constructs`); pass `--strict` to exit `2` on any unmapped path or parse warning with exact `file`, `line`, `tool`, `scenario`, `interface`, `port`, and `reason`.
+   - **Known limitations**: Summary tables (`-path_type end` / compact Tempus table) omit launch/capture pin detail (`unsupported_constructs`); `unconstrained` paths emit warnings and are skipped; latch time-borrowing/CRPR/AOCV annotations are reported as `unsupported_constructs` without re-evaluating slack. STA feedback revisions never replace full-chip STA signoff.
+2. **Generate a revision proposal from STA timing feedback** (never modifies the approved budget):
    ```bash
    rta budget update-from-sta \
      --manifest benchmarks/croc_budget/croc_io_budget.json \
      --feedback benchmarks/croc_budget/sta_feedback.json \
      --output proposed_budget.json
    ```
-2. **Inspect the proposal in HTML or JSON**:
+3. **Inspect the proposal in HTML or JSON**:
    ```bash
    rta budget report \
      --manifest benchmarks/croc_budget/croc_io_budget.json \
      --proposal proposed_budget.json \
      --format html -o budget_proposal_report.html
    ```
-3. **Explicitly approve or reject** (and re-synthesize block SDCs once approved; STA feedback revisions complement but never replace full-chip STA signoff):
+4. **Explicitly approve or reject** (and re-synthesize block SDCs once approved; STA feedback revisions complement but never replace full-chip STA signoff):
    ```bash
    # Approve (requires explicit --confirm):
    rta budget approve --proposal proposed_budget.json --confirm --approver alice@example.com

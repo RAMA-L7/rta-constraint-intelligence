@@ -8,6 +8,20 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "2.0.0b1": [
+        "External RTL Cross-Check (`rta budget cross-check-rtl`): optional "
+        "Surelog (preferred) and Verilator frontend integration (auto-selecting "
+        "`--json-only` for Verilator >= 5.046 and legacy `--xml-only` for "
+        "4.0..5.045) comparing internal RTL elaboration against external ASTs "
+        "with CRITICAL / WARNING / INFO classification and HTML/JSON/text reports. "
+        "Neither external tool is required for installation.",
+        "Real STA Timing Report Import Adapters (`rta budget import-sta`): "
+        "deterministic parsers for Synopsys PrimeTime, Cadence Tempus, and "
+        "OpenSTA reports producing `sta_feedback.json` or directly feeding "
+        "`rta budget update-from-sta` / `rta budget report --feedback`, with "
+        "path-mapping coverage reporting, `--strict` unmapped/warning enforcement, "
+        "and a 14-fixture regression corpus.",
+    ],
     "2.0.0b0": [
         "Hierarchical SoC I/O-Budget Engine (`rta budget`): block-to-block and "
         "block-to-pad delay budget validation, SDC-vs-contract drift detection "
