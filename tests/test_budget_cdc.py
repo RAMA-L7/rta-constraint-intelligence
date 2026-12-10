@@ -22,6 +22,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CROC_BUDGET = REPO_ROOT / "benchmarks" / "croc_budget" / "croc_io_budget.json"
 CROC_CDC_BUDGET = REPO_ROOT / "benchmarks" / "croc_budget" / "croc_cdc_budget.json"
 CROC_FILESET = REPO_ROOT / "benchmarks" / "croc_budget" / "croc_rtl_fileset.json"
+_SKIP_NO_CROC = pytest.mark.skipif(
+    not (REPO_ROOT / "benchmarks" / "croc" / "rtl" / "croc_soc.sv").is_file(),
+    reason="PULP Croc benchmark RTL checkout not present",
+)
 
 
 def _write_case(
@@ -42,6 +46,7 @@ def _write_case(
     return mp
 
 
+@_SKIP_NO_CROC
 def test_croc_cdc_budget_passes_and_emits_all_report_formats(tmp_path: Path, capsys) -> None:
     html_out = tmp_path / "croc_cdc.html"
 
@@ -108,6 +113,7 @@ def test_croc_cdc_budget_passes_and_emits_all_report_formats(tmp_path: Path, cap
     assert "source_synchronous" in html_txt
 
 
+@_SKIP_NO_CROC
 def test_croc_baseline_budget_cdc_audit_catches_missing_groups_resets_and_scan(capsys) -> None:
     with pytest.raises(SystemExit) as exc:
         cli.main([

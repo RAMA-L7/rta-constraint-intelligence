@@ -82,13 +82,16 @@ def compute_proposal_hash(proposal: Dict[str, Any]) -> str:
     for item in proposal.get("proposals", []) or []:
         if isinstance(item, dict):
             clean_items.append({k: v for k, v in item.items() if k != "approval_status"})
+    src_m = str(proposal.get("source_manifest", "") or "").strip()
+    fb_s = str(proposal.get("feedback_source", "") or "").strip()
+    fb_norm = ", ".join(Path(x.strip()).name for x in fb_s.split(",") if x.strip()) if fb_s else ""
     payload = {
         "schema_version": proposal.get("schema_version", 1),
         "chip": proposal.get("chip", ""),
-        "source_manifest": proposal.get("source_manifest", ""),
+        "source_manifest": Path(src_m).name if src_m else "",
         "source_content_hash": proposal.get("source_content_hash", ""),
         "source_revision": proposal.get("source_revision", 0),
-        "feedback_source": proposal.get("feedback_source", ""),
+        "feedback_source": fb_norm,
         "summary": proposal.get("summary", {}),
         "proposals": clean_items,
         "unmatched_feedback": proposal.get("unmatched_feedback", []),

@@ -22,6 +22,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CROC_BUDGET = REPO_ROOT / "benchmarks" / "croc_budget" / "croc_io_budget.json"
 CROC_FILESET = REPO_ROOT / "benchmarks" / "croc_budget" / "croc_rtl_fileset.json"
 CROC_MANIFEST = REPO_ROOT / "benchmarks" / "croc_budget" / "croc_netlist_manifest.json"
+_SKIP_NO_CROC = pytest.mark.skipif(
+    not (REPO_ROOT / "benchmarks" / "croc" / "rtl" / "croc_soc.sv").is_file(),
+    reason="PULP Croc benchmark RTL checkout not present",
+)
 
 
 def _croc_budget_dict_abs() -> Dict[str, Any]:
@@ -31,6 +35,7 @@ def _croc_budget_dict_abs() -> Dict[str, Any]:
     return data
 
 
+@_SKIP_NO_CROC
 def test_real_croc_rtl_parsing_and_five_interfaces() -> None:
     fs = load_rtl_fileset(CROC_FILESET)
     assert fs.top_module == "croc_soc"
@@ -67,6 +72,7 @@ def test_real_croc_rtl_parsing_and_five_interfaces() -> None:
     assert all(c.connected for c in by_if.values())
 
 
+@_SKIP_NO_CROC
 def test_generated_sram_bank_and_gpio_resolution_on_real_croc_rtl() -> None:
     fs = load_rtl_fileset(CROC_FILESET)
     ctx, info = elaborate_rtl_fileset(fs)
@@ -133,6 +139,7 @@ def test_unknown_top_module_raises_error_and_cli_exit_2(tmp_path: Path) -> None:
     assert exc.value.code == 2
 
 
+@_SKIP_NO_CROC
 def test_real_rtl_invalid_instance_path_and_invalid_port_direction(tmp_path: Path) -> None:
     fs = load_rtl_fileset(CROC_FILESET)
     ctx, info = elaborate_rtl_fileset(fs)
@@ -224,6 +231,7 @@ endmodule
     assert any(f.code == "IOB-NET-005" and f.interface == "a_to_b" for f in nr.findings)
 
 
+@_SKIP_NO_CROC
 def test_croc_compare_manifest_reports_mismatches_and_blocks_silent_pass(tmp_path: Path, capsys) -> None:
     html_out = tmp_path / "compare_report.html"
     with pytest.raises(SystemExit) as exc:
