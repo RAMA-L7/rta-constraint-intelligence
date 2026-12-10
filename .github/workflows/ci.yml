@@ -12,15 +12,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # GitHub hosted macOS arm64 runners suffer intermittent 15m queue timeouts;
+        # macOS coverage runs in the non-blocking advisory workflow (.github/workflows/ci-macos.yml).
+        os: [ubuntu-latest, windows-latest]
         python-version: ["3.10", "3.11", "3.12"]
-        exclude:
-          # Single representative Python version on macOS avoids hosted arm64 runner
-          # queue timeouts; full 3.10-3.12 coverage runs on Ubuntu and Windows.
-          - os: macos-latest
-            python-version: "3.10"
-          - os: macos-latest
-            python-version: "3.12"
 
     steps:
       - uses: actions/checkout@v7

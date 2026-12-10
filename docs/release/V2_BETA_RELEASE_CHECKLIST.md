@@ -1,8 +1,8 @@
-# Ṛta v2.0.0-beta.3 Release Readiness Checklist
+# Ṛta v2.0.0 Release Readiness Checklist
 
-**Target version:** `2.0.0b3` (`v2.0.0-beta.3`, third beta patch following `v2.0.0-beta.2`)  
-**Branch:** `main` (via `chore/harden-v2.0.0-beta.3` PR)  
-**Status:** Verified for Beta Hardening Release (Deterministic pre-STA & I/O-budget governance layer; **not** a substitute for STA signoff or formal CDC signoff)
+**Target version:** `2.0.0` (`v2.0.0` General Availability, promoted from `v2.0.0-beta.3`)  
+**Branch:** `main`  
+**Status:** Verified for `v2.0.0` GA Release (Deterministic pre-STA & I/O-budget governance layer; **not** a substitute for STA signoff or formal CDC signoff)
 
 ---
 
@@ -63,3 +63,14 @@
 - [x] `.github/CODEOWNERS` updated to active owner handle `@RAMA-L7` with clear org team slug migration prompt (`TODO`).
 - [x] All GitHub Actions workflows and composite action upgraded to Node 24 major versions (`checkout@v7`, `setup-python@v7`, `upload-artifact@v7`, Pages `@v5`/`@v6`) without Node 20 deprecation warnings.
 - [x] `RELEASE_EVIDENCE.json` updated cleanly (`2.0.0b3`) and `v2.0.0-beta.3` tagged from `main`.
+
+## 9. `v2.0.0` GA Exit Criteria & Final Verification
+- [x] **Feature Freeze:** No new runtime features introduced after `v2.0.0-beta.3`; GA delta contains only version bumps (`2.0.0`), CI reliability hardening, and release documentation.
+- [x] **All Required Checks Green on `main`:** Blocking CI (`ubuntu-latest` / `windows-latest` `3.10–3.12`, `gate`, `lint`, `full-test-suite`, `croc-demo-sarif-gate`, `verify-budget-governance`, `croc-governance-demo`) passes cleanly with zero failures and zero Node 20 deprecation warnings.
+- [x] **macOS Advisory Isolation:** Single `macos-latest` (`Python 3.11`) slot runs in `.github/workflows/ci-macos.yml` (`continue-on-error: true`, advisory non-blocking) so GitHub hosted `macos-arm64` 15-minute queue-acquisition timeouts are documented and isolated from `main` CI stability.
+- [x] **Signing Optionality & Backward Compatibility:** RFC 8032 Ed25519 signing is documented (`rta budget keygen`, `approve --signing-key`, `verify-governance --require-signatures`), `.rta/governance_keys.json` remains unpopulated by default, and both unsigned SHA-256 governed manifests and legacy non-governed manifests continue to validate without forced keys.
+- [x] **Known Limitations Disclosed:**
+  1. Hosted `macos-latest` (`arm64`) GitHub Actions runners exhibit intermittent 10–15+ minute queue-acquisition delays outside repository control.
+  2. `.github/CODEOWNERS` points to solo maintainer `@RAMA-L7` and `enforce_admins` remains `false` on `main` branch protection (requiring `--admin` merge by repo owner until GitHub organization collaborator teams are configured).
+  3. **Non-Signoff Disclaimer:** Constraint lint PASS, budget PASS, CDC PASS, governance/signature PASS, and CI PASS do **not** equal full-chip STA signoff or formal CDC signoff.
+- [x] **GA Metadata & Evidence:** `pyproject.toml` (`version = "2.0.0"`, `Development Status :: 5 - Production/Stable`), `APP_VERSION = "2.0.0"`, `RELEASE_NOTES["2.0.0"]`, `CHANGELOG.md`, `docs/release/RELEASE_NOTES_v2.0.0.md`, and `RELEASE_EVIDENCE.json` (`build_evidence.py --check`) verified in sync before tagging `v2.0.0`.

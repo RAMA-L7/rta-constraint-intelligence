@@ -2,6 +2,14 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
+## [2.0.0] — 2026-12-10
+
+### General Availability (GA) — Feature-Frozen Stable Release
+
+- **Promotes Ṛta v2.0 to GA (`2.0.0`)**: locks the frozen `v2.0.0-beta.3` feature surface across `pyproject.toml` (`Development Status :: 5 - Production/Stable`), `APP_VERSION`, `RELEASE_NOTES`, and `RELEASE_EVIDENCE.json`, preserving 100% backward compatibility for unsigned, non-governed manifests and v1 SDC workflows.
+- **CI Reliability Split (`.github/workflows/ci.yml`, `.github/workflows/ci-macos.yml`)**: moves the single `macos-latest` (`Python 3.11`) test slot into a dedicated non-blocking advisory workflow (`CI (macOS Advisory)`, `continue-on-error: true`) so intermittent GitHub hosted `macos-arm64` 15-minute runner queue capacity timeouts never block required Ubuntu/Windows (`3.10–3.12`), `gate`, and `lint` checks on `main`.
+- **GA Exit Criteria & Release Documentation (`docs/release/V2_BETA_RELEASE_CHECKLIST.md`, `docs/release/RELEASE_NOTES_v2.0.0.md`, `README.md`)**: documents GA readiness gates, optional Ed25519 signing defaults (`.rta/governance_keys.json` remains unpopulated by default), solo `@RAMA-L7` `CODEOWNERS` / `enforce_admins: false` org migration notes, macOS runner capacity limitations, and the explicit disclaimer that budget/CDC/governance/CI PASS never replaces full-chip STA or formal CDC signoff.
+
 ## [2.0.0-beta.3] — 2026-12-10
 
 ### Added — Cryptographic Approval Signing, CODEOWNERS & CI Hardening
