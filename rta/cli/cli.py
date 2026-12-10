@@ -1069,6 +1069,7 @@ def cmd_budget(args):
                 reason=getattr(args, "reason", "") or "",
                 target_manifest_path=target_manifest,
                 proposal_path=proposal_path,
+                timestamp=getattr(args, "timestamp", "") or "",
             )
         except StaFeedbackError as e:
             fatal(f"budget approve: {e}", code=2)
@@ -1096,6 +1097,7 @@ def cmd_budget(args):
                 reason=reason,
                 reviewer=getattr(args, "reviewer", "") or "",
                 proposal_path=getattr(args, "output", "") or proposal_path,
+                timestamp=getattr(args, "timestamp", "") or "",
             )
         except StaFeedbackError as e:
             fatal(f"budget reject: {e}", code=2)
@@ -1106,6 +1108,211 @@ def cmd_budget(args):
             print(f"Rejected proposal '{proposal_path}'; original budget unchanged.")
             print(format_proposal_text(updated))
         sys.exit(0)
+
+    if action == "owner":
+        from rta.engine.budget.governance import (
+            GovernanceError,
+            build_history_report,
+            format_history_text,
+            set_budget_ownership,
+        )
+
+        sub_pos = getattr(args, "manifest_pos", "") or ""
+        extra_pos = getattr(args, "extra_pos", "") or ""
+        manifest_flag = getattr(args, "manifest", "") or ""
+
+        if sub_pos in ("set", "show"):
+            owner_op = sub_pos
+            manifest_path = manifest_flag or extra_pos
+        else:
+            manifest_path = manifest_flag or sub_pos
+            has_set_args = bool(getattr(args, "owner", "") or getattr(args, "required_approvers", ""))
+            owner_op = "set" if has_set_args else "show"
+
+        if not manifest_path:
+            fatal(f"budget owner {owner_op}: --manifest FILE is required", code=2)
+
+        if owner_op == "show":
+            try:
+                hist = build_history_report(manifest_path)
+            except GovernanceError as e:
+                fatal(f"budget owner show: {e}", code=2)
+            out = OutputWriter(args.output)
+            if args.format == "json":
+                out.json_out({
+                    "manifest": manifest_path,
+                    "chip": hist.get("chip", ""),
+                    "owner": hist.get("owner", ""),
+                    "required_approvers": hist.get("required_approvers", []),
+                    "revision": hist.get("revision", 0),
+                    "approval_status": hist.get("approval_status", "draft"),
+                    "integrity_status": hist.get("integrity_status", "LEGACY_UNTRACKED"),
+                })
+            else:
+                out.writeln(format_history_text(hist))
+            out.flush()
+            sys.exit(0 if hist.get("integrity_valid", True) else 1)
+
+        raw_owner = getattr(args, "owner", "")
+        owner_val = raw_owner if raw_owner else None
+        raw_req_app = getattr(args, "required_approvers", "") or ""
+        req_app_list = (
+            [x.strip() for x in raw_req_app.split(",") if x.strip()]
+            if raw_req_app
+            else None
+        )
+        out_path = getattr(args, "output", "") or ""
+        try:
+            res = set_budget_ownership(
+                manifest_path,
+                owner=owner_val,
+                required_approvers=req_app_list,
+                reason=getattr(args, "reason", "") or "",
+                author=getattr(args, "approver", "") or getattr(args, "reviewer", "") or "",
+                timestamp=getattr(args, "timestamp", "") or "",
+                output_path=out_path,
+            )
+        except GovernanceError as e:
+            fatal(f"budget owner set: {e}", code=2)
+
+        if args.format == "json":
+            print(_json.dumps(res, indent=2))
+        else:
+            print(
+                f"Updated budget governance on '{res['manifest']}' -> "
+                f"owner='{res['owner'] or '-'}', "
+                f"required_approvers={res['required_approvers']}, "
+                f"revision={res['revision']}, "
+                f"content_hash={res['content_hash']}"
+            )
+        sys.exit(0)
+
+    if action == "history":
+        from rta.engine.budget.governance import (
+            GovernanceError,
+            build_history_report,
+            format_history_csv,
+            format_history_text,
+            render_governance_html_document,
+        )
+
+        manifest_path = (getattr(args, "manifest", "") or getattr(args, "manifest_pos", "") or "").strip()
+        if not manifest_path:
+            fatal("budget history: --manifest FILE is required", code=2)
+        try:
+            hist = build_history_report(manifest_path)
+        except GovernanceError as e:
+            fatal(f"budget history: {e}", code=2)
+
+        req_fmt = str(getattr(args, "format", "text") or "text").lower()
+        out_path = str(getattr(args, "output", "") or "")
+        if req_fmt == "text" and out_path:
+            if out_path.lower().endswith(".json"):
+                req_fmt = "json"
+            elif out_path.lower().endswith(".csv"):
+                req_fmt = "csv"
+            elif out_path.lower().endswith(".html"):
+                req_fmt = "html"
+
+        out = OutputWriter(out_path)
+        if req_fmt == "json":
+            out.json_out(hist)
+        elif req_fmt == "csv":
+            out.writeln(format_history_csv(hist))
+        elif req_fmt == "html":
+            out.write(render_governance_html_document(hist, title="Budget Governance & Revision History"))
+        else:
+            out.writeln(format_history_text(hist))
+        out.flush()
+        if getattr(args, "open", False) and req_fmt == "html" and out_path:
+            webbrowser.open(Path(out_path).resolve().as_uri())
+        sys.exit(0 if hist.get("integrity_valid", True) else 1)
+
+    if action == "export-changes":
+        from rta.engine.budget.governance import (
+            GovernanceError,
+            build_change_diff_report,
+            format_change_diff_csv,
+            format_change_diff_text,
+            render_governance_html_document,
+        )
+
+        manifest_path = (getattr(args, "manifest", "") or getattr(args, "manifest_pos", "") or "").strip()
+        if not manifest_path:
+            fatal("budget export-changes: --manifest FILE is required", code=2)
+        try:
+            diff_rep = build_change_diff_report(
+                manifest_path,
+                against_path=getattr(args, "against", "") or "",
+                from_revision=getattr(args, "from_revision", None),
+                to_revision=getattr(args, "to_revision", None),
+            )
+        except GovernanceError as e:
+            fatal(f"budget export-changes: {e}", code=2)
+
+        req_fmt = str(getattr(args, "format", "text") or "text").lower()
+        out_path = str(getattr(args, "output", "") or "")
+        if req_fmt == "text" and out_path:
+            if out_path.lower().endswith(".json"):
+                req_fmt = "json"
+            elif out_path.lower().endswith(".csv"):
+                req_fmt = "csv"
+            elif out_path.lower().endswith(".html"):
+                req_fmt = "html"
+
+        out = OutputWriter(out_path)
+        if req_fmt == "json":
+            out.json_out(diff_rep)
+        elif req_fmt == "csv":
+            out.writeln(format_change_diff_csv(diff_rep))
+        elif req_fmt == "html":
+            out.write(render_governance_html_document(diff_rep, title="Budget Change Diff & Audit Report"))
+        else:
+            out.writeln(format_change_diff_text(diff_rep))
+        out.flush()
+        if getattr(args, "open", False) and req_fmt == "html" and out_path:
+            webbrowser.open(Path(out_path).resolve().as_uri())
+        sys.exit(0 if diff_rep.get("integrity_valid", True) else 1)
+
+    if action == "verify-governance":
+        from rta.engine.budget.governance import (
+            GovernanceError,
+            format_verify_governance_text,
+            verify_budget_governance,
+        )
+
+        manifest_path = (getattr(args, "manifest", "") or getattr(args, "manifest_pos", "") or "").strip()
+        if not manifest_path:
+            fatal("budget verify-governance: --manifest FILE is required", code=2)
+
+        req_fmt = str(getattr(args, "format", "text") or "text").lower()
+        out_path = str(getattr(args, "output", "") or "")
+        if req_fmt == "text" and out_path and out_path.lower().endswith(".json"):
+            req_fmt = "json"
+        if req_fmt not in ("text", "json"):
+            fatal(
+                f"budget verify-governance: unsupported --format '{req_fmt}' (expected 'text' or 'json')",
+                code=2,
+            )
+
+        try:
+            ver = verify_budget_governance(
+                manifest_path,
+                require_approvals=bool(getattr(args, "require_approvals", False)),
+                fail_on_missing_owner=bool(getattr(args, "fail_on_missing_owner", False)),
+                fail_on_unapproved_change=bool(getattr(args, "fail_on_unapproved_change", False)),
+                base_ref=getattr(args, "base_ref", "") or "",
+            )
+        except GovernanceError as e:
+            fatal(f"budget verify-governance: {e}", code=2)
+
+        out = OutputWriter(out_path)
+        if req_fmt == "json":
+            out.json_out(ver)
+        else:
+            out.writeln(format_verify_governance_text(ver))
+        out.flush()
+        sys.exit(ver["exit_code"])
 
     manifest_flag = getattr(args, "manifest", "") or ""
     manifest_pos = getattr(args, "manifest_pos", "") or ""
@@ -2519,10 +2726,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="Validate hierarchical SoC I/O timing budgets",
         description="Verify block-to-block and block-to-pad I/O delay budgets across scenarios or synthesize block .sdc templates.",
     )
-    p_budget.add_argument("action", nargs="?", choices=["report", "cdc", "init-from-rtl", "update-from-sta", "approve", "reject", "cross-check-rtl", "import-sta"], default=None,
-                          help="Optional sub-action: report, cdc, init-from-rtl, update-from-sta, approve, reject, cross-check-rtl, import-sta")
+    p_budget.add_argument(
+        "action",
+        nargs="?",
+        choices=[
+            "report", "cdc", "init-from-rtl", "update-from-sta",
+            "approve", "reject", "owner", "history", "export-changes",
+            "verify-governance", "cross-check-rtl", "import-sta",
+        ],
+        default=None,
+        help="Optional sub-action: report, cdc, init-from-rtl, update-from-sta, approve, reject, owner, history, export-changes, verify-governance, cross-check-rtl, import-sta",
+    )
     p_budget.add_argument("manifest_pos", nargs="?", default="", metavar="MANIFEST",
-                          help="Optional positional path to JSON/YAML I/O-budget manifest")
+                          help="Optional positional path to JSON/YAML I/O-budget manifest (or 'set'/'show' for 'owner')")
+    p_budget.add_argument("extra_pos", nargs="?", default="", help=argparse.SUPPRESS)
     p_budget.add_argument("--manifest", "-m", default="", metavar="FILE",
                           help="Path to JSON/YAML I/O-budget manifest")
     p_budget.add_argument("--feedback", default="", metavar="FILE",
@@ -2545,9 +2762,25 @@ def build_parser() -> argparse.ArgumentParser:
                           help="Path to STA budget proposal JSON for approve, reject, or report")
     p_budget.add_argument("--confirm", "--yes", action="store_true", dest="confirm",
                           help="Explicit confirmation required to apply approved budget revisions")
-    p_budget.add_argument("--approver", default="", help="Approver identifier for budget approve")
+    p_budget.add_argument("--approver", default="", help="Approver identifier for budget approve / owner set")
     p_budget.add_argument("--reviewer", default="", help="Reviewer identifier for budget reject")
-    p_budget.add_argument("--reason", default="", help="Approval note or required rejection reason")
+    p_budget.add_argument("--reason", default="", help="Approval/ownership note or required rejection reason")
+    p_budget.add_argument("--owner", default="", help="Budget owner identifier for 'budget owner set'")
+    p_budget.add_argument("--required-approvers", "--approvers", default="", dest="required_approvers", metavar="LIST",
+                          help="Comma-separated required approver identifiers for 'budget owner set'")
+    p_budget.add_argument("--timestamp", default="", help="Optional ISO-8601 UTC timestamp for deterministic governance actions")
+    p_budget.add_argument("--against", default="", metavar="FILE",
+                          help="Optional baseline manifest for 'budget export-changes' comparison")
+    p_budget.add_argument("--from-revision", type=int, default=None, help="Starting revision filter for 'budget export-changes'")
+    p_budget.add_argument("--to-revision", type=int, default=None, help="Ending revision filter for 'budget export-changes'")
+    p_budget.add_argument("--require-approvals", action="store_true",
+                          help="Require approved status and matching approvals[] entry in 'budget verify-governance'")
+    p_budget.add_argument("--fail-on-missing-owner", action="store_true",
+                          help="Fail if manifest lacks 'owner' in 'budget verify-governance'")
+    p_budget.add_argument("--fail-on-unapproved-change", action="store_true",
+                          help="Fail if changed vs --base-ref without new matching approval in 'budget verify-governance'")
+    p_budget.add_argument("--base-ref", default="", metavar="GIT_REF",
+                          help="Base Git ref/SHA for change comparison in 'budget verify-governance'")
     p_budget.add_argument("--seed", default="", metavar="FILE",
                           help="Optional seed I/O-budget JSON when running init-from-rtl")
     p_budget.add_argument("--format", "-f", choices=["text", "json", "csv", "html", "sarif"], default="text",

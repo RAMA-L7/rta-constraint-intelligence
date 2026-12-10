@@ -137,6 +137,166 @@ def _violation_category(code: str) -> Tuple[str, str]:
     return "Closure Overrun", "pill-cat-closure"
 
 
+def render_governance_html_section(
+    gov_data: Any,
+    *,
+    change_diff_report: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Render Governance Status, Revision History, Approval Audit Trail, and Change Diffs as an HTML section."""
+    gd = gov_data.to_dict() if hasattr(gov_data, "to_dict") else dict(gov_data or {})
+    integrity_st = str(gd.get("integrity_status", "LEGACY_UNTRACKED") or "LEGACY_UNTRACKED")
+    int_cls = {
+        "VERIFIED": "pill-pass",
+        "TAMPERED": "pill-fail",
+        "LEGACY_UNTRACKED": "pill-missing",
+    }.get(integrity_st, "pill-missing")
+    int_pill = f"<span class='pill {int_cls}'>{_esc(integrity_st)}</span>"
+
+    app_st = str(gd.get("approval_status", "draft") or "draft").upper()
+    app_cls = {
+        "APPROVED": "pill-pass",
+        "REJECTED": "pill-fail",
+        "PROPOSED": "pill-waived",
+        "DRAFT": "pill-missing",
+    }.get(app_st, "pill-missing")
+    app_pill = f"<span class='pill {app_cls}'>{_esc(app_st)}</span>"
+
+    req_app = ", ".join(gd.get("required_approvers") or []) or "(none)"
+    findings = gd.get("findings") or gd.get("integrity_findings") or []
+    find_html = ""
+    if findings:
+        frows = "".join(
+            f"<tr><td><code>{_esc(f.get('code', ''))}</code></td>"
+            f"<td><code>{_esc(f.get('field', ''))}</code></td>"
+            f"<td><code>{_esc(f.get('expected_value', ''))}</code></td>"
+            f"<td><code>{_esc(f.get('actual_value', ''))}</code></td>"
+            f"<td>{_esc(f.get('message', ''))}</td></tr>"
+            for f in findings
+        )
+        find_html = (
+            "<div style='margin:10px 0;'>"
+            "<strong style='font-size:12px;color:#991b1b;'>Governance Integrity Alerts</strong>"
+            "<div class='table-wrap'><table><thead><tr>"
+            "<th>Code</th><th>Field</th><th>Expected</th><th>Actual</th><th>Message</th>"
+            f"</tr></thead><tbody>{frows}</tbody></table></div></div>"
+        )
+
+    history = list(gd.get("revision_history") or gd.get("revisions") or [])
+    if history:
+        hrows = "".join(
+            "<tr>"
+            f"<td class='num-cell'>{_esc(e.get('revision', ''))}</td>"
+            f"<td><code>{_esc(e.get('timestamp', '-'))}</code></td>"
+            f"<td><code>{_esc(e.get('action', '-'))}</code></td>"
+            f"<td>{_esc(e.get('author', '-'))}</td>"
+            f"<td><code>{_esc(str(e.get('approval_status', '-')).upper())}</code></td>"
+            f"<td>{_esc(e.get('change_reason', '-'))}</td>"
+            f"<td><code>{_esc(str(e.get('content_hash', '-'))[:23])}</code></td>"
+            f"<td><code>{_esc(str(e.get('proposal_hash', '') or '-')[:23])}</code></td>"
+            f"<td class='num-cell'>{len(e.get('changes', []) or [])}</td>"
+            "</tr>"
+            for e in history
+        )
+        hist_html = (
+            "<div style='margin-top:12px;'>"
+            "<strong style='font-size:12px;'>Revision History</strong>"
+            "<div class='table-wrap'><table><thead><tr>"
+            "<th>Rev</th><th>Timestamp</th><th>Action</th><th>Author</th>"
+            "<th>Status</th><th>Change Reason</th><th>Content Hash</th>"
+            "<th>Proposal Hash</th><th>Changes</th>"
+            f"</tr></thead><tbody>{hrows}</tbody></table></div></div>"
+        )
+    else:
+        hist_html = (
+            "<div style='margin-top:10px;'>"
+            "<strong style='font-size:12px;'>Revision History</strong>"
+            "<p class='empty-state'>No revisions recorded yet. Assign an owner via <code>rta budget owner set</code> or approve a proposal.</p>"
+            "</div>"
+        )
+
+    approvals = list(gd.get("approvals") or [])
+    if approvals:
+        arows = "".join(
+            "<tr>"
+            f"<td class='num-cell'>{_esc(a.get('revision', ''))}</td>"
+            f"<td>{_esc(a.get('approver', '-'))}</td>"
+            f"<td><code>{_esc(a.get('approved_at', '-'))}</code></td>"
+            f"<td><code>{_esc(str(a.get('proposal_hash', '-') or '-')[:23])}</code></td>"
+            f"<td><code>{_esc(str(a.get('content_hash', '-') or '-')[:23])}</code></td>"
+            f"<td>{_esc(a.get('reason', '-'))}</td>"
+            "</tr>"
+            for a in approvals
+        )
+        app_html = (
+            "<div style='margin-top:12px;'>"
+            "<strong style='font-size:12px;'>Approval Audit Trail</strong>"
+            "<div class='table-wrap'><table><thead><tr>"
+            "<th>Rev</th><th>Approver</th><th>Approved At</th>"
+            "<th>Proposal Hash</th><th>Content Hash</th><th>Reason</th>"
+            f"</tr></thead><tbody>{arows}</tbody></table></div></div>"
+        )
+    else:
+        app_html = (
+            "<div style='margin-top:10px;'>"
+            "<strong style='font-size:12px;'>Approval Audit Trail</strong>"
+            "<p class='empty-state'>No explicit approvals recorded.</p>"
+            "</div>"
+        )
+
+    if change_diff_report is not None and "changes" in change_diff_report:
+        flat_changes = list(change_diff_report.get("changes") or [])
+    else:
+        flat_changes = []
+        for e in history:
+            for d in e.get("changes", []) or []:
+                flat_changes.append({
+                    "revision": e.get("revision"),
+                    "author": e.get("author", ""),
+                    "timestamp": e.get("timestamp", ""),
+                    **d,
+                })
+
+    if flat_changes:
+        crows = "".join(
+            "<tr>"
+            f"<td class='num-cell'>{_esc(c.get('revision', ''))}</td>"
+            f"<td><code>{_esc(c.get('category', '-'))}</code></td>"
+            f"<td><code>{_esc(c.get('interface', '-'))}</code></td>"
+            f"<td><code>{_esc(c.get('scenario', '-'))}</code></td>"
+            f"<td><code>{_esc(c.get('field', '-'))}</code></td>"
+            f"<td><code>{_esc(c.get('before'))}</code></td>"
+            f"<td><code>{_esc(c.get('after'))}</code></td>"
+            f"<td>{_esc(c.get('author') or '-')} <span style='font-size:11px;color:#64748b'>{_esc(c.get('timestamp') or '')}</span></td>"
+            "</tr>"
+            for c in flat_changes
+        )
+        diff_html = (
+            "<div style='margin-top:12px;'>"
+            "<strong style='font-size:12px;'>Budget-Change Diff Report</strong>"
+            "<div class='table-wrap'><table><thead><tr>"
+            "<th>Rev</th><th>Category</th><th>Interface</th><th>Scenario</th>"
+            "<th>Field</th><th>Before</th><th>After</th><th>Actor &amp; Time</th>"
+            f"</tr></thead><tbody>{crows}</tbody></table></div></div>"
+        )
+    else:
+        diff_html = ""
+
+    return (
+        "<div class='section'>"
+        f"<div class='section-title'>Budget Governance, Ownership &amp; Audit Trail {app_pill} {int_pill}</div>"
+        "<div class='meta-grid'>"
+        f"<div class='meta-item'><span class='meta-label'>Owner</span><span class='meta-val'><code>{_esc(gd.get('owner') or '(unassigned)')}</code></span></div>"
+        f"<div class='meta-item'><span class='meta-label'>Required Approvers</span><span class='meta-val'><code>{_esc(req_app)}</code></span></div>"
+        f"<div class='meta-item'><span class='meta-label'>Revision</span><span class='meta-val'>{_esc(gd.get('revision', 0))}</span></div>"
+        f"<div class='meta-item'><span class='meta-label'>Approved By / At</span><span class='meta-val'>{_esc(gd.get('approved_by') or '-')} @ <code>{_esc(gd.get('approved_at') or '-')}</code></span></div>"
+        f"<div class='meta-item'><span class='meta-label'>Latest Change Reason</span><span class='meta-val'>{_esc(gd.get('change_reason') or '-')}</span></div>"
+        f"<div class='meta-item'><span class='meta-label'>Content Hash</span><span class='meta-val'><code>{_esc(gd.get('content_hash') or gd.get('computed_content_hash') or '-')}</code></span></div>"
+        "</div>"
+        f"{find_html}{hist_html}{app_html}{diff_html}"
+        "</div>"
+    )
+
+
 def render_budget_html(
     manifest: Any,
     report: Any,
@@ -780,6 +940,11 @@ def render_budget_html(
         from rta.engine.budget.rtl_crosscheck import render_crosscheck_html_section
         crosscheck_html = render_crosscheck_html_section(crosscheck_report)
 
+    governance_html = ""
+    gov_rep = getattr(report, "governance_report", None)
+    if gov_rep is not None:
+        governance_html = render_governance_html_section(gov_rep)
+
     # 7. Footer
     input_files_list = [budget_file] + [
         f"{b}: {p}" for b, p in sorted(manifest.blocks.items())
@@ -805,6 +970,7 @@ def render_budget_html(
 {header_html}
 {summary_html}
 {gate_html}
+{governance_html}
 {matrix_html}
 {per_scenario_html}
 {sta_html}

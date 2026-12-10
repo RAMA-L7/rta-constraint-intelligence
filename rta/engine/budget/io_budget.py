@@ -186,6 +186,17 @@ class BudgetManifest:
     resets: List[Dict[str, Any]] = field(default_factory=list)
     scan_config: Dict[str, Any] = field(default_factory=dict)
     cdc_validation: bool = False
+    owner: str = ""
+    required_approvers: Tuple[str, ...] = ()
+    approvals: List[Dict[str, Any]] = field(default_factory=list)
+    revision: int = 0
+    revision_history: List[Dict[str, Any]] = field(default_factory=list)
+    change_reason: str = ""
+    approval_status: str = ""
+    approved_by: str = ""
+    approved_at: str = ""
+    content_hash: str = ""
+    governance_report: Any = None
 
     def resolve_block_sdc(self, block_name: str, scenario_name: str = "") -> str:
         if scenario_name and (block_name, scenario_name) in self.scenario_blocks:
@@ -295,9 +306,10 @@ class BudgetValidationReport:
     findings: List[BudgetFinding] = field(default_factory=list)
     netlist_report: Any = None
     cdc_report: Any = None
+    governance_report: Any = None
 
     def to_dict(self) -> dict:
-        return {
+        out = {
             "passed": self.passed,
             "summary": {
                 "total_checks": self.total_checks,
@@ -308,6 +320,9 @@ class BudgetValidationReport:
             "results": [r.to_dict() for r in self.results],
             "findings": [f.to_dict() for f in self.findings],
         }
+        if self.governance_report is not None:
+            out["governance"] = self.governance_report.to_dict()
+        return out
 
 
 def _is_number(val: Any) -> bool:
@@ -681,6 +696,13 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
     scan_config = data.get("scan") if isinstance(data.get("scan"), dict) else {}
     cdc_val = bool(data.get("cdc_validation", False))
 
+    from rta.engine.budget.governance import GovernanceError, verify_manifest_governance
+
+    try:
+        gov_rep = verify_manifest_governance(data)
+    except GovernanceError as exc:
+        raise BudgetManifestError(str(exc)) from exc
+
     return BudgetManifest(
         blocks=blocks,
         interfaces=interfaces,
@@ -694,6 +716,17 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
         resets=list(resets),
         scan_config=dict(scan_config),
         cdc_validation=cdc_val,
+        owner=gov_rep.owner,
+        required_approvers=tuple(gov_rep.required_approvers),
+        approvals=list(gov_rep.approvals),
+        revision=gov_rep.revision,
+        revision_history=list(gov_rep.revision_history),
+        change_reason=gov_rep.change_reason,
+        approval_status=gov_rep.approval_status,
+        approved_by=gov_rep.approved_by,
+        approved_at=gov_rep.approved_at,
+        content_hash=gov_rep.content_hash,
+        governance_report=gov_rep,
     )
 
 
@@ -1240,11 +1273,32 @@ def validate_io_budgets(
     )
     all_findings.extend(cdc_rep.findings)
 
+    gov_rep = getattr(manifest, "governance_report", None)
+    if gov_rep is not None:
+        for gf in gov_rep.findings:
+            all_findings.append(
+                BudgetFinding(
+                    code=gf.code,
+                    severity=gf.severity,
+                    interface="-",
+                    scenario="-",
+                    mode="governance",
+                    check="integrity",
+                    message=gf.message,
+                    port=gf.field,
+                    clock="-",
+                    expected_value=gf.expected_value,
+                    actual_value=gf.actual_value,
+                    delta="TAMPERED" if gf.code in ("IOB-GOV-001", "IOB-GOV-002") else "",
+                )
+            )
+
     return BudgetValidationReport(
         passed=(
             failed_checks == 0
             and (net_rep is None or net_rep.passed)
             and cdc_rep.passed
+            and (gov_rep is None or gov_rep.passed)
         ),
         total_checks=len(results),
         passed_checks=passed_checks,
@@ -1253,6 +1307,7 @@ def validate_io_budgets(
         findings=all_findings,
         netlist_report=net_rep,
         cdc_report=cdc_rep,
+        governance_report=gov_rep,
     )
 
 
@@ -1261,6 +1316,9 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
     if fmt == "json":
         return json.dumps(report.to_dict(), indent=2)
 
+    gov_rep = getattr(report, "governance_report", None)
+    gov_active = bool(gov_rep is not None and (gov_rep.has_governance or not gov_rep.passed))
+
     if fmt == "csv":
         cdc_lookup: Dict[Tuple[str, str], Any] = {}
         if getattr(report, "cdc_report", None) is not None:
@@ -1268,12 +1326,16 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
                 cdc_lookup[(ic.interface, ic.scenario)] = ic
         buf = io.StringIO()
         writer = csv.writer(buf, lineterminator="\n")
-        writer.writerow([
+        headers = [
             "interface", "scenario", "mode", "check", "clock", "period_ns",
             "driver_ns", "interconnect_ns", "receiver_ns", "margin_ns", "used_ns",
             "slack_ns", "crossing_type", "protocol", "synchronizer_stages",
-            "stability_assumption", "owner", "rationale", "cdc_reason", "status",
-        ])
+            "stability_assumption", "owner", "rationale", "cdc_reason",
+        ]
+        if gov_active:
+            headers.extend(["budget_owner", "revision", "approval_status", "integrity_status"])
+        headers.append("status")
+        writer.writerow(headers)
         for r in report.results:
             ic = cdc_lookup.get((r.interface, r.scenario))
             ctype = ic.crossing_type if ic else ""
@@ -1284,12 +1346,21 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
             rat = ic.rationale if ic else ""
             cdc_reason = ic.cdc_reason if ic else ""
             status = "PASS" if r.passed else "FAIL"
-            writer.writerow([
+            row = [
                 r.interface, r.scenario, r.mode, r.check, r.clock,
                 f"{r.period_ns:g}", f"{r.driver_delay_ns:g}", f"{r.interconnect_delay_ns:g}",
                 f"{r.receiver_delay_ns:g}", f"{r.margin_ns:g}", f"{r.used_ns:g}",
-                f"{r.slack_ns:g}", ctype, proto, stages, stab, owner, rat, cdc_reason, status,
-            ])
+                f"{r.slack_ns:g}", ctype, proto, stages, stab, owner, rat, cdc_reason,
+            ]
+            if gov_active and gov_rep is not None:
+                row.extend([
+                    gov_rep.owner or "",
+                    str(gov_rep.revision),
+                    gov_rep.approval_status or "draft",
+                    gov_rep.integrity_status,
+                ])
+            row.append(status)
+            writer.writerow(row)
         return buf.getvalue().rstrip("\n")
 
     status_lbl = "PASS" if report.passed else "FAIL"
@@ -1386,6 +1457,21 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
             )
         for f in cdc_rep.findings:
             lines.append(f"    [{f.code}] {f.message}")
+    if gov_active and gov_rep is not None:
+        g_tag = "VERIFIED" if gov_rep.integrity_valid else "TAMPERED"
+        lines.append("-" * 72)
+        lines.append(
+            f"  Budget Governance — {g_tag} | Owner: {gov_rep.owner or '(unassigned)'} | "
+            f"Rev: {gov_rep.revision} | Status: {str(gov_rep.approval_status or 'draft').upper()}"
+        )
+        if gov_rep.required_approvers:
+            lines.append(f"    Required Approvers: {', '.join(gov_rep.required_approvers)}")
+        if gov_rep.approved_by:
+            lines.append(f"    Approved By: {gov_rep.approved_by} @ {gov_rep.approved_at or '-'}")
+        if gov_rep.content_hash:
+            lines.append(f"    Content Hash: {gov_rep.content_hash}")
+        for gf in gov_rep.findings:
+            lines.append(f"    [{gf.code}] {gf.message}")
     return "\n".join(lines)
 
 
@@ -1581,6 +1667,20 @@ def serialize_budget_manifest_dict(
     payload: Dict[str, Any] = {}
     if manifest.chip:
         payload["chip"] = manifest.chip
+    if manifest.owner:
+        payload["owner"] = manifest.owner
+    if manifest.required_approvers:
+        payload["required_approvers"] = list(manifest.required_approvers)
+    if manifest.revision or manifest.revision_history or manifest.approval_status or manifest.content_hash:
+        payload["revision"] = manifest.revision
+    if manifest.approval_status:
+        payload["approval_status"] = manifest.approval_status
+    if manifest.approved_by:
+        payload["approved_by"] = manifest.approved_by
+    if manifest.approved_at:
+        payload["approved_at"] = manifest.approved_at
+    if manifest.change_reason:
+        payload["change_reason"] = manifest.change_reason
     if manifest.cdc_validation:
         payload["cdc_validation"] = True
     if manifest.clock_domains:
@@ -1601,12 +1701,21 @@ def serialize_budget_manifest_dict(
             b_ovr: Dict[str, str] = {}
             for (b_ref, sc_ref), spath in manifest.scenario_blocks.items():
                 if sc_ref == k:
+                    raw_b = manifest.raw_blocks.get(b_ref)
+                    if isinstance(raw_b, dict) and sc_ref in raw_b:
+                        continue
                     b_ovr[b_ref] = spath
             if b_ovr:
                 entry["blocks"] = b_ovr
             sc_map[k] = entry
         payload["scenarios"] = sc_map
     payload["interfaces"] = out_ifaces
+    if manifest.approvals:
+        payload["approvals"] = list(manifest.approvals)
+    if manifest.revision_history:
+        payload["revision_history"] = list(manifest.revision_history)
+    if manifest.content_hash:
+        payload["content_hash"] = manifest.content_hash
     return payload
 
 
@@ -1732,6 +1841,19 @@ def _generate_per_scenario_sdcs(manifest: BudgetManifest, out_path: Path) -> Dic
         blocks_override=blocks_manifest,
         scenarios_override=scenarios_manifest,
     )
+    if manifest.content_hash and getattr(manifest, "governance_report", None) is not None and manifest.governance_report.integrity_valid:
+        from rta.engine.budget.governance import compute_budget_content_hash
+        new_h = compute_budget_content_hash(manifest_payload)
+        if new_h != manifest.content_hash:
+            manifest_payload["content_hash"] = new_h
+            hist = list(manifest_payload.get("revision_history") or [])
+            if hist and isinstance(hist[-1], dict):
+                hist[-1] = {**hist[-1], "content_hash": new_h}
+                manifest_payload["revision_history"] = hist
+            apps = list(manifest_payload.get("approvals") or [])
+            if apps and isinstance(apps[-1], dict):
+                apps[-1] = {**apps[-1], "content_hash": new_h}
+                manifest_payload["approvals"] = apps
     manifest_dest = out_path / "budget_manifest.json"
     try:
         manifest_dest.write_text(json.dumps(manifest_payload, indent=2), encoding="utf-8")
@@ -1837,6 +1959,11 @@ def build_budget_snapshot(
         for f in res.findings:
             if not f.waived:
                 findings_map[compute_budget_finding_id(f)] = f.to_dict()
+    for f in report.findings:
+        if not f.waived:
+            fid = compute_budget_finding_id(f)
+            if fid not in findings_map:
+                findings_map[fid] = f.to_dict()
 
     return {
         "schema_version": 1,

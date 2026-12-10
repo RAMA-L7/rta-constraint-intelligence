@@ -26,6 +26,16 @@ from io_budget import (
     serialize_budget_manifest_dict,
     validate_io_budgets,
 )
+from rta.engine.budget.governance import (
+    GovernanceError,
+    _parse_manifest_raw,
+    compute_budget_content_hash,
+    compute_history_entry_hash,
+    compute_manifest_diff,
+    compute_proposal_hash,
+    utc_now_iso,
+    verify_manifest_governance,
+)
 
 
 class StaFeedbackError(ValueError):
@@ -515,14 +525,29 @@ def analyze_sta_feedback(
             })
 
     proposed_manifest = _build_proposed_manifest_dict(manifest, proposed_overrides)
-    return {
+    source_raw: Optional[Dict[str, Any]] = None
+    if manifest_path and Path(manifest_path).is_file():
+        try:
+            source_raw = _parse_manifest_raw(manifest_path)
+        except GovernanceError:
+            source_raw = None
+    if source_raw is None:
+        source_raw = serialize_budget_manifest_dict(manifest)
+    source_content_hash = getattr(manifest, "content_hash", "") or compute_budget_content_hash(source_raw)
+    source_revision = int(getattr(manifest, "revision", 0) or 0)
+
+    out_doc = {
         "schema_version": 1,
         "chip": manifest.chip,
         "source_manifest": manifest_path,
+        "source_content_hash": source_content_hash,
+        "source_revision": source_revision,
         "feedback_source": feedback_path,
         "approval_status": "proposed",
         "approved_by": "",
+        "approved_at": "",
         "rejected_by": "",
+        "rejected_at": "",
         "decision_reason": "",
         "summary": {
             "total_pairs": len(proposals),
@@ -536,6 +561,8 @@ def analyze_sta_feedback(
         "unmatched_feedback": unmatched_feedback,
         "proposed_manifest": proposed_manifest,
     }
+    out_doc["proposal_hash"] = compute_proposal_hash(out_doc)
+    return out_doc
 
 
 def _build_proposed_manifest_dict(
@@ -575,11 +602,16 @@ def approve_proposal(
     reason: str = "",
     target_manifest_path: str = "",
     proposal_path: str = "",
+    timestamp: str = "",
 ) -> Dict[str, Any]:
     """Apply an approved proposal to ``target_manifest_path`` ONLY when ``confirm=True``."""
     if not confirm:
         raise StaFeedbackError(
             "explicit confirmation required: pass confirm=True (--confirm) to apply approved budget revisions"
+        )
+    if proposal.get("approval_status") == "approved":
+        raise StaFeedbackError(
+            "[IOB-GOV-DOUBLE-APPROVAL] cannot approve a proposal that has already been approved"
         )
     if proposal.get("approval_status") == "rejected":
         raise StaFeedbackError("cannot approve a proposal that has already been rejected")
@@ -588,13 +620,136 @@ def approve_proposal(
             "cannot approve a proposal containing unresolved STA feedback conflicts"
         )
 
+    recorded_prop_hash = str(proposal.get("proposal_hash", "") or "").strip()
+    if recorded_prop_hash:
+        expected_prop_hash = compute_proposal_hash(proposal)
+        if recorded_prop_hash != expected_prop_hash:
+            raise StaFeedbackError(
+                f"[IOB-GOV-TAMPER] proposal content has been modified since generation "
+                f"(expected {recorded_prop_hash}, got {expected_prop_hash}) "
+                f"— regenerate proposal with 'rta budget update-from-sta'"
+            )
+    elif proposal.get("source_content_hash"):
+        raise StaFeedbackError(
+            "[IOB-GOV-TAMPER] proposal is missing required 'proposal_hash' "
+            "— regenerate proposal with 'rta budget update-from-sta'"
+        )
+
     dest_manifest = target_manifest_path or proposal.get("source_manifest", "")
     if not dest_manifest:
         raise StaFeedbackError("no target manifest path specified for proposal approval")
 
+    src_manifest_path = str(proposal.get("source_manifest", "") or "")
+    ref_path = ""
+    if dest_manifest and Path(dest_manifest).is_file():
+        ref_path = dest_manifest
+    elif src_manifest_path and Path(src_manifest_path).is_file():
+        ref_path = src_manifest_path
+
+    if ref_path:
+        try:
+            base_raw = _parse_manifest_raw(ref_path)
+        except GovernanceError as exc:
+            raise StaFeedbackError(str(exc)) from exc
+        gov_check = verify_manifest_governance(base_raw)
+        if not gov_check.integrity_valid:
+            raise StaFeedbackError(
+                f"[IOB-GOV-001] target manifest '{ref_path}' failed integrity verification: "
+                f"{gov_check.findings[0].message}"
+            )
+        current_base_hash = gov_check.content_hash or gov_check.computed_content_hash
+        src_hash = str(proposal.get("source_content_hash", "") or "").strip()
+        if src_hash and current_base_hash != src_hash:
+            raise StaFeedbackError(
+                f"[IOB-GOV-STALE] proposal is stale: budget manifest '{ref_path}' has changed "
+                f"since proposal was generated (expected {src_hash}, got {current_base_hash}) "
+                f"— regenerate proposal with 'rta budget update-from-sta'"
+            )
+    else:
+        base_raw = json.loads(json.dumps(proposal["proposed_manifest"]))
+        gov_check = verify_manifest_governance(base_raw)
+        current_base_hash = str(proposal.get("source_content_hash", "") or gov_check.computed_content_hash)
+
+    req_approvers = list(gov_check.required_approvers)
+    clean_approver = (approver or "").strip()
+    if req_approvers:
+        if not clean_approver:
+            raise StaFeedbackError(
+                f"[IOB-GOV-APPROVER] approval requires --approver matching one of "
+                f"required_approvers: {', '.join(req_approvers)}"
+            )
+        if clean_approver not in req_approvers:
+            raise StaFeedbackError(
+                f"[IOB-GOV-APPROVER] approver '{clean_approver}' is not authorized "
+                f"(required_approvers: {', '.join(req_approvers)})"
+            )
+    final_approver = clean_approver or "engineer"
+
+    ts = utc_now_iso(timestamp)
+    new_rev = int(gov_check.revision) + 1
+    rev_reasons = [
+        p["change_reason"]
+        for p in proposal.get("proposals", [])
+        if p.get("revision_needed") and p.get("change_reason")
+    ]
+    final_reason = (
+        reason
+        or proposal.get("decision_reason")
+        or (rev_reasons[0] if rev_reasons else "")
+        or "Approved STA feedback budget proposal"
+    ).strip()
+
+    approved_manifest = json.loads(json.dumps(proposal["proposed_manifest"]))
+    if gov_check.owner:
+        approved_manifest["owner"] = gov_check.owner
+    if req_approvers:
+        approved_manifest["required_approvers"] = req_approvers
+    approved_manifest["revision"] = new_rev
+    approved_manifest["approval_status"] = "approved"
+    approved_manifest["approved_by"] = final_approver
+    approved_manifest["approved_at"] = ts
+    approved_manifest["change_reason"] = final_reason
+
+    new_content_hash = compute_budget_content_hash(approved_manifest)
+    prop_hash = recorded_prop_hash or compute_proposal_hash(proposal)
+    diff_items = compute_manifest_diff(base_raw, approved_manifest)
+
+    rev_entry: Dict[str, Any] = {
+        "revision": new_rev,
+        "timestamp": ts,
+        "author": final_approver,
+        "action": "approved",
+        "change_reason": final_reason,
+        "approval_status": "approved",
+        "previous_content_hash": current_base_hash,
+        "content_hash": new_content_hash,
+        "proposal_hash": prop_hash,
+        "changes": diff_items,
+    }
+    rev_entry["entry_hash"] = compute_history_entry_hash(rev_entry)
+
+    app_entry: Dict[str, Any] = {
+        "revision": new_rev,
+        "approver": final_approver,
+        "approved_at": ts,
+        "proposal_hash": prop_hash,
+        "content_hash": new_content_hash,
+        "reason": final_reason,
+        "proposal_file": proposal_path,
+    }
+
+    approved_manifest["approvals"] = list(gov_check.approvals) + [app_entry]
+    approved_manifest["revision_history"] = list(gov_check.revision_history) + [rev_entry]
+    approved_manifest["content_hash"] = new_content_hash
+
     updated = json.loads(json.dumps(proposal))
     updated["approval_status"] = "approved"
-    updated["approved_by"] = approver or "engineer"
+    updated["approved_by"] = final_approver
+    updated["approved_at"] = ts
+    updated["proposal_hash"] = prop_hash
+    updated["approved_content_hash"] = new_content_hash
+    updated["approved_revision"] = new_rev
+    updated["proposed_manifest"] = approved_manifest
     if reason:
         updated["decision_reason"] = reason
     for item in updated["proposals"]:
@@ -602,7 +757,7 @@ def approve_proposal(
 
     try:
         Path(dest_manifest).write_text(
-            json.dumps(updated["proposed_manifest"], indent=2) + "\n",
+            json.dumps(approved_manifest, indent=2) + "\n",
             encoding="utf-8",
         )
     except OSError as exc:
@@ -623,14 +778,22 @@ def reject_proposal(
     reason: str,
     reviewer: str = "",
     proposal_path: str = "",
+    timestamp: str = "",
 ) -> Dict[str, Any]:
     """Record rejection reason on ``proposal`` while leaving the original budget untouched."""
     if not isinstance(reason, str) or not reason.strip():
         raise StaFeedbackError("rejection requires a non-empty reason")
+    if proposal.get("approval_status") == "approved":
+        raise StaFeedbackError("cannot reject a proposal that has already been approved")
+
+    ts = utc_now_iso(timestamp)
+    prop_hash = str(proposal.get("proposal_hash", "") or "") or compute_proposal_hash(proposal)
 
     updated = json.loads(json.dumps(proposal))
     updated["approval_status"] = "rejected"
     updated["rejected_by"] = reviewer or "engineer"
+    updated["rejected_at"] = ts
+    updated["proposal_hash"] = prop_hash
     updated["decision_reason"] = reason.strip()
     for item in updated["proposals"]:
         item["approval_status"] = "rejected"
