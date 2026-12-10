@@ -8,6 +8,17 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "2.0.0b3": [
+        "Optional Ed25519 Approval Signing (`rta budget keygen`, "
+        "`approve --signing-key`, `verify-governance --require-signatures`): "
+        "zero-dependency RFC 8032 Ed25519 signing binds `proposal_hash` and "
+        "budget `content_hash` into `.rta/governance_keys.json` verification, "
+        "catching forged hashes while degrading cleanly when keys are absent.",
+        "Reproducible Croc Governance Demo & CI Hardening: added offline demo "
+        "`scripts/demo/governance_demo.py`, updated `.github/CODEOWNERS` with "
+        "active `@RAMA-L7` owner routing and org-team migration instructions, "
+        "and upgraded GitHub Actions workflows to Node 24 majors (`@v7`/`@v6`/`@v5`).",
+    ],
     "2.0.0b2": [
         "Budget Governance & Audit Trail (`owner set/show`, `history`, "
         "`export-changes`): optional top-level governance metadata (`owner`, "

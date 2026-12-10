@@ -1,8 +1,8 @@
-# Ṛta v2.0.0-beta.2 Release Readiness Checklist
+# Ṛta v2.0.0-beta.3 Release Readiness Checklist
 
-**Target version:** `2.0.0b2` (`v2.0.0-beta.2`, second beta patch following `v2.0.0-beta.1`)  
-**Branch:** `feat/mcp-multi-source`  
-**Status:** Verified for Beta Patch Release (Deterministic pre-STA & I/O-budget governance layer; **not** a substitute for STA signoff or formal CDC signoff)
+**Target version:** `2.0.0b3` (`v2.0.0-beta.3`, third beta patch following `v2.0.0-beta.2`)  
+**Branch:** `main` (via `chore/harden-v2.0.0-beta.3` PR)  
+**Status:** Verified for Beta Hardening Release (Deterministic pre-STA & I/O-budget governance layer; **not** a substitute for STA signoff or formal CDC signoff)
 
 ---
 
@@ -57,3 +57,9 @@
 - [x] Governance Status, Revision History, Approval Audit Trail, and Budget-Change Diff outputs verified across HTML, JSON, CSV, and text formats with explicit signoff disclaimer retained.
 - [x] `.github/workflows/budget-governance.yml` and `docs/governance/CODEOWNERS.example` enforce approved budget changes on `pull_request` events and upload JSON audit artifacts.
 - [x] `RELEASE_EVIDENCE.json` updated cleanly (`2.0.0b2`) via `python rta/evidence/build_evidence.py`.
+
+## 8. Release Hardening, Cryptographic Signing & CI Modernization (v2.0.0-beta.3)
+- [x] Zero-dependency RFC 8032 Ed25519 approval signing (`rta budget keygen`, `approve --signing-key`, `.rta/governance_keys.json`, `verify-governance --require-signatures`) verified against RFC 8032 test vectors, valid signatures, tampered payloads, and missing-key degradation.
+- [x] `.github/CODEOWNERS` updated to active owner handle `@RAMA-L7` with clear org team slug migration prompt (`TODO`).
+- [x] All GitHub Actions workflows and composite action upgraded to Node 24 major versions (`checkout@v7`, `setup-python@v7`, `upload-artifact@v7`, Pages `@v5`/`@v6`) without Node 20 deprecation warnings.
+- [x] `RELEASE_EVIDENCE.json` updated cleanly (`2.0.0b3`) and `v2.0.0-beta.3` tagged from `main`.

@@ -2,10 +2,15 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
-## [Unreleased]
+## [2.0.0-beta.3] — 2026-12-10
 
-### Added — Reproducible Croc Governance Demo
+### Added — Cryptographic Approval Signing, CODEOWNERS & CI Hardening
 
+- **Optional Ed25519 Asymmetric Approval Signing** (`rta/engine/budget/ed25519.py`, `rta/engine/budget/governance.py`, `rta/engine/budget/sta_feedback.py`, `.rta/governance_keys.json`):
+  - Zero-dependency pure-Python RFC 8032 Ed25519 signing/verification (`rta budget keygen`, `rta budget approve --signing-key`, `rta budget verify-governance [--public-key] [--key-config] [--require-signatures]`).
+  - Signs `proposal_hash` and budget `content_hash` (plus `approver`, `revision`, `approved_at`) at approval time; catches modified payloads even if hashes are recomputed locally (`IOB-GOV-SIG`), while degrading cleanly for unsigned manifests or absent public key configurations.
+- **Active `.github/CODEOWNERS` & Org Migration Guidance** (`.github/CODEOWNERS`): replaced placeholder handles with repo owner `@RAMA-L7` for active PR Code Owner routing and added an explicit `TODO` block documenting GitHub organization team slugs (`@your-org/soc-sta-leads`, `@your-org/soc-cdc-leads`, `@your-org/release-maintainers`).
+- **Node 24 Action Upgrades** (`.github/workflows/*.yml`, `.github/actions/rta-gate/action.yml`): upgraded `actions/checkout@v7`, `actions/setup-python@v7`, `actions/upload-artifact@v7`, `actions/configure-pages@v6`, `actions/upload-pages-artifact@v5`, and `actions/deploy-pages@v5` to eliminate Node 20 deprecation warnings.
 - **One-Command Croc Governance Lifecycle Demo** (`scripts/demo/governance_demo.py`, `tests/test_governance_demo.py`):
   - Stages an isolated copy of the PULP Croc budget manifest and block SDCs offline, assigns ownership & required approvers, imports a simulated OpenSTA timing report (`import-sta --strict`), generates a hashed revision proposal, proves tampered proposal rejection (`exit 2`, `IOB-GOV-TAMPER`) and manual rejection retention, approves the valid proposal with audit trail entries, prints revision history and budget-change diffs, confirms `verify-governance` PASS (`VERIFIED`), degrades gracefully when Surelog/Verilator are absent, and emits deterministic `governance_demo_report.html`, `governance_demo_audit.json`, and `governance_demo_changes.csv` artifacts.
 
