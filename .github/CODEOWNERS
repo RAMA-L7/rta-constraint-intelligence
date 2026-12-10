@@ -1,0 +1,30 @@
+# GitHub CODEOWNERS for Ṛta Governed SoC I/O-Budget Manifests
+#
+# IMPORTANT — PLACEHOLDER HANDLES BELOW:
+#   Replace every `@PLACEHOLDER_ORG/...` / `@PLACEHOLDER_USER` handle with your
+#   organization's real GitHub team slugs or member handles before enforcing strict
+#   solo-admin-locked reviews, then enable Branch Protection ->
+#   "Require review from Code Owners" on `main`.
+#
+# Governance hashes (`content_hash`, `entry_hash`, `proposal_hash`) are tamper-evident
+# via SHA-256; pairing them with CODEOWNERS + branch protection prevents bypassing
+# review by manually recomputing hashes locally.
+
+# Default owners for governed SoC budget manifests & STA feedback proposals
+# PLACEHOLDER: replace with your STA / timing methodology team(s)
+**/budgets/*.json                       @PLACEHOLDER_ORG/soc-sta-leads @PLACEHOLDER_ORG/timing-methodology
+**/budgets/*.yaml                       @PLACEHOLDER_ORG/soc-sta-leads @PLACEHOLDER_ORG/timing-methodology
+**/*_io_budget.json                     @PLACEHOLDER_ORG/soc-sta-leads
+**/*_cdc_budget.json                    @PLACEHOLDER_ORG/soc-cdc-leads @PLACEHOLDER_ORG/soc-sta-leads
+
+# Subsystem / block interface ownership examples (last matching rule wins in CODEOWNERS)
+# PLACEHOLDER: replace with block & interface owner handles
+benchmarks/croc_budget/*_budget.json    @PLACEHOLDER_ORG/soc-sta-leads @PLACEHOLDER_USER
+budgets/core_sram_io_budget.json        @PLACEHOLDER_ORG/cpu-timing-owners @PLACEHOLDER_ORG/memory-owners
+budgets/uart_pad_io_budget.json         @PLACEHOLDER_ORG/periph-owners @PLACEHOLDER_ORG/io-ring-owners
+budgets/pcie_phy_io_budget.json         @PLACEHOLDER_ORG/serdes-sta-owners @PLACEHOLDER_ORG/soc-sta-leads
+
+# Protect CODEOWNERS and the CI governance workflow itself
+# PLACEHOLDER: replace with repository maintainer / STA lead handles
+.github/CODEOWNERS                      @PLACEHOLDER_ORG/soc-sta-leads @PLACEHOLDER_ORG/release-maintainers
+.github/workflows/budget-governance.yml @PLACEHOLDER_ORG/soc-sta-leads @PLACEHOLDER_ORG/release-maintainers
