@@ -14,6 +14,8 @@ import hashlib
 
 import pytest
 
+pytest.importorskip("upf_insight")
+
 from upf_insight.engine.engine import validate_records
 from upf_insight.generate.generator import (
     UPFParams,

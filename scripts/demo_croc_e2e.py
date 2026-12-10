@@ -141,6 +141,7 @@ def run_croc_e2e_demo(
             "--confirm",
             "--approver", approver,
             "--reason", "Rebalance croc_to_user budget based on OpenSTA slack feedback",
+            "--timestamp", "2026-12-09T00:00:00Z",
         ],
     )
     _run_step(
