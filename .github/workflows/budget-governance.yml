@@ -112,3 +112,39 @@ jobs:
           name: budget-governance-reports
           path: artifacts/budget_governance/
           if-no-files-found: warn
+
+  croc-governance-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install Ṛta offline dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pyyaml
+
+      - name: Run offline Croc governance lifecycle demo (no Surelog/Verilator required)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          python scripts/demo/governance_demo.py --out-dir .demo-out
+          test -f .demo-out/governance_demo_report.html
+          test -f .demo-out/governance_demo_audit.json
+          test -f .demo-out/governance_demo_changes.csv
+
+      - name: Upload Croc governance demo artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: croc-governance-demo-artifacts
+          path: |
+            .demo-out/governance_demo_report.html
+            .demo-out/governance_demo_audit.json
+            .demo-out/governance_demo_changes.csv
+          if-no-files-found: error
