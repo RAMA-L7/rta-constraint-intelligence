@@ -247,7 +247,7 @@ rf = os.path.join(PROJ, "samples", "real_design_full.sdc")
 crf = os.path.join(PROJ, "samples", "test_custom_rules.yaml")
 r = run(["python", os.path.join(PROJ, "cli.py"), "check", rf,
          "--custom-rules", crf, "--json"],
-        "custom rules with real design", parse_json=True)
+        "custom rules with real design", expect=1, parse_json=True)
 if isinstance(r, dict):
     cr = r.get("summary", {}).get("custom_rules_total", 0)
     if cr < 8:
