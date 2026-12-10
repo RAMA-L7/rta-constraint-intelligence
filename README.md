@@ -3,7 +3,7 @@
 > **Ṛta brings order to timing intent, transforming constraints into trusted engineering knowledge through deterministic precision.**
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-2.0.0--beta.1-blue" alt="Version">
+  <img src="https://img.shields.io/badge/Version-2.0.0-blue" alt="Version">
   <img src="https://img.shields.io/badge/Python-3.10+-yellow" alt="Python">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-gray" alt="Platform">
@@ -42,6 +42,12 @@
 ---
 
 ## 🆕 What's New
+
+### v2.0.0 (General Availability)
+
+- 🏛️ **Production-Ready v2 Platform** — promotes the deterministic Hierarchical SoC I/O-Budget Engine (`rta budget`), 4-corner MMMC matrix, SystemVerilog RTL + netlist connectivity validator, type-aware CDC validation (`rta budget cdc`), PrimeTime/Tempus/OpenSTA report adapters (`rta budget import-sta`), closed-loop STA proposal workflow (`update-from-sta`/`approve`/`reject`), optional Surelog/Verilator RTL cross-check, SHA-256 governance audit trails, and optional RFC 8032 Ed25519 approval signing (`rta budget keygen`, `--signing-key`) to General Availability (`2.0.0`).
+- ⚙️ **CI Reliability & Advisory macOS Workflow** — isolates GitHub hosted `macos-latest` (`arm64`) Python `3.11` runs into `.github/workflows/ci-macos.yml` (`continue-on-error: true`) so intermittent hosted macOS runner capacity queue delays never block required Ubuntu/Windows checks on `main`.
+- **Scope & Signoff Honesty:** Budget PASS, CDC PASS, Governance PASS, and CI PASS verify contract closure and provenance only — never full-chip STA or formal CDC signoff. See [`docs/release/RELEASE_NOTES_v2.0.0.md`](docs/release/RELEASE_NOTES_v2.0.0.md) and [`docs/release/V2_BETA_RELEASE_CHECKLIST.md`](docs/release/V2_BETA_RELEASE_CHECKLIST.md).
 
 ### v2.0.0-beta.1 (Post-Release Hardening)
 
@@ -156,7 +162,7 @@ Full details: `rta rules show SDC-150` … `rta rules show SDC-157`.
 ### Install from PyPI (recommended)
 ```bash
 pip install rta-constraint-intelligence
-rta --version        # Ṛta v2.0.0b1
+rta --version        # Ṛta v2.0.0
 ```
 
 ### Install from source
@@ -539,12 +545,14 @@ Note: A `PASS` verdict from `rta budget` / `rta budget cdc` confirms contract co
 
 - **CI gate exit codes & stale baselines**: Both `rta check --gate` and `rta budget --gate {BLOCKERS_ONLY,NO_REGRESSIONS,STRICT}` return `0` on pass, `1` on regression/violation failure, and `2` on invalid input or stale baseline (`tool_version` or `chip` mismatch — regenerate via `--save-baseline`).
 
-### 🔄 Migrating from v1.x to v2.0.0-beta
+### 🔄 Migrating from v1.x to v2.0.0
 
 1. **Backward-compatible v1 flows**: `rta check`, `generate`, `diff`, `corners`, `analyze`, `rules`, `coverage`, `lint`, `convert`, `batch`, and `report` keep the exact same CLI flags, exit codes, and root shim imports (`checker`, `io_budget`, `sta_feedback`, `waivers`).
 2. **Additive JSON outputs**: JSON payloads from `check` and `budget` retain v1 keys while adding optional context, waiver, gate, `netlist_validation`, `cdc_validation`, and SARIF 2.1.0 properties.
 3. **Regenerate saved baselines**: Baseline snapshots carry `tool_version`; regenerate existing v1/older snapshots before enforcing `NO_REGRESSIONS` or `STRICT` CI gates (`rta check ... --save-baseline` or `rta budget ... --save-baseline`).
 4. **New v2 CDC & MMMC strictness**: Cross-clock interfaces in `rta budget cdc` require an explicit `crossing_type`, and `--require-scenarios standard` enforces the 4-corner MMMC matrix (`functional_ss_slow`, `functional_ff_fast`, `scan_ss_slow`, `scan_ff_fast`).
+5. **Optional Governance & Ed25519 Signing**: Unsigned and non-governed manifests remain 100% valid by default; enable cryptographic enforcement only when ready by registering approver public keys in `.rta/governance_keys.json` (`"require_signatures": true` or `--require-signatures`).
+6. **macOS CI Advisory Workflow**: `.github/workflows/ci.yml` gates Ubuntu/Windows (`3.10–3.12`), `gate`, and `lint`, while `.github/workflows/ci-macos.yml` runs a single `macos-latest` (`3.11`) slot as non-blocking advisory coverage due to GitHub hosted `arm64` runner queue capacity constraints.
 
 ### 🤖 CI Quality Gates
 

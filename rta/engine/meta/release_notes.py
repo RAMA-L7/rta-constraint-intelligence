@@ -8,6 +8,22 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "2.0.0": [
+        "General Availability (GA) Release: promotes the frozen v2 feature set "
+        "(Hierarchical SoC I/O-Budget Engine, 4-Corner MMMC Matrix, Real-RTL & "
+        "Modeled-Netlist Connectivity, Type-Aware CDC Validation, Optional "
+        "Surelog/Verilator Cross-Check, PrimeTime/Tempus/OpenSTA Report Adapters, "
+        "Closed-Loop STA Feedback Proposals, SHA-256 Governance Audit Trails, and "
+        "Optional RFC 8032 Ed25519 Approval Signing) with zero new dependencies "
+        "and full backward compatibility for unsigned, non-governed manifests.",
+        "CI Stability & Documentation Hardening: splits macOS (`macos-latest`, "
+        "Python 3.11) into a non-blocking advisory workflow "
+        "(`.github/workflows/ci-macos.yml`) to isolate GitHub hosted `arm64` "
+        "runner queue delays from required Ubuntu/Windows checks, finalizes "
+        "`v2.0.0` GA exit criteria in `docs/release/V2_BETA_RELEASE_CHECKLIST.md`, "
+        "and reiterates that budget/governance/CI PASS never replaces full-chip "
+        "STA or CDC signoff.",
+    ],
     "2.0.0b3": [
         "Optional Ed25519 Approval Signing (`rta budget keygen`, "
         "`approve --signing-key`, `verify-governance --require-signatures`): "
