@@ -1,0 +1,28 @@
+# Example GitHub CODEOWNERS rules for governed Ṛta SoC I/O-budget manifests
+#
+# Why CODEOWNERS matters:
+#   Ṛta's `content_hash`, `entry_hash`, and `proposal_hash` SHA-256 digests are
+#   tamper-evident locally, but because anyone with filesystem write access can
+#   recompute hashes manually, cryptographic trust in CI depends on:
+#     1. GitHub Branch Protection requiring PR review + Code Owner approval
+#        ("Require review from Code Owners") on protected branches (`main`).
+#     2. Enabling the `.github/workflows/budget-governance.yml` required status check.
+#     3. Restricting force-pushes and direct pushes to protected branches.
+#
+# Copy relevant patterns into `.github/CODEOWNERS` and replace `@org/...` with your
+# organization's actual GitHub teams or user handles.
+
+# Default signoff owners for all SoC budget manifests & STA feedback proposals
+**/budgets/*.json                   @org/soc-sta-leads @org/timing-methodology
+**/budgets/*.yaml                   @org/soc-sta-leads @org/timing-methodology
+**/*_io_budget.json                 @org/soc-sta-leads
+**/*_cdc_budget.json                @org/soc-cdc-leads @org/soc-sta-leads
+
+# Subsystem / block interface ownership examples (last matching pattern wins in CODEOWNERS)
+budgets/core_sram_io_budget.json    @org/cpu-timing-owners @org/memory-owners
+budgets/uart_pad_io_budget.json     @org/periph-owners @org/io-ring-owners
+budgets/pcie_phy_io_budget.json     @org/serdes-sta-owners @org/soc-sta-leads
+
+# Protect CI governance workflow and this ownership policy itself
+.github/CODEOWNERS                  @org/soc-sta-leads @org/release-maintainers
+.github/workflows/budget-governance.yml @org/soc-sta-leads @org/release-maintainers
