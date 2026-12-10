@@ -8,6 +8,21 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "2.0.0b2": [
+        "Budget Governance & Audit Trail (`owner set/show`, `history`, "
+        "`export-changes`): optional top-level governance metadata (`owner`, "
+        "`required_approvers[]`, `approvals[]`, `revision`, `revision_history[]`, "
+        "`change_reason`, `approval_status`, `approved_by`, `approved_at`, "
+        "`content_hash`) with SHA-256 tamper detection, immutable history "
+        "entries, double-approval blocking, stale/tampered proposal rejection, "
+        "and HTML/JSON/CSV audit reports.",
+        "CI Governance Enforcement (`rta budget verify-governance`, "
+        "`.github/workflows/budget-governance.yml`, `CODEOWNERS.example`): "
+        "recomputes content hashes, validates revision chains and approvals "
+        "against `required_approvers`, detects unapproved Git `--base-ref` "
+        "changes (degrading gracefully outside Git), skips legacy non-governed "
+        "manifests cleanly, and blocks unapproved PR edits on GitHub.",
+    ],
     "2.0.0b1": [
         "External RTL Cross-Check (`rta budget cross-check-rtl`): optional "
         "Surelog (preferred) and Verilator frontend integration (auto-selecting "

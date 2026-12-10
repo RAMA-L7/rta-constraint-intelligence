@@ -1,8 +1,8 @@
-# Ṛta v2.0.0-beta / v2.0.0-beta.1 Release Readiness Checklist
+# Ṛta v2.0.0-beta.2 Release Readiness Checklist
 
-**Target version:** `2.0.0b1` (`v2.0.0-beta.1`, first beta patch following `v2.0.0-beta`)  
+**Target version:** `2.0.0b2` (`v2.0.0-beta.2`, second beta patch following `v2.0.0-beta.1`)  
 **Branch:** `feat/mcp-multi-source`  
-**Status:** Verified for Beta Patch Release (Deterministic pre-STA & I/O-budget layer; **not** a substitute for STA signoff or formal CDC signoff)
+**Status:** Verified for Beta Patch Release (Deterministic pre-STA & I/O-budget governance layer; **not** a substitute for STA signoff or formal CDC signoff)
 
 ---
 
@@ -50,3 +50,10 @@
 - [x] Differences classified as `CRITICAL` (endpoint/connectivity), `WARNING` (hierarchy/naming/bus range), and `INFO` (unsupported constructs / SV limitations such as `interface`/`modport`/`typedef struct packed` on PULP Croc).
 - [x] Synthetic RTL fixture tests pass for hierarchy, `generate-for`, parameterized modules, bus connections, conditional `generate-if`, missing module, unknown instance, and tool-unavailable exit `2`.
 - [x] PULP Croc demo reports archived and `RELEASE_EVIDENCE.json` updated cleanly (`2.0.0b1`).
+
+## 7. Budget Governance, Audit Trail & CI Enforcement (v2.0.0-beta.2)
+- [x] Optional governance schema (`owner`, `required_approvers[]`, `approvals[]`, `revision`, `revision_history[]`, `change_reason`, `approval_status`, `approved_by`, `approved_at`, `content_hash`) remains 100% backward compatible with legacy manifests.
+- [x] CLI governance commands (`budget owner set/show`, `budget approve`, `budget reject`, `budget history`, `budget export-changes`, `budget verify-governance`) enforce explicit confirmation, `required_approvers`, `proposal_hash`/`content_hash` integrity, stale/tampered/double-approval rejection, immutable history entries, and Git `--base-ref` diff verification.
+- [x] Governance Status, Revision History, Approval Audit Trail, and Budget-Change Diff outputs verified across HTML, JSON, CSV, and text formats with explicit signoff disclaimer retained.
+- [x] `.github/workflows/budget-governance.yml` and `docs/governance/CODEOWNERS.example` enforce approved budget changes on `pull_request` events and upload JSON audit artifacts.
+- [x] `RELEASE_EVIDENCE.json` updated cleanly (`2.0.0b2`) via `python rta/evidence/build_evidence.py`.

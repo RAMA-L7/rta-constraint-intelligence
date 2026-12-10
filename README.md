@@ -450,6 +450,42 @@ Schema fields: `crossing_type`, `protocol`, `stability_assumption`, `data_width`
    rta budget reject --proposal proposed_budget.json --reason "Fix RTL pipeline stage first"
    ```
 
+#### Budget Governance, Ownership, Revision History & Audit Trail (`owner` / `history` / `export-changes`)
+
+Budget manifests support optional governance fields (legacy manifests without governance fields load cleanly with `LEGACY_UNTRACKED` status):
+
+- Top-level governance schema fields: `owner`, `required_approvers[]`, `revision`, `approval_status` (`draft` / `proposed` / `approved` / `rejected`), `approved_by`, `approved_at`, `change_reason`, `approvals[]`, `revision_history[]`, and SHA-256 `content_hash`.
+- Tamper-evident checks & invariants (`IOB-GOV-001` / `IOB-GOV-002`):
+  - Every `rta budget owner set` or `rta budget approve` appends an immutable `revision_history` entry with `entry_hash` and `previous_content_hash` chain linking, plus canonical `content_hash` over the manifest payload.
+  - `rta budget approve` enforces explicit `--confirm`, authorizes against `required_approvers` when set, forbids approving a proposal twice (`IOB-GOV-DOUBLE-APPROVAL`), rejects modified proposals (`IOB-GOV-TAMPER` via `proposal_hash`), and rejects stale proposals generated before an earlier manifest revision (`IOB-GOV-STALE`).
+  - Manual edits to governed manifests or history entries fail `content_hash` verification (`TAMPERED`, `IOB-GOV-001`/`IOB-GOV-002`).
+
+```bash
+# 1. Assign budget owner and required approvers (creates revision 1 + content_hash):
+rta budget owner set --manifest io_budget.json \
+  --owner soc-lead@example.com \
+  --required-approvers timing-lead@example.com,arch-lead@example.com \
+  --reason "Assign SoC I/O budget ownership"
+
+# 2. Inspect governance status, revision history, and approval audit trail (HTML/JSON/CSV/text):
+rta budget history --manifest io_budget.json
+rta budget history --manifest io_budget.json --format html -o budget_history.html
+
+# 3. Export an auditable budget-change diff report (from revision history or --against baseline manifest):
+rta budget export-changes --manifest io_budget.json --format json -o budget_changes.json
+rta budget export-changes --manifest io_budget.json --against rev1_budget.json --format csv -o diff.csv
+rta budget export-changes --manifest io_budget.json --format html -o budget_changes.html
+
+# 4. CI governance verification (hash chain, approvals, required_approvers, Git --base-ref diff):
+rta budget verify-governance --manifest io_budget.json \
+  --require-approvals --fail-on-missing-owner --fail-on-unapproved-change \
+  --base-ref origin/main --format json
+```
+
+- **CI Enforcement & CODEOWNERS**: Because SHA-256 governance hashes rely on repository protections against out-of-band hash recomputation, pair [`.github/workflows/budget-governance.yml`](.github/workflows/budget-governance.yml) (which runs `rta budget verify-governance` on changed PR budget manifests and uploads JSON audit artifacts) with branch protection and CODEOWNERS review by interface/STA owners — see [`docs/governance/CODEOWNERS.example`](docs/governance/CODEOWNERS.example). Exit codes: `0` valid (or non-governed manifest skipped cleanly), `1` governance violation, `2` schema/input error.
+
+*(Note: Governance approval and budget PASS confirm provenance and contract closure only; they never replace full-chip STA signoff or formal CDC signoff.)*
+
 #### Complete Reproducible PULP Croc End-to-End Demo
 
 Run the entire deterministic closed-loop SoC flow against real PULP Croc RTL (`benchmarks/croc/`) in one command:

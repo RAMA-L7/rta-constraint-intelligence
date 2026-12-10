@@ -2,6 +2,23 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
+## [2.0.0-beta.2] — 2026-12-10
+
+### Added — Budget Governance, Ownership & Audit Trail
+
+- **Tamper-Evident Budget Governance Engine** (`rta/engine/budget/governance.py`):
+  - Extended budget schema with optional top-level fields (`owner`, `required_approvers[]`, `approvals[]`, `revision`, `revision_history[]`, `change_reason`, `approval_status`, `approved_by`, `approved_at`, `content_hash`) while keeping legacy manifests 100% backward-compatible.
+  - Added canonical SHA-256 `content_hash`, per-revision `entry_hash` + `previous_content_hash` chaining (`IOB-GOV-001`, `IOB-GOV-002`), and `proposal_hash` / `source_content_hash` integrity checks to detect unauthorized manual edits, stale proposals (`IOB-GOV-STALE`), tampered proposals (`IOB-GOV-TAMPER`), double approvals (`IOB-GOV-DOUBLE-APPROVAL`), and unauthorized approvers (`IOB-GOV-APPROVER`).
+- **Governance CLI Subcommands** (`rta/cli/cli.py`, `rta/engine/budget/sta_feedback.py`):
+  - `rta budget owner set` / `rta budget owner show` for ownership and required-approver assignment with immutable revision entries.
+  - Hardened `rta budget approve` / `rta budget reject` to record approver, timestamp, `proposal_hash`, `content_hash`, immutable `revision_history[]` & `approvals[]` entries, and retain original budgets on rejection.
+  - `rta budget history` and `rta budget export-changes` (with optional `--against`, `--from-revision`, `--to-revision`) across `text`, `json`, `csv`, and offline `html` outputs.
+  - `rta budget verify-governance` (`--require-approvals`, `--fail-on-missing-owner`, `--fail-on-unapproved-change`, `--base-ref <git-ref>`, `--format {text,json}`) to verify `content_hash`, `revision_history` `entry_hash` chains, `approvals[]` (`proposal_hash` + `content_hash`), `required_approvers`, `approval_status`, and Git base-ref diffs (exiting `0` valid/skipped, `1` governance violation, `2` schema/input error, and degrading gracefully outside Git repositories).
+- **CI Workflow & CODEOWNERS Guidance** (`.github/workflows/budget-governance.yml`, `docs/governance/CODEOWNERS.example`): added `pull_request` governance verification workflow uploading JSON report artifacts plus example CODEOWNERS + branch-protection guidance for interface/STA owners.
+- **Governance & Change Diff Reports** (`rta/engine/budget/budget_html.py`, `rta/engine/budget/io_budget.py`):
+  - Added Governance Status, Revision History, Approval Audit Trail, and Budget-Change Diff sections across HTML, JSON, CSV (for governed manifests), and text reports without affecting legacy outputs or claiming STA/CDC signoff equivalence.
+- **Tests** (`tests/test_budget_governance.py`): added unit and CLI coverage for backward compatibility, owner assignment, proposal approval, double-approval blocking, tampered/stale proposal rejection, rejection reasons, revision history, content-hash mismatch detection, and governance/diff report generation.
+
 ## [2.0.0-beta.1] — 2026-12-09
 
 ### Added — Post-Release Hardening & External RTL Cross-Check
