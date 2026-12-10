@@ -177,17 +177,46 @@ def _check_count_exactly(cmds: List[str], rule: CustomRule, text: str) -> tuple[
     return True, f"Found {count} {rule.command} command(s)"
 
 
+def _value_pattern(rule: CustomRule) -> str:
+    """Regex used by the value_above/value_below conditions to extract a value.
+
+    Shared by the handlers AND the message-templating path so the ``{value}``
+    placeholder shows the SAME number the handler actually checked (C-2: it
+    previously rendered empty unless an explicit ``pattern:`` was supplied).
+    """
+    return rule.pattern or rf'-{re.escape(rule.field_name)}\s+([\d.]+)'
+
+
+def _first_field_value(cmds: List[str], rule: CustomRule) -> tuple[Optional[str], bool]:
+    """Return (value_string, field_was_found) for the first command that yields one."""
+    pattern = _value_pattern(rule)
+    for cmd in cmds:
+        m = re.search(pattern, cmd)
+        if m:
+            return m.group(1), True
+    return "", False
+
+
 @_cond("value_above")
 def _check_value_above(cmds: List[str], rule: CustomRule, text: str) -> tuple[bool, str]:
     if not cmds:
         return True, f"No {rule.command} to check"
-    pattern = rule.pattern or rf'-{rule.field_name}\s+([\d.]+)'
+    pattern = _value_pattern(rule)
+    matched_any = False
     for cmd in cmds:
         m = re.search(pattern, cmd)
-        if m:
-            val = float(m.group(1))
-            if val > rule.threshold:
-                return False, f"Found value {val} in {rule.command} — exceeds {rule.threshold}"
+        if not m:
+            continue
+        matched_any = True
+        val = float(m.group(1))
+        if val > rule.threshold:
+            return False, f"Found value {val} in {rule.command} — exceeds {rule.threshold}"
+    if not matched_any:
+        # N-4: the rule declared a field that no matching command exposes
+        # (e.g. a typo'd `field:`). Reporting PASS would be a false negative —
+        # the rule could not be evaluated at all. Fail closed instead.
+        return False, (f"Cannot evaluate rule {rule.id}: no {rule.command} command "
+                       f"exposes field '{rule.field_name}'")
     return True, f"All values within threshold ({rule.threshold})"
 
 
@@ -195,13 +224,20 @@ def _check_value_above(cmds: List[str], rule: CustomRule, text: str) -> tuple[bo
 def _check_value_below(cmds: List[str], rule: CustomRule, text: str) -> tuple[bool, str]:
     if not cmds:
         return True, f"No {rule.command} to check"
-    pattern = rule.pattern or rf'-{rule.field_name}\s+([\d.]+)'
+    pattern = _value_pattern(rule)
+    matched_any = False
     for cmd in cmds:
         m = re.search(pattern, cmd)
-        if m:
-            val = float(m.group(1))
-            if val < rule.threshold:
-                return False, f"Found value {val} in {rule.command} — below {rule.threshold}"
+        if not m:
+            continue
+        matched_any = True
+        val = float(m.group(1))
+        if val < rule.threshold:
+            return False, f"Found value {val} in {rule.command} — below {rule.threshold}"
+    if not matched_any:
+        # N-4: same false-negative guard as value_above.
+        return False, (f"Cannot evaluate rule {rule.id}: no {rule.command} command "
+                       f"exposes field '{rule.field_name}'")
     return True, f"All values within threshold ({rule.threshold})"
 
 
@@ -253,16 +289,36 @@ def apply_rules(text: str, ruleset: CustomRuleset) -> List[CustomRuleResult]:
 
         passed, msg = handler(cmds, rule, text)
 
-        # Apply custom message template if provided
+        # Apply custom message template if provided.
+        # C-2: the {value} placeholder used to render empty unless an explicit
+        # `pattern:` was supplied (the value_above/value_below handlers use a
+        # DEFAULT regex and never propagated the matched number). Extract the
+        # value with the SAME pattern the handler used, and support the other
+        # documented placeholders ({count}, {threshold}, {field}, {command}, {name}).
         if rule.message and not passed:
-            # Replace {count}, {value}, {name} placeholders
             count = len(cmds)
             value = ""
-            if rule.pattern and cmds:
+            if rule.condition in ("value_above", "value_below"):
+                value, _ = _first_field_value(cmds, rule)
+            elif rule.pattern and cmds:
                 m = re.search(rule.pattern, cmds[0])
-                if m:
+                if m and m.groups():
                     value = m.group(1)
-            msg = rule.message.replace("{count}", str(count)).replace("{value}", value)
+            name = ""
+            for cmd in cmds:
+                m = re.search(r'-name\s+(\S+)', cmd)
+                if m:
+                    name = m.group(1)
+                    break
+            thr = rule.threshold
+            thr_str = str(int(thr)) if float(thr).is_integer() else str(thr)
+            msg = (rule.message
+                   .replace("{count}", str(count))
+                   .replace("{value}", value)
+                   .replace("{threshold}", thr_str)
+                   .replace("{field}", rule.field_name or "")
+                   .replace("{command}", rule.command)
+                   .replace("{name}", name or rule.name))
 
         results.append(CustomRuleResult(
             rule=rule,

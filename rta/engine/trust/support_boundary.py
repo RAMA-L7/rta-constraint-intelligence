@@ -416,6 +416,26 @@ def analyze_scope(text: str, context=None) -> AnalysisScope:
         ignored_all.extend(ignored)
         unknown_all.extend(unknown)
 
+    # F-01 interaction (conservative trust model): any inline `[expr/eval/exec ...]`
+    # in the ORIGINAL input keeps requiring Tcl execution semantics for full
+    # scope validation, even when preprocess_sdc evaluated it for the checker.
+    # Also flag failed/fallback Tcl preprocessing diagnostics, without
+    # double-counting when a Tcl control-flow construct is already recorded.
+    import sdc_preprocess as _sp
+    _pre_cmds = _sp.preprocess_sdc(text)
+    _pre_diags = _sp.collect_diagnostics(_pre_cmds)
+    _has_tcl_fail = any(
+        "could not be evaluated" in d or "Tcl safe-eval failed" in d or "Tcl safe-eval unavailable" in d
+        for d in _pre_diags
+    )
+    if (_INLINE_TCL_RE.search(text) or _has_tcl_fail) and not any(
+            c.level == "TCL_EXECUTION_REQUIRED"
+            for c in per_cmd.values()):
+        _merge(per_cmd, ConstructStatus(
+            command="[expr/eval/exec ...] substitution",
+            level="TCL_EXECUTION_REQUIRED", count=1,
+            note="Value requires Tcl execution — not statically resolvable."))
+
     scope.constructs = sorted(per_cmd.values(), key=lambda c: (c.command, c.level))
     scope.ignored_options = sorted(set(ignored_all))
     scope.unknown_options = sorted(set(unknown_all))

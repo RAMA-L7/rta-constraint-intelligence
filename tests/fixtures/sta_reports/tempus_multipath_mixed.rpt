@@ -1,0 +1,20 @@
+Design: pulp_croc
+Path 1: VIOLATED Setup Check with Pin i_user/u_obi_slave/req_q_reg/D
+Endpoint:   i_user/u_obi_slave/req_q_reg/D (^) checked with leading edge of 'clk_sys'
+Beginpoint: user_sbr_obi_req_i             (^) triggered by leading edge of 'clk_sys'
+Path Groups: {clk_sys}
+Analysis View: functional_ss_slow
+= Required Time                 4.400
+- Arrival Time                  4.700
+= Slack Time                   -0.300
+     + Input Delay                        4.700
+
+Path 2: MET Hold Check with Pin xbar_mem_bank_obi_req[0]
+Endpoint:   xbar_mem_bank_obi_req[0]   (^) checked with leading edge of 'clk_sys'
+Beginpoint: i_croc/i_main_xbar/req_q_reg/Q (v) triggered by leading edge of 'clk_sys'
+Path Groups: {clk_sys}
+Analysis View: functional_ff_fast
+= Required Time                 0.400
+- Arrival Time                  0.580
+= Slack Time                    0.180
+     + Output Delay                       0.400

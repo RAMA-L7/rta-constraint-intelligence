@@ -1,0 +1,22 @@
+Design: pulp_croc
+Scenario: functional_ss_slow
+Startpoint: i_croc/i_main_xbar/u_arb/gnt_q (rising edge-triggered flip-flop clocked by clk_sys)
+Endpoint: xbar_mem_bank_obi_req[0] (output port clocked by clk_sys)
+Path Group: clk_sys
+Path Type: max
+
+  Delay    Time   Description
+---------------------------------------------------------
+   0.00    0.00   clock clk_sys (rise edge)
+   0.18    0.18 ^ i_croc/i_main_xbar/u_arb/gnt_q/CP
+   3.52    3.70 ^ xbar_mem_bank_obi_req[0] (out)
+           3.70   data arrival time
+
+  10.00   10.00   clock clk_sys (rise edge)
+  -6.00    4.00   output external delay
+           4.00   data required time
+---------------------------------------------------------
+           4.00   data required time
+          -3.70   data arrival time
+---------------------------------------------------------
+           0.30   slack (MET)

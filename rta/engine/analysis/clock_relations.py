@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Tuple
 from itertools import combinations
 
-from sdc_preprocess import preprocess_sdc, parse_collection, NUM_PATTERN
+from sdc_preprocess import preprocess_sdc, parse_collection, NUM_PATTERN, collect_diagnostics
 
 
 # ── Dataclasses ──────────────────────────────────────────────────────────────
@@ -74,6 +74,14 @@ class RelationAnalysisResult:
     mismatches: List[ClockMismatch] = field(default_factory=list)
     missing_constraints: List[ClockMismatch] = field(default_factory=list)
     advisories: List[ClockMismatch] = field(default_factory=list)
+    # Release-gate remediation (B-C10-06/B-C10-07): disclosures so the analyze
+    # surface never presents an unparseable or masterless clock set as clean.
+    # ``diagnostics`` mirrors the shared preprocessor's lexical findings
+    # (unclosed bracket/brace, unterminated quote, dangling backslash);
+    # ``disclosures`` carries this module's semantic warnings (missing primary
+    # clock). Each disclosure is a {code, severity, message} dict.
+    diagnostics: List[str] = field(default_factory=list)
+    disclosures: List[Dict] = field(default_factory=list)
     stats: Dict[str, int] = field(default_factory=dict)
 
 
@@ -84,11 +92,16 @@ def parse_clocks_from_sdc(text: str) -> List[ClockDefCK]:
     clocks: List[ClockDefCK] = []
 
     # Primary clocks: create_clock -name NAME -period PERIOD [get_ports PORT]
+    # N-13: whitespace inside the pattern must be HORIZONTAL only. The previous
+    # `\s+` after the period matched a NEWLINE, so a primary clock with no
+    # `[get_ports]` (a virtual clock — or any clock whose source is omitted)
+    # greedily swallowed the following physical line and the next clock was
+    # never parsed. Only the first clock was reported.
     for m in re.finditer(
-        r'create_clock\s+(-name\s+\S+\s+)?'
-        r'(?:-period\s+(' + NUM_PATTERN + r')\s+)'
-        r'(?:\[get_ports\s+(\S+)\])?'
-        r'(.*)',
+        r'create_clock[ \t]+(-name[ \t]+\S+[ \t]+)?'
+        r'(?:-period[ \t]+(' + NUM_PATTERN + r')[ \t]*)'
+        r'(?:\[get_ports[ \t]+(\S+)\])?'
+        r'([^\n]*)',
         text, re.MULTILINE
     ):
         name = ""
@@ -103,11 +116,17 @@ def parse_clocks_from_sdc(text: str) -> List[ClockDefCK]:
             continue
         # Check for -add flag (multiple clocks on same port)
         has_add = '-add' in extra
+        # N-10: a virtual clock is one defined WITHOUT a source object
+        # (no `[get_ports ...]`). Previously `is_virtual` was never assigned
+        # and stayed False, so clock-relations reported `virtual: false` for
+        # a clock the checker itself counted as virtual (Virtual clocks=1).
+        is_virtual = not bool(port)
         clocks.append(ClockDefCK(
             name=name,
             period=period,
             source_port=port,
             is_generated=False,
+            is_virtual=is_virtual,
             source_node=port,
             gen_node=port,
             raw_text=m.group(0).strip(),
@@ -432,7 +451,12 @@ def analyze_clock_relations(text: str) -> RelationAnalysisResult:
     # Normalize once: strip comments and join continuations so phantom clocks
     # from commented-out commands and split multi-line commands are handled
     # identically to single-line input.
-    text = '\n'.join(c.text for c in preprocess_sdc(text))
+    _pre = preprocess_sdc(text)
+    text = '\n'.join(c.text for c in _pre)
+    # Release-gate remediation (B-C10-06, M07 class): lexical syntax findings
+    # are surfaced, never swallowed — an unparseable file must not be reported
+    # as a clean clock set.
+    diagnostics = collect_diagnostics(_pre)
     clocks = parse_clocks_from_sdc(text)
     existing_groups = _parse_existing_groups(text)
 
@@ -475,6 +499,20 @@ def analyze_clock_relations(text: str) -> RelationAnalysisResult:
         "constraints": len(existing_groups),
     }
 
+    # Release-gate remediation (B-C10-07, M02 class): a generated clock with NO
+    # primary create_clock has no timing master. `check` reports this as SDC-049
+    # (BLOCKED); the analyze surface must not present the same file as a clean
+    # clock set — cross-interface consistency requires an explicit disclosure.
+    disclosures: List[Dict] = []
+    if any(c.is_generated for c in clocks) and not any(
+            not c.is_generated for c in clocks):
+        disclosures.append({
+            "code": "SDC-049",
+            "severity": "error",
+            "message": ("No primary create_clock — create_generated_clock has no "
+                        "master clock to derive from; all paths are unconstrained."),
+        })
+
     return RelationAnalysisResult(
         clocks=clocks,
         pairs=pairs,
@@ -482,5 +520,7 @@ def analyze_clock_relations(text: str) -> RelationAnalysisResult:
         mismatches=warning_mm,
         missing_constraints=missing_mm,
         advisories=advisory_mm,
+        diagnostics=diagnostics,
+        disclosures=disclosures,
         stats=stats,
     )

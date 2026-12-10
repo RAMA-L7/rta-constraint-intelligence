@@ -1,0 +1,115 @@
+name: PR Release Gate (Full Suite, Croc Demo, SARIF, Budget Gate)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  full-test-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install package and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pytest pyyaml jsonschema
+
+      - name: Verify installed CLI entrypoints
+        run: |
+          rta --version
+          rta --help >/dev/null
+          rta budget --help >/dev/null
+          rta budget init-from-rtl --help >/dev/null
+          rta budget report --help >/dev/null
+          rta budget update-from-sta --help >/dev/null
+          rta budget approve --help >/dev/null
+          rta budget reject --help >/dev/null
+          rta budget cdc --help >/dev/null
+
+      - name: Verify evidence manifest
+        run: |
+          python rta/evidence/build_evidence.py --check
+        env:
+          PYTHONIOENCODING: utf-8
+
+      - name: Run full pytest suite
+        run: |
+          python -m pytest -q
+        env:
+          PYTHONIOENCODING: utf-8
+
+  croc-demo-sarif-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install package and SARIF schema validator
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pyyaml jsonschema
+
+      - name: Checkout PULP Croc RTL
+        run: |
+          git clone --depth 1 https://github.com/pulp-platform/croc.git benchmarks/croc
+
+      - name: Run reproducible PULP Croc end-to-end demo (determinism check)
+        run: |
+          python scripts/demo_croc_e2e.py --out-dir /tmp/croc_demo_run1
+          python scripts/demo_croc_e2e.py --out-dir /tmp/croc_demo_run2 --quiet
+          python -c "import pathlib; r1, r2 = pathlib.Path('/tmp/croc_demo_run1'), pathlib.Path('/tmp/croc_demo_run2'); f1 = sorted(p.relative_to(r1).as_posix() for p in r1.rglob('*') if p.is_file()); f2 = sorted(p.relative_to(r2).as_posix() for p in r2.rglob('*') if p.is_file()); assert f1 == f2 and len(f1) == 34, (len(f1), len(f2)); diffs = [k for k in f1 if (r1/k).read_text(encoding='utf-8').replace('/tmp/croc_demo_run1','OUT') != (r2/k).read_text(encoding='utf-8').replace('/tmp/croc_demo_run2','OUT')]; assert not diffs, diffs; print(f'Determinism OK across {len(f1)} artifacts.')"
+        env:
+          PYTHONIOENCODING: utf-8
+
+      - name: Validate SARIF 2.1.0 outputs
+        run: |
+          curl -sSLf https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json -o /tmp/sarif-schema-2.1.0.json
+          set +e
+          rta budget cdc --manifest benchmarks/croc_budget/croc_io_budget.json --format sarif -o /tmp/croc_fail.sarif
+          fail_rc=$?
+          set -e
+          test "$fail_rc" -eq 1
+          python -c "import json, pathlib, jsonschema; schema = json.loads(pathlib.Path('/tmp/sarif-schema-2.1.0.json').read_text(encoding='utf-8')); pass_doc = json.loads(pathlib.Path('/tmp/croc_demo_run1/07_croc_budget_report.sarif').read_text(encoding='utf-8')); fail_doc = json.loads(pathlib.Path('/tmp/croc_fail.sarif').read_text(encoding='utf-8')); jsonschema.validate(instance=pass_doc, schema=schema); jsonschema.validate(instance=fail_doc, schema=schema); assert len(fail_doc['runs'][0]['results']) >= 1; print('SARIF 2.1.0 schema validation OK (pass + fail).')"
+
+      - name: Run budget CI gate (NO_REGRESSIONS and STRICT)
+        run: |
+          rta budget \
+            --manifest /tmp/croc_demo_run1/02_generated_sdcs/budget_manifest.json \
+            --rtl-fileset benchmarks/croc_budget/croc_rtl_fileset.json \
+            --check-cdc \
+            --baseline /tmp/croc_demo_run1/04_baseline_snapshot.json \
+            --gate NO_REGRESSIONS \
+            --format json \
+            --output /tmp/croc_gate_no_reg.json
+          rta budget \
+            --manifest benchmarks/croc_budget/croc_cdc_budget.json \
+            --rtl-fileset benchmarks/croc_budget/croc_rtl_fileset.json \
+            --check-cdc \
+            --save-baseline /tmp/croc_clean_base.json \
+            --baseline /tmp/croc_clean_base.json \
+            --gate STRICT \
+            --format json \
+            --output /tmp/croc_gate_strict.json
+
+      - name: Upload Croc demo and gate artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: croc-demo-artifacts
+          path: |
+            /tmp/croc_demo_run1/07_croc_budget_report.html
+            /tmp/croc_demo_run1/07_croc_budget_report.csv
+            /tmp/croc_demo_run1/07_croc_budget_report.sarif
+            /tmp/croc_demo_run1/08_ci_gate.json
+            /tmp/croc_gate_no_reg.json
+            /tmp/croc_gate_strict.json

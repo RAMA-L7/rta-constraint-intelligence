@@ -1,0 +1,35 @@
+****************************************
+Report : timing
+        -path_type full
+Design : pulp_croc
+****************************************
+
+Operating Conditions: ss0p72v125c   Library: ihp13_stdcell_ss
+  Startpoint: i_croc/i_uart/tx_reg
+              (rising edge-triggered flip-flop clocked by clk_sys)
+  Endpoint: txd_o
+            (output port clocked by clk_sys)
+  Path Group: clk_sys
+  Path Type: max
+
+  Point                                    Incr       Path
+  -----------------------------------------------------------
+  data arrival time                                   3.25
+  data required time                                  3.00
+  -----------------------------------------------------------
+  slack (VIOLATED)                                   -0.25
+
+Operating Conditions: ff0p88vm40c   Library: ihp13_stdcell_ff
+  Startpoint: i_croc/i_uart/tx_reg
+              (rising edge-triggered flip-flop clocked by clk_sys)
+  Endpoint: txd_o
+            (output port clocked by clk_sys)
+  Path Group: clk_sys
+  Path Type: min
+
+  Point                                    Incr       Path
+  -----------------------------------------------------------
+  data arrival time                                   0.58
+  data required time                                  0.40
+  -----------------------------------------------------------
+  slack (MET)                                         0.18

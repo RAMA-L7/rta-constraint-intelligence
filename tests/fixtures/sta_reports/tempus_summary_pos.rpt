@@ -1,0 +1,4 @@
+Design: pulp_croc
+Path Check View                 Beginpoint                       Endpoint                         Arrival  Required   Slack
+----------------------------------------------------------------------------------------------------------------------------------
+1    Setup functional_ss_slow   user_sbr_obi_req_i               i_user/u_obi_slave/req_q_reg/D     3.150     4.400    1.250 clk_sys

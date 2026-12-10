@@ -14,12 +14,10 @@ class TestRulesRegistry:
     """Tests for the centralized rule registry."""
 
     def test_app_version(self):
-        """APP_VERSION should be a semantic version string."""
+        """APP_VERSION should be a valid PEP 440 semantic version string."""
+        import re
         assert isinstance(APP_VERSION, str)
-        parts = APP_VERSION.split(".")
-        assert len(parts) == 3
-        for p in parts:
-            assert p.isdigit()
+        assert re.fullmatch(r"\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?", APP_VERSION)
 
     def test_rules_are_populated(self):
         """RULES dict should have entries."""

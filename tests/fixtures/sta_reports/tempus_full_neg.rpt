@@ -1,0 +1,15 @@
+Design: pulp_croc
+Path 1: VIOLATED Setup Check with Pin i_user/u_obi_slave/req_q_reg/D
+Endpoint:   i_user/u_obi_slave/req_q_reg/D (v) checked with leading edge of 'clk_sys'
+Beginpoint: user_sbr_obi_req_i             (^) triggered by leading edge of 'clk_sys'
+Path Groups: {clk_sys}
+Analysis View: functional_ss_slow
+Other End Arrival Time          0.000
+- Setup                         0.200
++ Phase Shift                  10.000
+= Required Time                 4.400
+- Arrival Time                  4.750
+= Slack Time                   -0.350
+     Clock Rise Edge                      0.000
+     + Input Delay                        4.750
+     + i_user/u_obi_slave/req_q_reg/D     0.000

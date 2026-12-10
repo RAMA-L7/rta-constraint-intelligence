@@ -2,6 +2,149 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
+## [Unreleased]
+
+### Added — Reproducible Croc Governance Demo
+
+- **One-Command Croc Governance Lifecycle Demo** (`scripts/demo/governance_demo.py`, `tests/test_governance_demo.py`):
+  - Stages an isolated copy of the PULP Croc budget manifest and block SDCs offline, assigns ownership & required approvers, imports a simulated OpenSTA timing report (`import-sta --strict`), generates a hashed revision proposal, proves tampered proposal rejection (`exit 2`, `IOB-GOV-TAMPER`) and manual rejection retention, approves the valid proposal with audit trail entries, prints revision history and budget-change diffs, confirms `verify-governance` PASS (`VERIFIED`), degrades gracefully when Surelog/Verilator are absent, and emits deterministic `governance_demo_report.html`, `governance_demo_audit.json`, and `governance_demo_changes.csv` artifacts.
+
+## [2.0.0-beta.2] — 2026-12-10
+
+### Added — Budget Governance, Ownership & Audit Trail
+
+- **Tamper-Evident Budget Governance Engine** (`rta/engine/budget/governance.py`):
+  - Extended budget schema with optional top-level fields (`owner`, `required_approvers[]`, `approvals[]`, `revision`, `revision_history[]`, `change_reason`, `approval_status`, `approved_by`, `approved_at`, `content_hash`) while keeping legacy manifests 100% backward-compatible.
+  - Added canonical SHA-256 `content_hash`, per-revision `entry_hash` + `previous_content_hash` chaining (`IOB-GOV-001`, `IOB-GOV-002`), and `proposal_hash` / `source_content_hash` integrity checks to detect unauthorized manual edits, stale proposals (`IOB-GOV-STALE`), tampered proposals (`IOB-GOV-TAMPER`), double approvals (`IOB-GOV-DOUBLE-APPROVAL`), and unauthorized approvers (`IOB-GOV-APPROVER`).
+- **Governance CLI Subcommands** (`rta/cli/cli.py`, `rta/engine/budget/sta_feedback.py`):
+  - `rta budget owner set` / `rta budget owner show` for ownership and required-approver assignment with immutable revision entries.
+  - Hardened `rta budget approve` / `rta budget reject` to record approver, timestamp, `proposal_hash`, `content_hash`, immutable `revision_history[]` & `approvals[]` entries, and retain original budgets on rejection.
+  - `rta budget history` and `rta budget export-changes` (with optional `--against`, `--from-revision`, `--to-revision`) across `text`, `json`, `csv`, and offline `html` outputs.
+  - `rta budget verify-governance` (`--require-approvals`, `--fail-on-missing-owner`, `--fail-on-unapproved-change`, `--base-ref <git-ref>`, `--format {text,json}`) to verify `content_hash`, `revision_history` `entry_hash` chains, `approvals[]` (`proposal_hash` + `content_hash`), `required_approvers`, `approval_status`, and Git base-ref diffs (exiting `0` valid/skipped, `1` governance violation, `2` schema/input error, and degrading gracefully outside Git repositories).
+- **CI Workflow & CODEOWNERS Guidance** (`.github/workflows/budget-governance.yml`, `docs/governance/CODEOWNERS.example`): added `pull_request` governance verification workflow uploading JSON report artifacts plus example CODEOWNERS + branch-protection guidance for interface/STA owners.
+- **Governance & Change Diff Reports** (`rta/engine/budget/budget_html.py`, `rta/engine/budget/io_budget.py`):
+  - Added Governance Status, Revision History, Approval Audit Trail, and Budget-Change Diff sections across HTML, JSON, CSV (for governed manifests), and text reports without affecting legacy outputs or claiming STA/CDC signoff equivalence.
+- **Tests** (`tests/test_budget_governance.py`): added unit and CLI coverage for backward compatibility, owner assignment, proposal approval, double-approval blocking, tampered/stale proposal rejection, rejection reasons, revision history, content-hash mismatch detection, and governance/diff report generation.
+
+## [2.0.0-beta.1] — 2026-12-09
+
+### Added — Post-Release Hardening & External RTL Cross-Check
+
+- **External SystemVerilog Cross-Check (`rta budget cross-check-rtl`)** (`rta/engine/budget/rtl_crosscheck.py`):
+  - Optional Surelog (preferred) and Verilator frontend integration without adding required install dependencies; automatically selects `--json-only` (`.tree.json` + `.meta.json`) for Verilator `>= 5.046`, `--xml-only` for legacy Verilator `4.0..5.045`, and rejects `< 4.0` with `[IOB-XCHK-UNSUP-VER]`, recording tool name, version, invocation mode, output files, and parser limitations.
+  - Compares internal elaboration against external ASTs across module count, instance hierarchy, port directions, bus ranges, net connectivity, generated instance names, and unsupported SV constructs.
+  - Classifies discrepancies cleanly (`CRITICAL`: endpoint/connectivity mismatch; `WARNING`: hierarchy/naming/bus-range mismatch; `INFO`: unsupported construct/parser limitation) with computed match rate and actionable remediation.
+  - Adds self-contained HTML and JSON report sections (`--format html|json|text` or `--cross-check-rtl` inside `rta budget report`).
+  - Returns exit `2` with actionable installation instructions and a full JSON/HTML report containing internal elaboration stats when the requested external tool is unavailable.
+- **Internal Bus-Range Inventory** (`rta/engine/budget/rtl_netlist.py`): populated `RtlContextInfo.module_port_ranges` across evaluated sub-module ports for parameter-aware bus width cross-checking.
+- **Synthetic & CLI Tests** (`tests/test_rtl_crosscheck.py`): added unit/CLI tests covering hierarchy, generate-for loops, parameterized modules, bus connections, conditional generates, missing modules, unknown instances, Verilator XML parsing, and external tool unavailability.
+- **Real STA Timing Report Import Adapters** (`rta/engine/budget/sta_adapters.py`, `rta budget import-sta`): added deterministic parsers for Synopsys PrimeTime (`report_timing`), Cadence Tempus (`report_timing`), and OpenSTA (`report_checks`) converting raw STA paths directly into validated `sta_feedback.json` or directly feeding `rta budget update-from-sta` / `rta budget report --feedback`.
+- **STA-Report Regression Corpus & Strict Mode** (`tests/fixtures/sta_reports/`, `tests/test_sta_corpus.py`, `rta budget import-sta --strict`): added multi-tool/multi-style regression fixtures with `manifest.yaml`, structured coverage reporting (`parsed_reports`, `mapped_paths`, `unmapped_paths`, `warnings`, `unsupported_constructs`), actionable file/line/tool/scenario/interface/port diagnostics, and `--strict` failure mode (exit `2` on unmapped paths or parse warnings).
+
+## [2.0.0-beta] — 2026-12-09
+
+### Added — Hierarchical SoC I/O-Budget Engine, MMMC, CDC & Reproducible Croc E2E
+
+- **Hierarchical I/O-Budget Engine (`rta budget`)** — validates block-to-block and block-to-pad `set_output_delay`/`set_input_delay` contracts, detects SDC-vs-contract drift (`IOB-001`..`IOB-007`), and synthesizes clean per-block `.sdc` templates (`--generate-sdcs`).
+- **4-Scenario MMMC Matrix** — standard setup/hold corners (`functional_ss_slow`, `functional_ff_fast`, `scan_ss_slow`, `scan_ff_fast`), `--require-scenarios`, `--per-scenario` SDC emission, budget baseline snapshots (`--save-baseline`), and CI gates (`--gate {BLOCKERS_ONLY,NO_REGRESSIONS,STRICT}`).
+- **Real-RTL & Modeled-Netlist Structural Validation** — SystemVerilog RTL fileset elaboration (`--rtl-fileset`, `rta budget init-from-rtl`), modeled-manifest diffing (`--compare-manifest`, `IOB-CMP-001`..`007`), and cross-block connectivity checks (`IOB-NET-001`..`006`).
+- **Crossing-Type-Aware CDC Validation (`rta budget cdc` / `--check-cdc`)** — validates clock domain relationships, `set_clock_groups`, explicit `crossing_type` contracts (`control`, `data`, `quasi_static`, `reset`, `scan`, `source_synchronous`, `custom`), reset synchronizers, scan isolation, and cross-domain consistency (`IOB-CDC-001`..`006`).
+- **Closed-Loop STA Feedback (`update-from-sta` / `approve` / `reject`)** — deterministically proposes budget delay revisions preserving configured margins; requires explicit `--confirm` approval before updating approved manifests.
+- **Reports & Pre-STA Tooling** — self-contained offline HTML reports (`--format html`, `--open`, `--include-timestamp`), CSV reports, SARIF 2.1.0 (`--format sarif` for `check` and `budget`), OpenSTA/Yosys manifest exporters (`scripts/`), structured `--waivers`, sandboxed safe-Tcl preprocessing, and reproducible PULP Croc end-to-end demo (`scripts/demo_croc_e2e.py`).
+
+### Fixed — Release-Readiness Hardening
+
+- Added missing root shim modules (`io_budget`, `sta_feedback`, `waivers`) to `pyproject.toml` `[tool.setuptools] py-modules` and widened the packaging shim test in `rta/tests/test_evidence.py` so installed CLI console scripts (`rta budget`, `rta check --waivers`) never fail with `ModuleNotFoundError`.
+- Added `tool_version` and `chip` stale-baseline rejection (exit `2`) to `rta budget --baseline --gate`.
+- Updated `SARIF_SCHEMA` to the live OASIS SARIF 2.1.0 Errata 01 schema URL and fixed `rta.engine.budget.budget_sarif` registry fallback import.
+- Synchronized package metadata, `APP_VERSION`, `RELEASE_NOTES`, and `RELEASE_EVIDENCE.json` to `2.0.0b0`.
+
+### Included from `feat/mcp-multi-source`
+
+- **MCP multi-source: advisory context sources (14 tools total)** (`rta/sources/`, `rta/api/access.py`) behind deny-by-default role controls (`RTA_MCP_ROLE`, `RTA_MCP_ALLOW_MUTATIONS=1`).
+
+*(Note: Budget PASS, CDC PASS, and CI gate PASS validate contract consistency, structural connectivity, and crossing classification only; they never substitute for full STA signoff or formal CDC signoff.)*
+
+## [Unreleased]
+
+### Added — MCP multi-source: advisory context sources (14 tools total)
+
+The MCP server gains six **advisory context-source** tools around the eight
+frozen engine tools — 14 tools total. Sources supply context only; they cannot
+produce or change a verdict.
+
+- **`rta/sources/`** — a local documentation corpus (`corpus`), a GitHub issue
+  tracker (`github`), and an owned SQLite store of recorded runs (`store`),
+  behind one adapter envelope (`ok` / `degraded` / `cached` / `fetched_at` /
+  `error` / `note`).
+- **Six new tools** — `rta_sources_health` (configuration, breaker state, cache
+  stats, active role; never calls the network), `rta_source_docs_search`,
+  `rta_source_issues_search`, `rta_source_store_query`,
+  `rta_source_store_record` (the only mutating tool), and `rta_investigate`
+  (engine payload plus matching docs and issues in one call).
+- **`rta/api/access.py`** — deny-by-default role boundary (`reader` <
+  `engineer` < `maintainer`); an unset or unrecognised `RTA_MCP_ROLE` falls
+  back to `reader`; a tool listed in no role is allowed for nobody; mutations
+  additionally require `RTA_MCP_ALLOW_MUTATIONS=1`. A denied call returns
+  `isError: true` with `code: "FORBIDDEN"` naming the required role, and is
+  recorded in the audit trail.
+- **Reliability policy** — per-source timeout, retry, circuit breaker, and
+  cache controls, all environment-configurable (`RTA_SOURCE_*`); auth/quota
+  failures deliberately do not trip the breaker.
+- **No new runtime dependencies** — stdlib `urllib`, `sqlite3`, `json`,
+  `hashlib`. The eight engine tools are unchanged, still first, and still the
+  authority; no source can fake a PASS or change a verdict.
+
+### Documentation
+
+- `docs/features/README-18-mcp-multi-source.md` — the three sources, the role
+  matrix, configuration reference, and the per-source failure matrix.
+- `docs/features/README-16-mcp-server.md` — pointer to the context-source layer.
+- `rta/docs/company/ADR_001_mcp_multi_source.md` — the architecture decision,
+  currently **Proposed**.
+- README now surfaces the 14-tool / advisory-source model alongside the engine
+  catalog.
+
+### Notes
+
+- Committed on branch `feat/mcp-multi-source` (PR pending); **not yet released**.
+- GitHub transport behaviour is covered by deterministic tests; **live GitHub
+  API behaviour has not yet been exercised**.
+- Known limitations: corpus ranking is lexical (not semantic); the store is
+  single-machine and unencrypted; sources cannot validate anything; composite
+  issue search uses the rule ids that fired.
+
+## [1.5.12] — 2026-09-30
+
+### Fixed — correctness and safety remediation (release-gate validated)
+
+18 defects fixed and pinned by 43 permanent regression tests (both mirrors).
+Highlights:
+
+- **F-01**: bounded Tcl `[expr]` evaluation — no fabricated delay/ratio
+  evidence; no false SDC-008/009 on `[expr]`-style SDCs.
+- **F-02**: `rta lint` with no flags is a preview; it no longer overwrites
+  its input file.
+- **N-07/N-08**: lint preserves Tcl evaluation order (`set` definitions,
+  `current_design`) and is idempotent (no banner accretion).
+- **M07/N-13**: malformed Tcl (bracket/brace/quote/backslash) is disclosed as
+  SDC-000 by `check`, surfaced by `analyze clock-relations`, and hard-fails
+  `diff`/`convert`; multi-clock files are fully parsed.
+- **M02**: a generated clock with no primary clock is disclosed (SDC-049) on
+  `check` and `analyze clock-relations` alike.
+- **N-01/N-02/N-03/N-04/N-05/N-06/N-09/N-10/N-11/N-12/C-2**: explicit
+  dispositions instead of silent wrong behavior (forward vars, malformed
+  netlists, unloadable custom rules, typo'd rule fields, bad CLI input,
+  format coercion, virtual-clock flag, severity:error rules, stale-baseline
+  gates).
+
+### Documentation
+
+- README `web` command row corrected (retired, exits 1).
+
+Full evidence: `04_remediation_campaign/` and `05_release_gate/` in the
+benchmark workspace (transcripts, replays, hashes).
+
 ## [1.5.11] — 2026-08-24
 
 ### Added — Context-Aware Constraint Analysis

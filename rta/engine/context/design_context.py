@@ -38,9 +38,87 @@ inventory, per the Phase 7 proposal.
 """
 
 import fnmatch
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
+
+
+_VALID_PORT_DIRS = frozenset({"input", "output", "inout"})
+
+
+class NetlistManifestError(ValueError):
+    """Raised when a netlist manifest fails reading, JSON parsing, or schema validation."""
+
+
+def _require_str(val: object, label: str, *, non_empty: bool = False) -> str:
+    """Validate that ``val`` is a string (and non-empty if requested)."""
+    if not isinstance(val, str):
+        raise NetlistManifestError(
+            f"{label} must be a string, got {type(val).__name__}")
+    if non_empty and not val.strip():
+        raise NetlistManifestError(f"{label} must be a non-empty string")
+    return val
+
+
+def _require_list(data: dict, key: str) -> Optional[list]:
+    """Return ``data[key]`` if present, raising NetlistManifestError if not a list."""
+    if key not in data:
+        return None
+    val = data[key]
+    if not isinstance(val, list):
+        raise NetlistManifestError(
+            f"'{key}' must be a list, got {type(val).__name__}")
+    return val
+
+
+def _require_dict_item(item: object, label: str) -> dict:
+    """Validate that a list element is a dict."""
+    if not isinstance(item, dict):
+        raise NetlistManifestError(
+            f"{label} must be an object (dict), got {type(item).__name__}")
+    return item
+
+
+def _require_opt_int(item: dict, key: str, label: str) -> Optional[int]:
+    """Validate an optional int (or None) field, rejecting booleans."""
+    if key not in item:
+        return None
+    val = item[key]
+    if val is None:
+        return None
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise NetlistManifestError(
+            f"{label}.{key} must be an int or null, got {type(val).__name__}")
+    return val
+
+
+def _require_port_dir(val: object, label: str) -> str:
+    """Validate a port direction string against input/output/inout."""
+    if not isinstance(val, str) or val not in _VALID_PORT_DIRS:
+        raise NetlistManifestError(
+            f"{label} must be one of {sorted(_VALID_PORT_DIRS)}, got {val!r}")
+    return val
+
+
+def _require_str_list_map(data: dict, key: str) -> Dict[str, Set[str]]:
+    """Validate and convert a ``{str: [str, ...]}`` mapping into ``{str: set[str]}``."""
+    if key not in data:
+        return {}
+    mapping = data[key]
+    if not isinstance(mapping, dict):
+        raise NetlistManifestError(
+            f"'{key}' must be an object (dict), got {type(mapping).__name__}")
+    out: Dict[str, Set[str]] = {}
+    for k, vals in mapping.items():
+        _require_str(k, f"'{key}' key")
+        if not isinstance(vals, list):
+            raise NetlistManifestError(
+                f"'{key}[{k!r}]' must be a list of strings, got {type(vals).__name__}")
+        for idx, v in enumerate(vals):
+            _require_str(v, f"'{key}[{k!r}][{idx}]'")
+        out[k] = set(vals)
+    return out
 
 
 # ── Parse result / warnings ───────────────────────────────────────────────────
@@ -173,32 +251,90 @@ class DesignContext:
         instances [{path, name, module, parent}], nets [{name, msb, lsb}],
         pins [strings], plus optional Phase 9 connectivity:
         module_port_dirs {module: {port: dir}}, pin_nets {"path/pin": [nets]},
-        net_pins {net: ["path/pin"]}. This is the Phase 7 proposal's
-        lightweight format.
+        net_pins {net: ["path/pin"]}. Raises ``NetlistManifestError`` on any
+        schema violation.
         """
-        ctx = cls(top_module=str(data.get("top_module", "")))
-        for m in data.get("modules", []):
-            ctx.modules.add(str(m))
-        for p in data.get("ports", []):
-            port = DesignPort(str(p["name"]), str(p.get("direction", "input")),
-                              p.get("msb"), p.get("lsb"))
-            ctx.ports[port.name] = port
-        for i in data.get("instances", []):
-            path = str(i["path"])
-            ctx.instances[path] = DesignInstance(path, str(i.get("name", path.split("/")[-1])),
-                                                 str(i.get("module", "")), str(i.get("parent", "")))
-            ctx._instance_leaves.add(ctx.instances[path].name)
-        for n in data.get("nets", []):
-            ctx.nets[str(n["name"])] = (n.get("msb"), n.get("lsb"))
-        for pin in data.get("pins", []):
-            ctx.pins.add(str(pin))
+        if not isinstance(data, dict):
+            raise NetlistManifestError(
+                f"manifest root must be an object (dict), got {type(data).__name__}")
+
+        top_module = _require_str(data["top_module"], "'top_module'") if "top_module" in data else ""
+        ctx = cls(top_module=top_module)
+
+        modules = _require_list(data, "modules")
+        if modules is not None:
+            for idx, m in enumerate(modules):
+                ctx.modules.add(_require_str(m, f"'modules[{idx}]'", non_empty=True))
+
+        ports = _require_list(data, "ports")
+        if ports is not None:
+            for idx, raw_p in enumerate(ports):
+                label = f"'ports[{idx}]'"
+                p = _require_dict_item(raw_p, label)
+                if "name" not in p:
+                    raise NetlistManifestError(f"{label} missing required 'name'")
+                name = _require_str(p["name"], f"{label}.name", non_empty=True)
+                direction = (_require_port_dir(p["direction"], f"{label}.direction")
+                             if "direction" in p else "input")
+                msb = _require_opt_int(p, "msb", label)
+                lsb = _require_opt_int(p, "lsb", label)
+                ctx.ports[name] = DesignPort(name, direction, msb, lsb)
+
+        instances = _require_list(data, "instances")
+        if instances is not None:
+            for idx, raw_inst in enumerate(instances):
+                label = f"'instances[{idx}]'"
+                inst = _require_dict_item(raw_inst, label)
+                if "path" not in inst:
+                    raise NetlistManifestError(f"{label} missing required 'path'")
+                path = _require_str(inst["path"], f"{label}.path", non_empty=True)
+                name = (_require_str(inst["name"], f"{label}.name")
+                        if "name" in inst else path.split("/")[-1])
+                module = (_require_str(inst["module"], f"{label}.module")
+                          if "module" in inst else "")
+                parent = (_require_str(inst["parent"], f"{label}.parent")
+                          if "parent" in inst else "")
+                ctx.instances[path] = DesignInstance(path, name, module, parent)
+                ctx._instance_leaves.add(name)
+
+        nets = _require_list(data, "nets")
+        if nets is not None:
+            for idx, raw_net in enumerate(nets):
+                label = f"'nets[{idx}]'"
+                net = _require_dict_item(raw_net, label)
+                if "name" not in net:
+                    raise NetlistManifestError(f"{label} missing required 'name'")
+                name = _require_str(net["name"], f"{label}.name", non_empty=True)
+                msb = _require_opt_int(net, "msb", label)
+                lsb = _require_opt_int(net, "lsb", label)
+                ctx.nets[name] = (msb, lsb)
+
+        pins = _require_list(data, "pins")
+        if pins is not None:
+            for idx, pin in enumerate(pins):
+                ctx.pins.add(_require_str(pin, f"'pins[{idx}]'", non_empty=True))
+
         # optional Phase 9 connectivity
-        ctx.module_port_dirs = {str(m): {str(k): str(v) for k, v in dirs.items()}
-                                for m, dirs in data.get("module_port_dirs", {}).items()}
-        for p, nets in data.get("pin_nets", {}).items():
-            ctx.pin_nets[str(p)] = set(nets)
-        for n, pins in data.get("net_pins", {}).items():
-            ctx.net_pins[str(n)] = set(pins)
+        if "module_port_dirs" in data:
+            mpd = data["module_port_dirs"]
+            if not isinstance(mpd, dict):
+                raise NetlistManifestError(
+                    f"'module_port_dirs' must be an object (dict), got {type(mpd).__name__}")
+            for mod_name, dirs in mpd.items():
+                _require_str(mod_name, "'module_port_dirs' key")
+                if not isinstance(dirs, dict):
+                    raise NetlistManifestError(
+                        f"'module_port_dirs[{mod_name!r}]' must be an object (dict), "
+                        f"got {type(dirs).__name__}")
+                mod_dirs: Dict[str, str] = {}
+                for port_name, d in dirs.items():
+                    _require_str(port_name, f"'module_port_dirs[{mod_name!r}]' key")
+                    mod_dirs[port_name] = _require_port_dir(
+                        d, f"'module_port_dirs[{mod_name!r}][{port_name!r}]'")
+                ctx.module_port_dirs[mod_name] = mod_dirs
+
+        ctx.pin_nets = _require_str_list_map(data, "pin_nets")
+        ctx.net_pins = _require_str_list_map(data, "net_pins")
         return ctx
 
     # ── lookups (indexed, no full scans for exact names) ────────────────────
@@ -213,6 +349,24 @@ class DesignContext:
 
     def net_exists(self, name: str) -> bool:
         return name in self.nets
+
+
+def load_netlist_manifest(path: str) -> DesignContext:
+    """Read a UTF-8 JSON netlist manifest from ``path`` and validate it."""
+    if not path:
+        raise NetlistManifestError("manifest path must be non-empty")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = f.read()
+    except OSError as e:
+        raise NetlistManifestError(f"cannot read manifest '{path}': {e}") from e
+    except UnicodeDecodeError as e:
+        raise NetlistManifestError(f"manifest '{path}' is not valid UTF-8: {e}") from e
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise NetlistManifestError(f"invalid JSON in manifest '{path}': {e}") from e
+    return DesignContext.from_inventory(data)
 
 
 # ── Verilog lexical helpers ───────────────────────────────────────────────────
@@ -413,6 +567,11 @@ def parse_verilog(text: str, top: str = "") -> ParseOutcome:
     cur: Optional[dict] = None
     in_block = 0                            # begin/end nesting for behavioral blocks
     block_stmts = 0
+    # N-2: a module that never reaches `endmodule` (or is cut short by a new
+    # module header) is NOT valid Verilog. It used to be a warning, so a
+    # truncated/malformed netlist was accepted and produced a bogus design
+    # context (objects validated against a design that does not exist).
+    missing_endmodule: List[str] = []
 
     for stmt, _ln in _split_statements(code):
         s = stmt.strip()
@@ -426,7 +585,7 @@ def parse_verilog(text: str, top: str = "") -> ParseOutcome:
                 out.warnings.append(f"module '{m.group(1)}' declared inside a behavioral block — skipped")
                 continue
             if cur is not None:
-                out.warnings.append(f"module '{cur['name']}' missing endmodule")
+                missing_endmodule.append(cur['name'])
             name = m.group(1).replace('\\', '')
             cur = {"name": name, "ports": [], "instances": [], "nets": {},
                    "parents": []}
@@ -495,7 +654,16 @@ def parse_verilog(text: str, top: str = "") -> ParseOutcome:
         _parse_instances(cur, s, out)
 
     if cur is not None:
-        out.warnings.append(f"module '{cur['name']}' missing endmodule")
+        missing_endmodule.append(cur['name'])
+
+    # N-2: reject a netlist with any unterminated module — parsing it as design
+    # context would validate SDC objects against an incomplete/garbage design.
+    if missing_endmodule:
+        for nm_ in missing_endmodule:
+            out.errors.append(
+                f"module '{nm_}' missing 'endmodule' — the netlist is not valid "
+                f"Verilog and cannot be used as design context")
+        return out
 
     # ── Resolve positional connections against the INSTANTIATED module's port
     # order (post-pass: the module body may be declared before the instance).

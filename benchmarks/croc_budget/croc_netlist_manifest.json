@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "top_module": "croc_soc",
+  "modules": [
+    "croc_soc",
+    "rstgen",
+    "croc_domain",
+    "user_domain",
+    "core_wrap",
+    "cve2_core",
+    "obi_xbar",
+    "obi_sram_shim",
+    "tc_sram_impl",
+    "obi_demux",
+    "obi_uart",
+    "gpio",
+    "dmi_jtag",
+    "dm_obi_top",
+    "clint",
+    "obi_timer",
+    "bootrom",
+    "soc_ctrl_regs"
+  ],
+  "ports": [
+    {"name": "clk_i", "direction": "input", "msb": null, "lsb": null},
+    {"name": "rst_ni", "direction": "input", "msb": null, "lsb": null},
+    {"name": "ref_clk_i", "direction": "input", "msb": null, "lsb": null},
+    {"name": "testmode_i", "direction": "input", "msb": null, "lsb": null},
+    {"name": "status_o", "direction": "output", "msb": null, "lsb": null},
+    {"name": "jtag_tck_i", "direction": "input", "msb": null, "lsb": null},
+    {"name": "jtag_tdi_i", "direction": "input", "msb": null, "lsb": null},
+    {"name": "jtag_tdo_o", "direction": "output", "msb": null, "lsb": null},
+    {"name": "jtag_tms_i", "direction": "input", "msb": null, "lsb": null},
+    {"name": "jtag_trst_ni", "direction": "input", "msb": null, "lsb": null},
+    {"name": "uart_rx_i", "direction": "input", "msb": null, "lsb": null},
+    {"name": "uart_tx_o", "direction": "output", "msb": null, "lsb": null},
+    {"name": "gpio_i", "direction": "input", "msb": 31, "lsb": 0},
+    {"name": "gpio_o", "direction": "output", "msb": 31, "lsb": 0},
+    {"name": "gpio_out_en_o", "direction": "output", "msb": 31, "lsb": 0}
+  ],
+  "instances": [
+    {"path": "i_rstgen", "name": "i_rstgen", "module": "rstgen", "parent": "croc_soc"},
+    {"path": "i_croc", "name": "i_croc", "module": "croc_domain", "parent": "croc_soc"},
+    {"path": "i_user", "name": "i_user", "module": "user_domain", "parent": "croc_soc"},
+    {"path": "i_croc/i_core_wrap", "name": "i_core_wrap", "module": "core_wrap", "parent": "i_croc"},
+    {"path": "i_croc/i_core_wrap/i_core", "name": "i_core", "module": "cve2_core", "parent": "i_croc/i_core_wrap"},
+    {"path": "i_croc/i_main_xbar", "name": "i_main_xbar", "module": "obi_xbar", "parent": "i_croc"},
+    {"path": "i_croc/gen_sram_bank[0]/i_sram_shim", "name": "i_sram_shim", "module": "obi_sram_shim", "parent": "i_croc"},
+    {"path": "i_croc/gen_sram_bank[0]/i_sram", "name": "i_sram", "module": "tc_sram_impl", "parent": "i_croc"},
+    {"path": "i_croc/gen_sram_bank[1]/i_sram_shim", "name": "i_sram_shim", "module": "obi_sram_shim", "parent": "i_croc"},
+    {"path": "i_croc/gen_sram_bank[1]/i_sram", "name": "i_sram", "module": "tc_sram_impl", "parent": "i_croc"},
+    {"path": "i_croc/i_obi_demux", "name": "i_obi_demux", "module": "obi_demux", "parent": "i_croc"},
+    {"path": "i_croc/i_uart", "name": "i_uart", "module": "obi_uart", "parent": "i_croc"},
+    {"path": "i_croc/i_gpio", "name": "i_gpio", "module": "gpio", "parent": "i_croc"},
+    {"path": "i_croc/i_dmi_jtag", "name": "i_dmi_jtag", "module": "dmi_jtag", "parent": "i_croc"},
+    {"path": "i_croc/i_dm_top", "name": "i_dm_top", "module": "dm_obi_top", "parent": "i_croc"},
+    {"path": "i_croc/i_clint", "name": "i_clint", "module": "clint", "parent": "i_croc"},
+    {"path": "i_croc/i_obi_timer", "name": "i_obi_timer", "module": "obi_timer", "parent": "i_croc"},
+    {"path": "i_croc/i_bootrom", "name": "i_bootrom", "module": "bootrom", "parent": "i_croc"},
+    {"path": "i_croc/i_soc_ctrl", "name": "i_soc_ctrl", "module": "soc_ctrl_regs", "parent": "i_croc"}
+  ],
+  "nets": [
+    {"name": "clk_i", "msb": null, "lsb": null},
+    {"name": "rst_ni", "msb": null, "lsb": null},
+    {"name": "ref_clk_i", "msb": null, "lsb": null},
+    {"name": "testmode_i", "msb": null, "lsb": null},
+    {"name": "xbar_mem_bank_obi_req", "msb": 1, "lsb": 0},
+    {"name": "xbar_mem_bank_obi_req[0]", "msb": null, "lsb": null},
+    {"name": "xbar_mem_bank_obi_req[1]", "msb": null, "lsb": null},
+    {"name": "uart_obi_req", "msb": null, "lsb": null},
+    {"name": "user_sbr_obi_req", "msb": null, "lsb": null},
+    {"name": "uart_tx_o", "msb": null, "lsb": null},
+    {"name": "uart_rx_i", "msb": null, "lsb": null},
+    {"name": "gpio_i", "msb": 31, "lsb": 0},
+    {"name": "gpio_o", "msb": 31, "lsb": 0},
+    {"name": "gpio_out_en_o", "msb": 31, "lsb": 0}
+  ],
+  "pins": [
+    "i_croc/clk_i",
+    "i_croc/rst_ni",
+    "i_croc/user_sbr_obi_req_o",
+    "i_croc/uart_tx_o",
+    "i_croc/uart_rx_i",
+    "i_croc/gpio_i",
+    "i_croc/gpio_o",
+    "i_croc/gpio_out_en_o",
+    "i_user/clk_i",
+    "i_user/rst_ni",
+    "i_user/user_sbr_obi_req_i",
+    "i_croc/i_main_xbar/clk_i",
+    "i_croc/i_main_xbar/xbar_mem_bank_obi_req[0]",
+    "i_croc/i_main_xbar/xbar_mem_bank_obi_req[1]",
+    "i_croc/gen_sram_bank[0]/i_sram_shim/clk_i",
+    "i_croc/gen_sram_bank[0]/i_sram_shim/obi_req_i",
+    "i_croc/gen_sram_bank[1]/i_sram_shim/clk_i",
+    "i_croc/gen_sram_bank[1]/i_sram_shim/obi_req_i",
+    "i_croc/i_obi_demux/clk_i",
+    "i_croc/i_obi_demux/uart_obi_req",
+    "i_croc/i_uart/clk_i",
+    "i_croc/i_uart/obi_req_i",
+    "i_croc/i_uart/txd_o",
+    "i_croc/i_uart/rxd_i",
+    "i_croc/i_gpio/clk_i",
+    "i_croc/i_gpio/gpio_i",
+    "i_croc/i_gpio/gpio_o"
+  ],
+  "module_port_dirs": {
+    "croc_soc": {
+      "clk_i": "input",
+      "rst_ni": "input",
+      "ref_clk_i": "input",
+      "testmode_i": "input",
+      "status_o": "output",
+      "jtag_tck_i": "input",
+      "jtag_tdi_i": "input",
+      "jtag_tdo_o": "output",
+      "jtag_tms_i": "input",
+      "jtag_trst_ni": "input",
+      "uart_rx_i": "input",
+      "uart_tx_o": "output",
+      "gpio_i": "input",
+      "gpio_o": "output",
+      "gpio_out_en_o": "output"
+    },
+    "croc_domain": {
+      "clk_i": "input",
+      "rst_ni": "input",
+      "user_sbr_obi_req_o": "output",
+      "uart_tx_o": "output",
+      "uart_rx_i": "input",
+      "gpio_i": "input",
+      "gpio_o": "output",
+      "gpio_out_en_o": "output"
+    },
+    "user_domain": {
+      "clk_i": "input",
+      "rst_ni": "input",
+      "user_sbr_obi_req_i": "input"
+    },
+    "obi_xbar": {
+      "clk_i": "input",
+      "xbar_mem_bank_obi_req[0]": "output",
+      "xbar_mem_bank_obi_req[1]": "output"
+    },
+    "obi_sram_shim": {
+      "clk_i": "input",
+      "obi_req_i": "input"
+    },
+    "obi_demux": {
+      "clk_i": "input",
+      "uart_obi_req": "output"
+    },
+    "obi_uart": {
+      "clk_i": "input",
+      "obi_req_i": "input",
+      "txd_o": "output",
+      "rxd_i": "input"
+    },
+    "gpio": {
+      "clk_i": "input",
+      "gpio_i": "input",
+      "gpio_o": "output"
+    }
+  },
+  "pin_nets": {
+    "i_croc/clk_i": ["clk_i"],
+    "i_croc/rst_ni": ["rst_ni"],
+    "i_croc/user_sbr_obi_req_o": ["user_sbr_obi_req"],
+    "i_croc/uart_tx_o": ["uart_tx_o"],
+    "i_croc/uart_rx_i": ["uart_rx_i"],
+    "i_croc/gpio_i": ["gpio_i"],
+    "i_croc/gpio_o": ["gpio_o"],
+    "i_croc/gpio_out_en_o": ["gpio_out_en_o"],
+    "i_user/clk_i": ["clk_i"],
+    "i_user/rst_ni": ["rst_ni"],
+    "i_user/user_sbr_obi_req_i": ["user_sbr_obi_req"],
+    "i_croc/i_main_xbar/clk_i": ["clk_i"],
+    "i_croc/i_main_xbar/xbar_mem_bank_obi_req[0]": ["xbar_mem_bank_obi_req[0]"],
+    "i_croc/i_main_xbar/xbar_mem_bank_obi_req[1]": ["xbar_mem_bank_obi_req[1]"],
+    "i_croc/gen_sram_bank[0]/i_sram_shim/clk_i": ["clk_i"],
+    "i_croc/gen_sram_bank[0]/i_sram_shim/obi_req_i": ["xbar_mem_bank_obi_req[0]"],
+    "i_croc/gen_sram_bank[1]/i_sram_shim/clk_i": ["clk_i"],
+    "i_croc/gen_sram_bank[1]/i_sram_shim/obi_req_i": ["xbar_mem_bank_obi_req[1]"],
+    "i_croc/i_obi_demux/clk_i": ["clk_i"],
+    "i_croc/i_obi_demux/uart_obi_req": ["uart_obi_req"],
+    "i_croc/i_uart/clk_i": ["clk_i"],
+    "i_croc/i_uart/obi_req_i": ["uart_obi_req"],
+    "i_croc/i_uart/txd_o": ["uart_tx_o"],
+    "i_croc/i_uart/rxd_i": ["uart_rx_i"],
+    "i_croc/i_gpio/clk_i": ["clk_i"],
+    "i_croc/i_gpio/gpio_i": ["gpio_i"],
+    "i_croc/i_gpio/gpio_o": ["gpio_o"]
+  },
+  "net_pins": {
+    "clk_i": [
+      "i_croc/clk_i",
+      "i_user/clk_i",
+      "i_croc/i_main_xbar/clk_i",
+      "i_croc/gen_sram_bank[0]/i_sram_shim/clk_i",
+      "i_croc/gen_sram_bank[1]/i_sram_shim/clk_i",
+      "i_croc/i_obi_demux/clk_i",
+      "i_croc/i_uart/clk_i",
+      "i_croc/i_gpio/clk_i"
+    ],
+    "rst_ni": ["i_croc/rst_ni", "i_user/rst_ni"],
+    "xbar_mem_bank_obi_req[0]": [
+      "i_croc/i_main_xbar/xbar_mem_bank_obi_req[0]",
+      "i_croc/gen_sram_bank[0]/i_sram_shim/obi_req_i"
+    ],
+    "xbar_mem_bank_obi_req[1]": [
+      "i_croc/i_main_xbar/xbar_mem_bank_obi_req[1]",
+      "i_croc/gen_sram_bank[1]/i_sram_shim/obi_req_i"
+    ],
+    "uart_obi_req": [
+      "i_croc/i_obi_demux/uart_obi_req",
+      "i_croc/i_uart/obi_req_i"
+    ],
+    "user_sbr_obi_req": [
+      "i_croc/user_sbr_obi_req_o",
+      "i_user/user_sbr_obi_req_i"
+    ],
+    "uart_tx_o": [
+      "i_croc/uart_tx_o",
+      "i_croc/i_uart/txd_o"
+    ],
+    "uart_rx_i": [
+      "i_croc/uart_rx_i",
+      "i_croc/i_uart/rxd_i"
+    ],
+    "gpio_i": [
+      "i_croc/gpio_i",
+      "i_croc/i_gpio/gpio_i"
+    ],
+    "gpio_o": [
+      "i_croc/gpio_o",
+      "i_croc/i_gpio/gpio_o"
+    ],
+    "gpio_out_en_o": [
+      "i_croc/gpio_out_en_o"
+    ]
+  }
+}

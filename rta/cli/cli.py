@@ -194,7 +194,7 @@ def _render_readiness_diff(diff: dict) -> list[str]:
 
 def cmd_check(args):
     """Validate an SDC file and report errors / warnings / info."""
-    from checker import check_sdc
+    from checker import check_sdc, Issue
 
     try:
         text = args.file.read()
@@ -203,26 +203,61 @@ def cmd_check(args):
     finally:
         args.file.close()
 
-    # Optional design context (Phase 8): --netlist FILE [--top NAME]
-    context = None
-    design_note = ""
-    if getattr(args, "netlist", None):
-        try:
-            v_text = args.netlist.read()
-        except Exception as e:
-            fatal(f"cannot read netlist {args.netlist.name}: {e}")
-        finally:
-            args.netlist.close()
-        from design_context import parse_verilog
-        outcome = parse_verilog(v_text, top=getattr(args, "top", "") or "")
-        if outcome.errors:
-            fatal(f"netlist: {outcome.errors[0]}")
-        context = outcome.context
-        design_note = (f"Design context: {context.top_module} "
-                       f"({context.object_counts()['ports']} ports, "
-                       f"{context.object_counts()['instances']} instances)")
+    # Optional design context (Phase 8): --netlist FILE | --netlist-manifest JSON [--top NAME]
+    context, design_note = _load_design_context(args)
 
     result = check_sdc(text, context=context)
+
+    # ── Custom rules (N-3 / N-11 remediation) ───────────────────────────────
+    # Loaded BEFORE the baseline/gate so a violated `severity: error` rule is
+    # part of errors[]/readiness/the snapshot/the gate/the exit code.
+    #   * N-3: a missing or unloadable rules file is invalid input → exit 2.
+    #     It previously printed a stderr warning and carried on with exit 0,
+    #     silently skipping the policy the user explicitly asked for.
+    #   * N-11: a violated rule declared `severity: error` is promoted into
+    #     result.issues, so it counts as a real error (readiness + exit code).
+    custom_results: list = []
+    custom_rulesets: list = []
+    if args.custom_rules:
+        from custom_rules import load_ruleset, apply_rules
+        for rules_path in args.custom_rules:
+            try:
+                rs = load_ruleset(rules_path)
+            except Exception as e:
+                fatal(f"cannot load custom rules '{rules_path}': {e}", code=2)
+            custom_rulesets.append(rs)
+            custom_results.extend(apply_rules(text, rs))
+
+    _promoted_custom = 0
+    for r in custom_results:
+        if (not r.passed) and str(r.rule.severity).lower() == "error":
+            result.issues.append(Issue(
+                sev="error", code=r.rule.id,
+                msg=f"[custom rule {r.rule.id}/{r.rule.name}] {r.msg}"))
+            _promoted_custom += 1
+    if _promoted_custom:
+        try:
+            from constraint_readiness import analyze_readiness
+            result.readiness = analyze_readiness(result).to_dict()
+        except Exception:
+            pass
+
+    # ── Structured waivers (--waivers FILE) ─────────────────────────────────
+    waiver_report = None
+    if getattr(args, "waivers", ""):
+        from waivers import WaiverError, apply_waivers, load_waivers
+        try:
+            waiver_entries = load_waivers(args.waivers)
+        except WaiverError as e:
+            fatal(f"waivers: {e}", code=2)
+        _ctx_mode = "DESIGN_AWARE" if context is not None else "SDC_ONLY"
+        _, waiver_report = apply_waivers(result, waiver_entries, context_mode=_ctx_mode)
+        if waiver_report.active_count:
+            try:
+                from constraint_readiness import analyze_readiness
+                result.readiness = analyze_readiness(result).to_dict()
+            except Exception:
+                pass
 
     # ── Readiness baseline / diff / CI gate (Phase 12) ──────────────────────
     # --save-baseline writes a snapshot; --baseline compares against a
@@ -263,19 +298,6 @@ def cmd_check(args):
                                     policy_data=policy_data)
         readiness_diff["gate"] = gate_result
 
-    # Custom rules
-    custom_results: list = []
-    custom_rulesets: list = []
-    if args.custom_rules:
-        from custom_rules import load_ruleset, apply_rules
-        for rules_path in args.custom_rules:
-            try:
-                rs = load_ruleset(rules_path)
-                custom_rulesets.append(rs)
-                custom_results.extend(apply_rules(text, rs))
-            except Exception as e:
-                print(f"Warning: cannot load custom rules '{rules_path}': {e}", file=sys.stderr)
-
     out = OutputWriter(args.output)
 
     if args.format == "csv":
@@ -301,6 +323,18 @@ def cmd_check(args):
             for i in result.info:
                 ln = str(i.line) if i.line else ""
                 out.writeln(f"| {i.code} | info | {ln} | {i.msg[:80]} |")
+
+    elif args.format == "sarif":
+        from rta.cli.sarif import build_sarif_report
+        _ctx_mode = "DESIGN_AWARE" if context is not None else "SDC_ONLY"
+        sarif_doc = build_sarif_report(
+            result,
+            args.file.name,
+            verbose=args.verbose,
+            context_mode=_ctx_mode,
+            waiver_report=waiver_report,
+        )
+        out.json_out(sarif_doc)
 
     elif args.json:
         data = {
@@ -337,6 +371,8 @@ def cmd_check(args):
             ]
             data["summary"]["custom_rules_total"] = len(custom_results)
             data["summary"]["custom_rules_failed"] = sum(1 for r in custom_results if not r.passed)
+        if waiver_report is not None:
+            data["waivers"] = waiver_report.to_dict()
         out.json_out(data)
 
     elif args.junit:
@@ -500,6 +536,24 @@ def cmd_check(args):
             fail_count = sum(1 for r in custom_results if not r.passed)
             out.writeln(f"  Custom rules: {fail_count} failed / {len(custom_results)} total")
 
+        # Waivers summary (text output)
+        if waiver_report is not None:
+            out.writeln(
+                f"\n  Waivers: active={waiver_report.active_count} "
+                f"expired={waiver_report.expired_count} "
+                f"stale={waiver_report.stale_count}"
+            )
+            for exp in waiver_report.expired:
+                out.writeln(
+                    f"    [EXPIRED WAIVER] {exp['id']} ({exp['rule_id']}) "
+                    f"expired on {exp.get('expires_on', '')} — finding remains active"
+                )
+            for st in waiver_report.stale:
+                out.writeln(
+                    f"    [STALE WAIVER] {st['id']} ({st['rule_id']}) "
+                    f"did not match any current finding"
+                )
+
     out.flush()
 
     # CI gate exit-code contract (only when --gate requested).
@@ -546,11 +600,18 @@ def cmd_generate(args):
         rest = parts[1] if len(parts) > 1 else "5.0"
         period = 5.0
         port = ""
-        if ":" in rest:
-            period_str, port = rest.split(":", 1)
-            period = float(period_str)
-        else:
-            period = float(rest)
+        # N-5: a non-numeric period (e.g. `--clock clk=notanumber`) used to
+        # raise an uncaught ValueError traceback. It is invalid invocation →
+        # exit 2 with a clear message, never a stack trace.
+        try:
+            if ":" in rest:
+                period_str, port = rest.split(":", 1)
+                period = float(period_str)
+            else:
+                period = float(rest)
+        except ValueError:
+            fatal(f"invalid clock spec '{clk_str}': period must be a number "
+                  f"(expected NAME=PERIOD[:PORT])", code=2)
 
         clocks.append(ClockDef(
             name=name,
@@ -610,6 +671,19 @@ def cmd_diff(args):
     linked_v2 = _load_linked_files(args.linked_v2) if args.linked_v2 else None
 
     result = analyze_constraint_changes(v1_text, v2_text, linked_v1, linked_v2)
+
+    # Release-gate remediation (B-C06-17 / M07 class): a change list computed
+    # from a file Tcl cannot parse is fabricated evidence. When either side is
+    # lexically invalid the diff refuses to emit semantic conclusions (exit 2)
+    # and names the syntax findings instead.
+    from sdc_preprocess import preprocess_sdc as _pp, collect_diagnostics as _cd
+    _diags = _cd(_pp(v1_text)) + _cd(_pp(v2_text))
+    if _diags:
+        for d in _diags:
+            print(f"  [SDC-000] {d}", file=sys.stderr)
+        fatal("cannot diff: at least one input is not valid SDC "
+              "(lexical syntax error — see diagnostics)", code=2)
+
     out = OutputWriter(args.output)
 
     if args.json:
@@ -671,6 +745,862 @@ def _load_linked_files(paths: list[str]):
         except Exception as e:
             print(f"Warning: cannot load linked file '{path}': {e}", file=sys.stderr)
     return files
+
+
+# ── Subcommand: budget ───────────────────────────────────────────────────────
+
+def cmd_budget(args):
+    """Validate hierarchical SoC I/O timing budgets or synthesize block SDCs."""
+    import json as _json
+    from pathlib import Path
+    import tempfile
+    import webbrowser
+    from io_budget import (
+        BUDGET_GATE_POLICIES,
+        BudgetManifestError,
+        STANDARD_SCENARIO_MATRIX,
+        apply_budget_waivers,
+        build_budget_snapshot,
+        diff_budget_snapshots,
+        evaluate_budget_gate,
+        format_budget_report,
+        generate_budget_sdcs,
+        load_budget_manifest,
+        load_budget_snapshot,
+        render_budget_html,
+        validate_io_budgets,
+    )
+
+    action = getattr(args, "action", None)
+    if action == "cross-check-rtl":
+        from rta.engine.budget.rtl_crosscheck import (
+            cross_check_rtl,
+            format_crosscheck_text,
+            render_crosscheck_html,
+        )
+        from rta.engine.budget.rtl_netlist import RtlFilesetError, load_rtl_fileset
+
+        rtl_fs_path = (getattr(args, "rtl_fileset", "") or getattr(args, "manifest_pos", "") or "").strip()
+        if not rtl_fs_path:
+            fatal("budget cross-check-rtl: --rtl-fileset JSON is required", code=2)
+        try:
+            fs = load_rtl_fileset(rtl_fs_path, top_override=getattr(args, "top", "") or "")
+            xc = cross_check_rtl(
+                fs,
+                tool=getattr(args, "tool", "auto") or "auto",
+                tool_bin=getattr(args, "tool_bin", "") or "",
+            )
+        except RtlFilesetError as e:
+            fatal(f"budget cross-check-rtl: {e}", code=2)
+
+        req_fmt = str(getattr(args, "format", "text") or "text").lower()
+        out_path = str(getattr(args, "output", "") or "")
+        if req_fmt == "text" and out_path:
+            if out_path.lower().endswith(".json"):
+                req_fmt = "json"
+            elif out_path.lower().endswith(".html"):
+                req_fmt = "html"
+
+        out = OutputWriter(out_path)
+        if req_fmt == "html":
+            out.write(render_crosscheck_html(xc))
+        elif req_fmt == "json":
+            out.json_out(xc.to_dict())
+        else:
+            out.writeln(format_crosscheck_text(xc))
+        out.flush()
+        if getattr(args, "open", False) and req_fmt == "html" and out_path:
+            webbrowser.open(Path(out_path).resolve().as_uri())
+        if xc.error_message and xc.exit_code == 2:
+            sys.stderr.write(f"Error: {xc.error_message}\nAction: {xc.recommended_action}\n")
+        sys.exit(xc.exit_code)
+
+    if action == "init-from-rtl":
+        from rta.engine.budget.rtl_netlist import (
+            RtlFilesetError,
+            generate_budget_manifest_from_rtl,
+            load_rtl_fileset,
+        )
+
+        rtl_fs_path = (getattr(args, "rtl_fileset", "") or getattr(args, "manifest_pos", "") or "").strip()
+        if not rtl_fs_path:
+            fatal("budget init-from-rtl: --rtl-fileset JSON is required", code=2)
+        seed_path = (getattr(args, "seed", "") or "").strip()
+        seed_data = None
+        if seed_path:
+            try:
+                seed_data = _json.loads(Path(seed_path).read_text(encoding="utf-8"))
+            except (OSError, _json.JSONDecodeError) as e:
+                fatal(f"budget init-from-rtl: cannot read seed '{seed_path}': {e}", code=2)
+        try:
+            fs = load_rtl_fileset(rtl_fs_path, top_override=getattr(args, "top", "") or "")
+            payload, _ctx, _info = generate_budget_manifest_from_rtl(fs, seed_manifest=seed_data)
+        except RtlFilesetError as e:
+            fatal(f"budget init-from-rtl: {e}", code=2)
+        out = OutputWriter(args.output)
+        out.json_out(payload)
+        out.flush()
+        sys.exit(0)
+
+    if action == "import-sta":
+        from rta.engine.budget.sta_adapters import (
+            convert_paths_to_feedback,
+            parse_sta_report_detailed,
+        )
+        from sta_feedback import StaFeedbackError
+
+        manifest_flag = getattr(args, "manifest", "") or ""
+        manifest_pos = getattr(args, "manifest_pos", "") or ""
+        manifest_path = manifest_flag or manifest_pos
+        if not manifest_path:
+            fatal("budget import-sta: --manifest FILE is required", code=2)
+
+        report_files: List[str] = list(getattr(args, "sta_report", []) or [])
+        fb_arg = getattr(args, "feedback", "") or ""
+        if fb_arg:
+            report_files.insert(0, fb_arg)
+        if not report_files:
+            fatal("budget import-sta: --sta-report FILE or --feedback FILE is required", code=2)
+
+        req_sta_tool = (getattr(args, "sta_tool", "auto") or "auto").lower()
+        if req_sta_tool == "auto" and (getattr(args, "tool", "auto") or "auto") in ("primetime", "tempus", "opensta", "json"):
+            req_sta_tool = getattr(args, "tool")
+        elif getattr(args, "tool", "auto") in ("surelog", "verilator"):
+            fatal("budget import-sta: '--tool' for import-sta must be primetime, tempus, opensta, json, or auto", code=2)
+
+        strict_mode = bool(getattr(args, "strict", False))
+        try:
+            manifest = load_budget_manifest(manifest_path, require_sdcs=False)
+            parsed_paths = []
+            json_records: List[Dict[str, Any]] = []
+            tools_used = set()
+            all_warnings: List[Dict[str, Any]] = []
+            all_unsup: List[Dict[str, Any]] = []
+            for rpath in report_files:
+                det = parse_sta_report_detailed(rpath, tool=req_sta_tool)
+                tools_used.add(det.tool)
+                all_warnings.extend(det.warnings)
+                all_unsup.extend(det.unsupported_constructs)
+                if det.tool == "json":
+                    from sta_feedback import load_sta_feedback
+                    json_records.extend(r.to_dict() for r in load_sta_feedback(rpath))
+                else:
+                    parsed_paths.extend(det.paths)
+
+            unmapped: List[Dict[str, Any]] = []
+            if parsed_paths:
+                payload, unmapped = convert_paths_to_feedback(
+                    parsed_paths,
+                    manifest,
+                    scenario=getattr(args, "scenario", "") or "",
+                    mode=getattr(args, "mode", "") or "",
+                    corner=getattr(args, "corner", "") or "",
+                    chip=getattr(args, "chip", "") or "",
+                    interface=getattr(args, "interface", "") or "",
+                    block=getattr(args, "block", "") or "",
+                    parsed_reports=len(report_files),
+                    parse_warnings=all_warnings,
+                    unsupported_constructs=all_unsup,
+                )
+                if json_records:
+                    payload["records"] = json_records + payload["records"]
+                    payload["coverage"]["mapped_records"] = len(payload["records"])
+            else:
+                payload = {
+                    "chip": (getattr(args, "chip", "") or manifest.chip or "soc_chip"),
+                    "source_tool": "json",
+                    "records": json_records,
+                    "coverage": {
+                        "parsed_reports": len(report_files),
+                        "parsed_paths": len(json_records),
+                        "mapped_paths": len(json_records),
+                        "mapped_records": len(json_records),
+                        "unmapped_paths": 0,
+                        "warnings": len(all_warnings),
+                        "unsupported_constructs": len(all_unsup),
+                    },
+                    "unmapped_paths": [],
+                    "warnings": all_warnings,
+                    "unsupported_constructs": all_unsup,
+                }
+        except (BudgetManifestError, StaFeedbackError) as e:
+            fatal(f"budget import-sta: {e}", code=2)
+
+        strict_fail_msg = ""
+        if strict_mode and (unmapped or all_warnings):
+            off = unmapped[0] if unmapped else all_warnings[0]
+            payload["strict_failed"] = True
+            strict_fail_msg = (
+                f"[IOB-STA-STRICT] file='{off.get('file', '-')}' line={off.get('line', 0)} "
+                f"tool='{off.get('tool', '-')}' scenario='{off.get('scenario', '-')}' "
+                f"interface='{off.get('interface', '-')}' port='{off.get('port', '-')}' "
+                f"reason='{off.get('reason', 'unmapped path or parse warning')}'"
+            )
+
+        out = OutputWriter(args.output)
+        if getattr(args, "format", "text") == "text" and not args.output:
+            cov = payload["coverage"]
+            out.writeln(
+                f"Imported {len(payload['records'])} STA feedback record(s) "
+                f"[tools={', '.join(sorted(tools_used))}] for chip '{payload['chip']}'"
+            )
+            out.writeln(
+                f"  Coverage: reports={cov['parsed_reports']} parsed_paths={cov['parsed_paths']} "
+                f"mapped={cov['mapped_paths']} unmapped={cov['unmapped_paths']} "
+                f"warnings={cov['warnings']} unsupported={cov['unsupported_constructs']}"
+            )
+        else:
+            out.json_out(payload)
+        out.flush()
+        if strict_fail_msg:
+            fatal(f"budget import-sta: {strict_fail_msg}", code=2)
+        sys.exit(0)
+
+    if action == "update-from-sta":
+        from sta_feedback import (
+            StaFeedbackError,
+            analyze_sta_feedback,
+            format_proposal_text,
+        )
+        from rta.engine.budget.sta_adapters import load_sta_feedback_or_report
+
+        manifest_flag = getattr(args, "manifest", "") or ""
+        manifest_pos = getattr(args, "manifest_pos", "") or ""
+        manifest_path = manifest_flag or manifest_pos
+        if not manifest_path:
+            fatal("budget update-from-sta: --manifest FILE is required", code=2)
+        report_files: List[str] = list(getattr(args, "sta_report", []) or [])
+        feedback_path = getattr(args, "feedback", "") or ""
+        if feedback_path:
+            report_files.insert(0, feedback_path)
+        if not report_files:
+            fatal("budget update-from-sta: --feedback FILE or --sta-report FILE is required", code=2)
+
+        req_sta_tool = (getattr(args, "sta_tool", "auto") or "auto").lower()
+        if req_sta_tool == "auto" and (getattr(args, "tool", "auto") or "auto") in ("primetime", "tempus", "opensta", "json"):
+            req_sta_tool = getattr(args, "tool")
+
+        try:
+            manifest = load_budget_manifest(manifest_path, require_sdcs=True)
+            report = validate_io_budgets(manifest)
+            records, _meta = load_sta_feedback_or_report(
+                report_files,
+                manifest=manifest,
+                tool=req_sta_tool,
+                scenario=getattr(args, "scenario", "") or "",
+                mode=getattr(args, "mode", "") or "",
+                corner=getattr(args, "corner", "") or "",
+                chip=getattr(args, "chip", "") or "",
+                interface=getattr(args, "interface", "") or "",
+                block=getattr(args, "block", "") or "",
+                strict=bool(getattr(args, "strict", False)),
+            )
+            proposal = analyze_sta_feedback(
+                manifest,
+                records,
+                budget_report=report,
+                manifest_path=manifest_path,
+                feedback_path=", ".join(report_files),
+            )
+        except (BudgetManifestError, StaFeedbackError) as e:
+            fatal(f"budget update-from-sta: {e}", code=2)
+
+        if args.format == "html":
+            html_doc = render_budget_html(
+                manifest,
+                report,
+                manifest_path=manifest_path,
+                chip=getattr(args, "chip", "") or "",
+                include_timestamp=getattr(args, "include_timestamp", False),
+                sta_proposal=proposal,
+            )
+            out = OutputWriter(args.output)
+            out.write(html_doc)
+            out.flush()
+            if getattr(args, "open", False) and args.output:
+                webbrowser.open(Path(args.output).resolve().as_uri())
+        elif args.output:
+            try:
+                Path(args.output).write_text(_json.dumps(proposal, indent=2) + "\n", encoding="utf-8")
+            except OSError as e:
+                fatal(f"cannot write proposal '{args.output}': {e}", code=2)
+            if args.format == "json":
+                print(_json.dumps(proposal, indent=2))
+            else:
+                print(format_proposal_text(proposal))
+        else:
+            if args.format == "json":
+                print(_json.dumps(proposal, indent=2))
+            else:
+                print(format_proposal_text(proposal))
+        sys.exit(1 if proposal["summary"]["conflicts"] > 0 else 0)
+
+    if action == "approve":
+        from sta_feedback import StaFeedbackError, approve_proposal, format_proposal_text, load_proposal
+
+        proposal_path = getattr(args, "proposal", "") or getattr(args, "manifest_pos", "") or ""
+        if not proposal_path:
+            fatal("budget approve: --proposal FILE is required", code=2)
+        try:
+            proposal = load_proposal(proposal_path)
+        except StaFeedbackError as e:
+            fatal(f"budget approve: {e}", code=2)
+
+        confirmed = bool(getattr(args, "confirm", False) or getattr(args, "yes", False))
+        if not confirmed:
+            if sys.stdin.isatty():
+                rev_cnt = proposal.get("summary", {}).get("revisions_proposed", 0)
+                target_lbl = getattr(args, "output", "") or getattr(args, "manifest", "") or proposal.get("source_manifest", "")
+                ans = input(f"Apply {rev_cnt} proposed budget revision(s) to '{target_lbl}'? [y/N]: ").strip().lower()
+                if ans in ("y", "yes"):
+                    confirmed = True
+                else:
+                    print("Approval cancelled; original budget unchanged.")
+                    sys.exit(1)
+            else:
+                fatal("budget approve: explicit confirmation required (re-run with --confirm)", code=2)
+
+        target_manifest = getattr(args, "output", "") or getattr(args, "manifest", "") or proposal.get("source_manifest", "")
+        try:
+            updated = approve_proposal(
+                proposal,
+                confirm=confirmed,
+                approver=getattr(args, "approver", "") or "",
+                reason=getattr(args, "reason", "") or "",
+                target_manifest_path=target_manifest,
+                proposal_path=proposal_path,
+                timestamp=getattr(args, "timestamp", "") or "",
+            )
+        except StaFeedbackError as e:
+            fatal(f"budget approve: {e}", code=2)
+
+        if args.format == "json":
+            print(_json.dumps(updated, indent=2))
+        else:
+            print(f"Approved proposal '{proposal_path}' -> updated budget '{target_manifest}'.")
+            print(format_proposal_text(updated))
+        sys.exit(0)
+
+    if action == "reject":
+        from sta_feedback import StaFeedbackError, format_proposal_text, load_proposal, reject_proposal
+
+        proposal_path = getattr(args, "proposal", "") or getattr(args, "manifest_pos", "") or ""
+        if not proposal_path:
+            fatal("budget reject: --proposal FILE is required", code=2)
+        reason = getattr(args, "reason", "") or ""
+        if not reason.strip():
+            fatal("budget reject: --reason TEXT is required", code=2)
+        try:
+            proposal = load_proposal(proposal_path)
+            updated = reject_proposal(
+                proposal,
+                reason=reason,
+                reviewer=getattr(args, "reviewer", "") or "",
+                proposal_path=getattr(args, "output", "") or proposal_path,
+                timestamp=getattr(args, "timestamp", "") or "",
+            )
+        except StaFeedbackError as e:
+            fatal(f"budget reject: {e}", code=2)
+
+        if args.format == "json":
+            print(_json.dumps(updated, indent=2))
+        else:
+            print(f"Rejected proposal '{proposal_path}'; original budget unchanged.")
+            print(format_proposal_text(updated))
+        sys.exit(0)
+
+    if action == "owner":
+        from rta.engine.budget.governance import (
+            GovernanceError,
+            build_history_report,
+            format_history_text,
+            set_budget_ownership,
+        )
+
+        sub_pos = getattr(args, "manifest_pos", "") or ""
+        extra_pos = getattr(args, "extra_pos", "") or ""
+        manifest_flag = getattr(args, "manifest", "") or ""
+
+        if sub_pos in ("set", "show"):
+            owner_op = sub_pos
+            manifest_path = manifest_flag or extra_pos
+        else:
+            manifest_path = manifest_flag or sub_pos
+            has_set_args = bool(getattr(args, "owner", "") or getattr(args, "required_approvers", ""))
+            owner_op = "set" if has_set_args else "show"
+
+        if not manifest_path:
+            fatal(f"budget owner {owner_op}: --manifest FILE is required", code=2)
+
+        if owner_op == "show":
+            try:
+                hist = build_history_report(manifest_path)
+            except GovernanceError as e:
+                fatal(f"budget owner show: {e}", code=2)
+            out = OutputWriter(args.output)
+            if args.format == "json":
+                out.json_out({
+                    "manifest": manifest_path,
+                    "chip": hist.get("chip", ""),
+                    "owner": hist.get("owner", ""),
+                    "required_approvers": hist.get("required_approvers", []),
+                    "revision": hist.get("revision", 0),
+                    "approval_status": hist.get("approval_status", "draft"),
+                    "integrity_status": hist.get("integrity_status", "LEGACY_UNTRACKED"),
+                })
+            else:
+                out.writeln(format_history_text(hist))
+            out.flush()
+            sys.exit(0 if hist.get("integrity_valid", True) else 1)
+
+        raw_owner = getattr(args, "owner", "")
+        owner_val = raw_owner if raw_owner else None
+        raw_req_app = getattr(args, "required_approvers", "") or ""
+        req_app_list = (
+            [x.strip() for x in raw_req_app.split(",") if x.strip()]
+            if raw_req_app
+            else None
+        )
+        out_path = getattr(args, "output", "") or ""
+        try:
+            res = set_budget_ownership(
+                manifest_path,
+                owner=owner_val,
+                required_approvers=req_app_list,
+                reason=getattr(args, "reason", "") or "",
+                author=getattr(args, "approver", "") or getattr(args, "reviewer", "") or "",
+                timestamp=getattr(args, "timestamp", "") or "",
+                output_path=out_path,
+            )
+        except GovernanceError as e:
+            fatal(f"budget owner set: {e}", code=2)
+
+        if args.format == "json":
+            print(_json.dumps(res, indent=2))
+        else:
+            print(
+                f"Updated budget governance on '{res['manifest']}' -> "
+                f"owner='{res['owner'] or '-'}', "
+                f"required_approvers={res['required_approvers']}, "
+                f"revision={res['revision']}, "
+                f"content_hash={res['content_hash']}"
+            )
+        sys.exit(0)
+
+    if action == "history":
+        from rta.engine.budget.governance import (
+            GovernanceError,
+            build_history_report,
+            format_history_csv,
+            format_history_text,
+            render_governance_html_document,
+        )
+
+        manifest_path = (getattr(args, "manifest", "") or getattr(args, "manifest_pos", "") or "").strip()
+        if not manifest_path:
+            fatal("budget history: --manifest FILE is required", code=2)
+        try:
+            hist = build_history_report(manifest_path)
+        except GovernanceError as e:
+            fatal(f"budget history: {e}", code=2)
+
+        req_fmt = str(getattr(args, "format", "text") or "text").lower()
+        out_path = str(getattr(args, "output", "") or "")
+        if req_fmt == "text" and out_path:
+            if out_path.lower().endswith(".json"):
+                req_fmt = "json"
+            elif out_path.lower().endswith(".csv"):
+                req_fmt = "csv"
+            elif out_path.lower().endswith(".html"):
+                req_fmt = "html"
+
+        out = OutputWriter(out_path)
+        if req_fmt == "json":
+            out.json_out(hist)
+        elif req_fmt == "csv":
+            out.writeln(format_history_csv(hist))
+        elif req_fmt == "html":
+            out.write(render_governance_html_document(hist, title="Budget Governance & Revision History"))
+        else:
+            out.writeln(format_history_text(hist))
+        out.flush()
+        if getattr(args, "open", False) and req_fmt == "html" and out_path:
+            webbrowser.open(Path(out_path).resolve().as_uri())
+        sys.exit(0 if hist.get("integrity_valid", True) else 1)
+
+    if action == "export-changes":
+        from rta.engine.budget.governance import (
+            GovernanceError,
+            build_change_diff_report,
+            format_change_diff_csv,
+            format_change_diff_text,
+            render_governance_html_document,
+        )
+
+        manifest_path = (getattr(args, "manifest", "") or getattr(args, "manifest_pos", "") or "").strip()
+        if not manifest_path:
+            fatal("budget export-changes: --manifest FILE is required", code=2)
+        try:
+            diff_rep = build_change_diff_report(
+                manifest_path,
+                against_path=getattr(args, "against", "") or "",
+                from_revision=getattr(args, "from_revision", None),
+                to_revision=getattr(args, "to_revision", None),
+            )
+        except GovernanceError as e:
+            fatal(f"budget export-changes: {e}", code=2)
+
+        req_fmt = str(getattr(args, "format", "text") or "text").lower()
+        out_path = str(getattr(args, "output", "") or "")
+        if req_fmt == "text" and out_path:
+            if out_path.lower().endswith(".json"):
+                req_fmt = "json"
+            elif out_path.lower().endswith(".csv"):
+                req_fmt = "csv"
+            elif out_path.lower().endswith(".html"):
+                req_fmt = "html"
+
+        out = OutputWriter(out_path)
+        if req_fmt == "json":
+            out.json_out(diff_rep)
+        elif req_fmt == "csv":
+            out.writeln(format_change_diff_csv(diff_rep))
+        elif req_fmt == "html":
+            out.write(render_governance_html_document(diff_rep, title="Budget Change Diff & Audit Report"))
+        else:
+            out.writeln(format_change_diff_text(diff_rep))
+        out.flush()
+        if getattr(args, "open", False) and req_fmt == "html" and out_path:
+            webbrowser.open(Path(out_path).resolve().as_uri())
+        sys.exit(0 if diff_rep.get("integrity_valid", True) else 1)
+
+    if action == "verify-governance":
+        from rta.engine.budget.governance import (
+            GovernanceError,
+            format_verify_governance_text,
+            verify_budget_governance,
+        )
+
+        manifest_path = (getattr(args, "manifest", "") or getattr(args, "manifest_pos", "") or "").strip()
+        if not manifest_path:
+            fatal("budget verify-governance: --manifest FILE is required", code=2)
+
+        req_fmt = str(getattr(args, "format", "text") or "text").lower()
+        out_path = str(getattr(args, "output", "") or "")
+        if req_fmt == "text" and out_path and out_path.lower().endswith(".json"):
+            req_fmt = "json"
+        if req_fmt not in ("text", "json"):
+            fatal(
+                f"budget verify-governance: unsupported --format '{req_fmt}' (expected 'text' or 'json')",
+                code=2,
+            )
+
+        try:
+            ver = verify_budget_governance(
+                manifest_path,
+                require_approvals=bool(getattr(args, "require_approvals", False)),
+                fail_on_missing_owner=bool(getattr(args, "fail_on_missing_owner", False)),
+                fail_on_unapproved_change=bool(getattr(args, "fail_on_unapproved_change", False)),
+                base_ref=getattr(args, "base_ref", "") or "",
+            )
+        except GovernanceError as e:
+            fatal(f"budget verify-governance: {e}", code=2)
+
+        out = OutputWriter(out_path)
+        if req_fmt == "json":
+            out.json_out(ver)
+        else:
+            out.writeln(format_verify_governance_text(ver))
+        out.flush()
+        sys.exit(ver["exit_code"])
+
+    manifest_flag = getattr(args, "manifest", "") or ""
+    manifest_pos = getattr(args, "manifest_pos", "") or ""
+    if manifest_flag and manifest_pos and manifest_flag != manifest_pos:
+        fatal("budget: specify manifest either positionally or via --manifest, not both", code=2)
+    manifest_path = manifest_flag or manifest_pos
+    if not manifest_path:
+        fatal("budget: --manifest FILE is required", code=2)
+
+    open_browser = getattr(args, "open", False)
+    if open_browser and args.format != "html":
+        fatal("budget: --open requires --format html", code=2)
+
+    gen_dir = getattr(args, "generate_sdcs", "")
+    try:
+        manifest = load_budget_manifest(manifest_path, require_sdcs=not bool(gen_dir))
+    except BudgetManifestError as e:
+        fatal(f"budget: {e}", code=2)
+
+    out = OutputWriter(args.output)
+
+    if gen_dir:
+        per_sc = getattr(args, "per_scenario", False)
+        try:
+            written = generate_budget_sdcs(manifest, gen_dir, per_scenario=per_sc)
+        except BudgetManifestError as e:
+            fatal(f"budget: {e}", code=2)
+        if args.format == "json":
+            out.json_out({"generated": written})
+        else:
+            out.writeln(f"Generated {len(written)} artifact(s) in '{gen_dir}':")
+            for bname, dest in sorted(written.items()):
+                out.writeln(f"  {bname}: {dest}")
+        out.flush()
+        sys.exit(0)
+
+    req_sc_raw = (getattr(args, "require_scenarios", "") or "").strip()
+    req_scenarios = None
+    if req_sc_raw:
+        if req_sc_raw.lower() == "standard":
+            req_scenarios = list(STANDARD_SCENARIO_MATRIX.keys())
+        else:
+            req_scenarios = [s.strip() for s in req_sc_raw.split(",") if s.strip()]
+
+    sc_filter = (getattr(args, "scenario", "") or "").strip() or None
+
+    rtl_fileset_path = (getattr(args, "rtl_fileset", "") or "").strip()
+    compare_manifest_path = (getattr(args, "compare_manifest", "") or "").strip()
+    netlist_file_arg = getattr(args, "netlist", None)
+    netlist_manifest_arg = (getattr(args, "netlist_manifest", "") or "").strip()
+
+    design_ctx = None
+    rtl_info = None
+    compare_ctx = None
+    validation_source = "manifest_only"
+
+    if rtl_fileset_path:
+        if netlist_file_arg is not None:
+            try:
+                netlist_file_arg.close()
+            except Exception:
+                pass
+            fatal("budget: cannot combine --rtl-fileset with --netlist", code=2)
+        if compare_manifest_path and netlist_manifest_arg and compare_manifest_path != netlist_manifest_arg:
+            fatal("budget: specify at most one modeled manifest via --compare-manifest or --netlist-manifest", code=2)
+
+        from rta.engine.budget.rtl_netlist import RtlFilesetError, elaborate_rtl_fileset, load_rtl_fileset
+        try:
+            fs = load_rtl_fileset(rtl_fileset_path, top_override=getattr(args, "top", "") or "")
+            design_ctx, rtl_info = elaborate_rtl_fileset(fs)
+        except RtlFilesetError as e:
+            fatal(f"budget: {e}", code=2)
+        validation_source = "real_rtl"
+
+        cmp_path = compare_manifest_path or netlist_manifest_arg
+        if cmp_path:
+            from design_context import NetlistManifestError, load_netlist_manifest
+            try:
+                compare_ctx = load_netlist_manifest(cmp_path)
+            except (NetlistManifestError, ValueError) as e:
+                fatal(f"compare manifest: {e}", code=2)
+            validation_source = "both"
+    else:
+        design_ctx, _design_note = _load_design_context(args)
+        if netlist_file_arg is not None:
+            validation_source = "real_rtl"
+        if compare_manifest_path:
+            if design_ctx is None or netlist_file_arg is None:
+                fatal("budget: --compare-manifest requires --rtl-fileset or --netlist", code=2)
+            from design_context import NetlistManifestError, load_netlist_manifest
+            try:
+                compare_ctx = load_netlist_manifest(compare_manifest_path)
+            except (NetlistManifestError, ValueError) as e:
+                fatal(f"compare manifest: {e}", code=2)
+            validation_source = "both"
+
+    check_cdc = bool(getattr(args, "check_cdc", False) or action == "cdc")
+
+    try:
+        report = validate_io_budgets(
+            manifest,
+            required_scenarios=req_scenarios,
+            scenario_filter=sc_filter,
+            context=design_ctx,
+            rtl_info=rtl_info,
+            validation_source=validation_source,
+            compare_manifest_ctx=compare_ctx,
+            check_cdc=check_cdc,
+        )
+    except BudgetManifestError as e:
+        fatal(f"budget: {e}", code=2)
+
+    waiver_report = None
+    waivers_path = getattr(args, "waivers", "") or ""
+    if waivers_path:
+        from waivers import WaiverError, load_waivers
+        try:
+            waiver_entries = load_waivers(waivers_path)
+        except WaiverError as e:
+            fatal(f"waivers: {e}", code=2)
+        waiver_report = apply_budget_waivers(report, waiver_entries)
+
+    save_baseline = getattr(args, "save_baseline", "") or ""
+    baseline_path = getattr(args, "baseline", "") or ""
+    gate_policy = getattr(args, "gate", "") or ""
+
+    cur_snap = None
+    baseline_snap = None
+    budget_diff = None
+    gate_result = None
+
+    if save_baseline or baseline_path or gate_policy:
+        cur_snap = build_budget_snapshot(manifest, report, source_name=manifest_path)
+
+    if save_baseline:
+        try:
+            with open(save_baseline, "w", encoding="utf-8") as bf:
+                bf.write(_json.dumps(cur_snap, indent=2))
+        except OSError as e:
+            fatal(f"cannot write budget baseline '{save_baseline}': {e}", code=2)
+
+    if baseline_path:
+        try:
+            baseline_snap = load_budget_snapshot(baseline_path)
+        except BudgetManifestError as e:
+            fatal(f"budget: {e}", code=2)
+        budget_diff = diff_budget_snapshots(baseline_snap, cur_snap)
+
+    if gate_policy:
+        if gate_policy.upper() not in BUDGET_GATE_POLICIES:
+            fatal(f"budget: unknown --gate policy '{gate_policy}'", code=2)
+        try:
+            gate_result = evaluate_budget_gate(gate_policy, baseline_snap, cur_snap, budget_diff)
+        except BudgetManifestError as e:
+            fatal(f"budget: {e}", code=2)
+
+    sta_proposal = None
+    proposal_arg = getattr(args, "proposal", "") or ""
+    feedback_arg = getattr(args, "feedback", "") or ""
+    if proposal_arg:
+        from sta_feedback import StaFeedbackError, load_proposal
+        try:
+            sta_proposal = load_proposal(proposal_arg)
+        except StaFeedbackError as e:
+            fatal(f"budget: {e}", code=2)
+    elif feedback_arg or getattr(args, "sta_report", None):
+        from sta_feedback import StaFeedbackError, analyze_sta_feedback
+        from rta.engine.budget.sta_adapters import load_sta_feedback_or_report
+        rfiles = list(getattr(args, "sta_report", []) or [])
+        if feedback_arg:
+            rfiles.insert(0, feedback_arg)
+        req_sta_tool = (getattr(args, "sta_tool", "auto") or "auto").lower()
+        try:
+            records, _meta = load_sta_feedback_or_report(
+                rfiles,
+                manifest=manifest,
+                tool=req_sta_tool,
+                scenario=getattr(args, "scenario", "") or "",
+                mode=getattr(args, "mode", "") or "",
+                corner=getattr(args, "corner", "") or "",
+                chip=getattr(args, "chip", "") or "",
+                interface=getattr(args, "interface", "") or "",
+                block=getattr(args, "block", "") or "",
+                strict=bool(getattr(args, "strict", False)),
+            )
+            sta_proposal = analyze_sta_feedback(
+                manifest,
+                records,
+                budget_report=report,
+                manifest_path=manifest_path,
+                feedback_path=", ".join(rfiles),
+            )
+        except StaFeedbackError as e:
+            fatal(f"budget: {e}", code=2)
+
+    crosscheck_report = None
+    if getattr(args, "cross_check_rtl", False):
+        if not rtl_fileset_path:
+            fatal("budget: --cross-check-rtl requires --rtl-fileset JSON", code=2)
+        from rta.engine.budget.rtl_crosscheck import cross_check_rtl
+        crosscheck_report = cross_check_rtl(
+            fs,
+            tool=getattr(args, "tool", "auto") or "auto",
+            tool_bin=getattr(args, "tool_bin", "") or "",
+        )
+
+    if args.format == "html":
+        html_doc = render_budget_html(
+            manifest,
+            report,
+            manifest_path=manifest_path,
+            chip=getattr(args, "chip", "") or "",
+            include_timestamp=getattr(args, "include_timestamp", False),
+            waiver_report=waiver_report,
+            gate_result=gate_result,
+            sta_proposal=sta_proposal,
+            crosscheck_report=crosscheck_report,
+        )
+        target_path = args.output
+        if open_browser and not target_path:
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w",
+                    suffix=".html",
+                    prefix="rta_budget_",
+                    delete=False,
+                    encoding="utf-8",
+                ) as tf:
+                    tf.write(html_doc)
+                    target_path = tf.name
+            except OSError as e:
+                fatal(f"cannot write temporary HTML report: {e}", code=2)
+        else:
+            out.write(html_doc)
+            out.flush()
+        if open_browser and target_path:
+            webbrowser.open(Path(target_path).resolve().as_uri())
+    elif args.format == "sarif":
+        from rta.engine.budget.budget_sarif import build_budget_sarif_report
+
+        sarif_doc = build_budget_sarif_report(
+            manifest,
+            report,
+            manifest_path=manifest_path,
+            waiver_report=waiver_report,
+            gate_result=gate_result,
+            sta_proposal=sta_proposal,
+        )
+        out.json_out(sarif_doc)
+        out.flush()
+    elif args.format == "json":
+        payload = report.to_dict()
+        if report.netlist_report is not None:
+            payload["netlist_validation"] = report.netlist_report.to_dict()
+        if getattr(report, "cdc_report", None) is not None and (
+            check_cdc
+            or report.cdc_report.strict_mode
+            or report.cdc_report.findings
+            or any(ic.driver_clock != ic.receiver_clock for ic in report.cdc_report.interface_checks)
+        ):
+            payload["cdc_validation"] = report.cdc_report.to_dict()
+        if waiver_report is not None:
+            payload["waivers"] = waiver_report.to_dict()
+        if budget_diff is not None:
+            payload["diff"] = budget_diff
+        if gate_result is not None:
+            payload["gate"] = gate_result
+        if sta_proposal is not None:
+            payload["sta_feedback"] = sta_proposal
+        if crosscheck_report is not None:
+            payload["rtl_crosscheck"] = crosscheck_report.to_dict()
+        out.json_out(payload)
+        out.flush()
+    else:
+        out.writeln(format_budget_report(report, fmt=args.format))
+        if args.format == "text" and gate_result is not None:
+            out.writeln("-" * 72)
+            out.writeln(
+                f"  Budget Gate [{gate_result['policy']}]: {gate_result['result']} "
+                f"(exit {gate_result['exit_code']})"
+            )
+            for rsn in gate_result.get("reasons", []):
+                out.writeln(f"    - {rsn}")
+        out.flush()
+
+    if gate_result is not None:
+        sys.exit(gate_result["exit_code"])
+    sys.exit(0 if report.passed else 1)
 
 
 # ── Subcommand: corners ──────────────────────────────────────────────────────
@@ -1038,6 +1968,11 @@ def _analyze_clock_relations(args):
                  "generated": c.is_generated, "virtual": c.is_virtual}
                 for c in result.clocks
             ],
+            # Release-gate remediation (B-C10-06 / B-C10-07): lexical syntax
+            # findings and semantic disclosures are always present (possibly
+            # empty) so a clean-looking result is a checked result.
+            "diagnostics": list(result.diagnostics),
+            "disclosures": list(result.disclosures),
             # P1-2/P1-7: stats.mismatches == len(mismatches),
             # stats.missing == len(missing_constraints) — always.
             "mismatches": [
@@ -1079,6 +2014,12 @@ def _analyze_clock_relations(args):
         if design_note:
             out.writeln(f"  {design_note}")
         out.writeln()
+        # Release-gate remediation: lexical syntax findings + disclosures are
+        # printed in both formats so text output cannot hide them either.
+        for _d in result.diagnostics:
+            out.writeln(f"  [SDC-000] {_d}")
+        for _d in result.disclosures:
+            out.writeln(f"  [{_d['code']}] {_d['severity'].upper()} {_d['message']}")
         out.writeln(f"  {'Clocks:':<24} {result.stats.get('clocks', 0)}")
         out.writeln(f"  {'Pairs:':<24} {result.stats.get('pairs', 0)}")
         out.writeln(f"  {'Synchronous:':<24} {result.stats.get('synchronous', 0)}")
@@ -1224,25 +2165,41 @@ def cmd_rules(args):
 # ── Subcommand: coverage ─────────────────────────────────────────────────────
 
 def _load_design_context(args):
-    """Parse an optional --netlist into a DesignContext; returns (ctx, note).
+    """Parse optional --netlist or --netlist-manifest into a DesignContext; returns (ctx, note).
 
-    Shared by coverage / analyze clock-relations / report check so the
-    netlist flag behaves identically across commands (additive — the core
-    parser module is never touched here).
+    Shared by check / coverage / analyze / report check so the netlist flags
+    behave identically across commands (additive — the core parser module is
+    never touched here).
     """
-    if not getattr(args, "netlist", None):
+    netlist = getattr(args, "netlist", None)
+    manifest = getattr(args, "netlist_manifest", "")
+    if netlist and manifest:
+        try:
+            netlist.close()
+        except Exception:
+            pass
+        fatal("cannot specify both --netlist and --netlist-manifest", code=2)
+    if not netlist and not manifest:
         return None, ""
-    try:
-        v_text = args.netlist.read()
-    except Exception as e:
-        fatal(f"cannot read netlist {args.netlist.name}: {e}")
-    finally:
-        args.netlist.close()
-    from design_context import parse_verilog
-    outcome = parse_verilog(v_text, top=getattr(args, "top", "") or "")
-    if outcome.errors:
-        fatal(f"netlist: {outcome.errors[0]}")
-    ctx = outcome.context
+    if manifest:
+        from design_context import load_netlist_manifest, NetlistManifestError
+        try:
+            ctx = load_netlist_manifest(manifest)
+        except (NetlistManifestError, ValueError) as e:
+            fatal(f"netlist manifest: {e}", code=2)
+    else:
+        try:
+            v_text = netlist.read()
+        except Exception as e:
+            fatal(f"cannot read netlist {netlist.name}: {e}")
+        finally:
+            netlist.close()
+        from design_context import parse_verilog
+        outcome = parse_verilog(v_text, top=getattr(args, "top", "") or "")
+        if outcome.errors:
+            # N-2: malformed netlist is invalid input → exit 2.
+            fatal(f"netlist: {outcome.errors[0]}", code=2)
+        ctx = outcome.context
     counts = ctx.object_counts()
     note = (f"Design context: {ctx.top_module} "
             f"({counts['ports']} ports, {counts['instances']} instances)")
@@ -1527,16 +2484,37 @@ def _write_report(html: str, output_path: str):
 # ── Subcommand: lint ─────────────────────────────────────────────────────────────
 
 def cmd_lint(args):
-    """Lint / reformat an SDC file."""
+    """Lint / reformat an SDC file.
+
+    F-02 remediation: the documented contract (README + ``lint --help``) is
+
+        rta lint design.sdc               # preview formatted output
+        rta lint design.sdc --fix         # fix in-place
+        rta lint design.sdc --check       # exit 1 if not clean
+        rta lint design.sdc --output f    # write to file
+
+    The no-flag mode is a PREVIEW: it must print the formatted text and never
+    touch the input file. Only ``--fix`` writes in place; only ``-o`` writes
+    to the named file. The previous implementation passed ``fix=not --check``
+    with ``output_path=filepath`` even when no write was requested, so the
+    "preview" silently overwrote its input.
+    """
     from linter import lint_sdc_file
 
     filepath = args.file
     if not os.path.exists(filepath):
         fatal(f"file not found: {filepath}")
 
-    output_path = args.output or (filepath if args.fix else "")
+    # Which file (if any) may be written: -o target, or the input on --fix.
+    # No-flag preview and --check write NOTHING.
+    output_path = ""
+    if args.output:
+        output_path = args.output
+    elif args.fix:
+        output_path = filepath
 
-    result = lint_sdc_file(filepath, fix=not args.check, output_path=output_path or None)
+    result = lint_sdc_file(filepath, fix=bool(output_path) and not args.check,
+                           output_path=output_path or None)
 
     if args.check:
         for issue in result.issues:
@@ -1550,11 +2528,16 @@ def cmd_lint(args):
     if args.output:
         print(f"Formatted SDC written to {args.output}")
     elif not args.fix:
-        # stdout
+        # Preview mode: formatted text to stdout; the input file is untouched.
         try:
             sys.stdout.reconfigure(encoding="utf-8")
         except AttributeError:
             pass
+        if not result.formatted_text:
+            # Formatting was skipped (no write target) — compute it for preview.
+            from linter import lint_sdc
+            preview = lint_sdc(result.original_text, fix=True)
+            result.formatted_text = preview.formatted_text
         print(result.formatted_text or result.original_text)
 
     if result.issues:
@@ -1565,7 +2548,7 @@ def cmd_lint(args):
 
 def cmd_convert(args):
     """Convert SDC to JSON or YAML."""
-    from converter import sdc_to_json, sdc_to_yaml
+    from converter import sdc_to_json, sdc_to_yaml, parse_sdc
 
     try:
         text = args.file.read()
@@ -1573,6 +2556,17 @@ def cmd_convert(args):
         fatal(f"cannot read {args.file.name}: {e}")
     finally:
         args.file.close()
+
+    # Release-gate remediation (B-C08-06 / M07 class): a file Tcl cannot parse
+    # must not be silently serialized — the converter would fabricate structure
+    # (a clock whose port field swallowed the rest of the file). Invalid input
+    # → exit 2 with the lexical diagnostics, mirroring `check`/`netlist`.
+    parsed = parse_sdc(text, args.file.name)
+    if parsed.diagnostics:
+        for d in parsed.diagnostics:
+            print(f"  [SDC-000] {d}", file=sys.stderr)
+        fatal(f"cannot convert '{args.file.name}': input is not valid SDC "
+              f"(lexical syntax error — see diagnostics)", code=2)
 
     if args.format == "yaml":
         output = sdc_to_yaml(text, args.file.name)
@@ -1592,14 +2586,22 @@ def cmd_batch(args):
     """Batch process SDC files in a directory."""
     from batch_runner import batch_check, batch_report, batch_lint
 
-    if args.batch_command == "check":
-        summary = batch_check(args.directory, verbose=args.verbose)
-    elif args.batch_command == "report":
-        summary = batch_report(args.directory, args.report_type, output_dir=args.output_dir)
-    elif args.batch_command == "lint":
-        summary = batch_lint(args.directory, fix=args.fix)
-    else:
-        fatal(f"unknown batch command: {args.batch_command}")
+    # N-6: a missing (or non-directory) batch path used to escape as an
+    # uncaught FileNotFoundError traceback. It is invalid input → exit 2.
+    if not os.path.isdir(args.directory):
+        fatal(f"batch directory not found: {args.directory}", code=2)
+
+    try:
+        if args.batch_command == "check":
+            summary = batch_check(args.directory, verbose=args.verbose)
+        elif args.batch_command == "report":
+            summary = batch_report(args.directory, args.report_type, output_dir=args.output_dir)
+        elif args.batch_command == "lint":
+            summary = batch_lint(args.directory, fix=args.fix)
+        else:
+            fatal(f"unknown batch command: {args.batch_command}")
+    except (FileNotFoundError, NotADirectoryError) as e:
+        fatal(f"batch input error: {e}", code=2)
 
     print(summary.print_summary())
 
@@ -1611,6 +2613,28 @@ def cmd_batch(args):
 
 
 # ── Main CLI ─────────────────────────────────────────────────────────────────
+
+def _add_netlist_args(subparser: argparse.ArgumentParser, netlist_help: str) -> None:
+    """Register mutually exclusive --netlist / --netlist-manifest and --top."""
+    group = subparser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--netlist", "-n",
+        type=argparse.FileType("r", encoding="utf-8"),
+        default=None,
+        help=netlist_help,
+    )
+    group.add_argument(
+        "--netlist-manifest",
+        default="",
+        metavar="JSON",
+        help="Optional JSON netlist manifest (DesignContext inventory) for design-aware analysis",
+    )
+    subparser.add_argument(
+        "--top",
+        default="",
+        help="Top module name (required if netlist has multiple candidates)",
+    )
+
 
 def build_parser() -> argparse.ArgumentParser:
     # `rta` is the Ṛta entry point (the legacy `sdc-tools` name was dropped in
@@ -1647,10 +2671,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--output", "-o", default="", help="Write output to file instead of stdout")
     p_check.add_argument("--verbose", "-v", action="store_true", help="Show info items and stats")
     p_check.add_argument("--custom-rules", action="append", default=[], metavar="YAML", help="Path to custom rules YAML file (repeatable)")
-    p_check.add_argument("--format", "-f", choices=["text", "csv", "markdown"], default="text", help="Output format (default: text)")
-    p_check.add_argument("--netlist", "-n", type=argparse.FileType("r", encoding="utf-8"), default=None,
-                         help="Optional Verilog netlist for design-aware validation (SDC-055..059) and constraint coverage (SDC-064..066)")
-    p_check.add_argument("--top", default="", help="Top module name (required if netlist has multiple candidates)")
+    p_check.add_argument("--format", "-f", choices=["text", "csv", "markdown", "sarif"], default="text", help="Output format (default: text)")
+    p_check.add_argument("--waivers", default="", metavar="FILE", help="Optional JSON/YAML waivers file keyed by deterministic finding ID")
+    _add_netlist_args(
+        p_check,
+        "Optional Verilog netlist for design-aware validation (SDC-055..059) and constraint coverage (SDC-064..066)",
+    )
     # ── Readiness baseline / CI gate (Phase 12) ──
     p_check.add_argument("--save-baseline", default="", metavar="JSON",
                          help="Write a machine-readable readiness snapshot to this JSON file")
@@ -1694,6 +2720,111 @@ def build_parser() -> argparse.ArgumentParser:
     p_corners.add_argument("preset_name", nargs="?", default="", help="Preset name to show (partial match OK)")
     p_corners.add_argument("--output", "-o", default="", help="Write output to file")
 
+    # ── budget ──
+    p_budget = sub.add_parser(
+        "budget",
+        help="Validate hierarchical SoC I/O timing budgets",
+        description="Verify block-to-block and block-to-pad I/O delay budgets across scenarios or synthesize block .sdc templates.",
+    )
+    p_budget.add_argument(
+        "action",
+        nargs="?",
+        choices=[
+            "report", "cdc", "init-from-rtl", "update-from-sta",
+            "approve", "reject", "owner", "history", "export-changes",
+            "verify-governance", "cross-check-rtl", "import-sta",
+        ],
+        default=None,
+        help="Optional sub-action: report, cdc, init-from-rtl, update-from-sta, approve, reject, owner, history, export-changes, verify-governance, cross-check-rtl, import-sta",
+    )
+    p_budget.add_argument("manifest_pos", nargs="?", default="", metavar="MANIFEST",
+                          help="Optional positional path to JSON/YAML I/O-budget manifest (or 'set'/'show' for 'owner')")
+    p_budget.add_argument("extra_pos", nargs="?", default="", help=argparse.SUPPRESS)
+    p_budget.add_argument("--manifest", "-m", default="", metavar="FILE",
+                          help="Path to JSON/YAML I/O-budget manifest")
+    p_budget.add_argument("--feedback", default="", metavar="FILE",
+                          help="Path to STA feedback JSON or raw PrimeTime/Tempus/OpenSTA timing report")
+    p_budget.add_argument("--sta-report", action="append", default=[], metavar="FILE",
+                          help="Repeatable path to PrimeTime, Tempus, or OpenSTA timing report for import-sta / update-from-sta")
+    p_budget.add_argument("--sta-tool", choices=["auto", "primetime", "tempus", "opensta", "json"], default="auto",
+                          help="STA report format for import-sta / update-from-sta (default: auto)")
+    p_budget.add_argument("--interface", default="",
+                          help="Optional interface name filter/disambiguator for STA report import")
+    p_budget.add_argument("--block", default="",
+                          help="Optional block name disambiguator for STA report import")
+    p_budget.add_argument("--mode", default="",
+                          help="Optional mode override (functional/scan) for STA report import")
+    p_budget.add_argument("--corner", default="",
+                          help="Optional corner override (e.g. ss_slow, ff_fast) for STA report import")
+    p_budget.add_argument("--strict", action="store_true",
+                          help="Fail (exit 2) on any unmapped STA path or parse warning")
+    p_budget.add_argument("--proposal", default="", metavar="FILE",
+                          help="Path to STA budget proposal JSON for approve, reject, or report")
+    p_budget.add_argument("--confirm", "--yes", action="store_true", dest="confirm",
+                          help="Explicit confirmation required to apply approved budget revisions")
+    p_budget.add_argument("--approver", default="", help="Approver identifier for budget approve / owner set")
+    p_budget.add_argument("--reviewer", default="", help="Reviewer identifier for budget reject")
+    p_budget.add_argument("--reason", default="", help="Approval/ownership note or required rejection reason")
+    p_budget.add_argument("--owner", default="", help="Budget owner identifier for 'budget owner set'")
+    p_budget.add_argument("--required-approvers", "--approvers", default="", dest="required_approvers", metavar="LIST",
+                          help="Comma-separated required approver identifiers for 'budget owner set'")
+    p_budget.add_argument("--timestamp", default="", help="Optional ISO-8601 UTC timestamp for deterministic governance actions")
+    p_budget.add_argument("--against", default="", metavar="FILE",
+                          help="Optional baseline manifest for 'budget export-changes' comparison")
+    p_budget.add_argument("--from-revision", type=int, default=None, help="Starting revision filter for 'budget export-changes'")
+    p_budget.add_argument("--to-revision", type=int, default=None, help="Ending revision filter for 'budget export-changes'")
+    p_budget.add_argument("--require-approvals", action="store_true",
+                          help="Require approved status and matching approvals[] entry in 'budget verify-governance'")
+    p_budget.add_argument("--fail-on-missing-owner", action="store_true",
+                          help="Fail if manifest lacks 'owner' in 'budget verify-governance'")
+    p_budget.add_argument("--fail-on-unapproved-change", action="store_true",
+                          help="Fail if changed vs --base-ref without new matching approval in 'budget verify-governance'")
+    p_budget.add_argument("--base-ref", default="", metavar="GIT_REF",
+                          help="Base Git ref/SHA for change comparison in 'budget verify-governance'")
+    p_budget.add_argument("--seed", default="", metavar="FILE",
+                          help="Optional seed I/O-budget JSON when running init-from-rtl")
+    p_budget.add_argument("--format", "-f", choices=["text", "json", "csv", "html", "sarif"], default="text",
+                          help="Output format (default: text)")
+    p_budget.add_argument("--generate-sdcs", default="", metavar="DIR",
+                          help="Synthesize clean block .sdc files from manifest into DIR")
+    p_budget.add_argument("--per-scenario", action="store_true",
+                          help="With --generate-sdcs, emit per-scenario subdirectories and budget_manifest.json")
+    p_budget.add_argument("--scenario", default="",
+                          help="Filter budget evaluation to a single scenario name")
+    p_budget.add_argument("--require-scenarios", default="", metavar="LIST",
+                          help="Comma-separated required scenarios or 'standard' for the 4-scenario matrix")
+    p_budget.add_argument("--waivers", default="", metavar="FILE",
+                          help="Optional JSON/YAML waivers file for budget findings")
+    p_budget.add_argument("--save-baseline", default="", metavar="JSON",
+                          help="Write a deterministic budget baseline snapshot to JSON")
+    p_budget.add_argument("--baseline", default="", metavar="JSON",
+                          help="Compare against a saved budget baseline snapshot")
+    p_budget.add_argument("--gate", choices=["BLOCKERS_ONLY", "NO_REGRESSIONS", "STRICT"],
+                          default="", help="CI regression gate for I/O budgets (exit 0=pass, 1=fail, 2=invalid)")
+    p_budget.add_argument("--chip", default="",
+                          help="Optional chip/design name shown in HTML report header")
+    p_budget.add_argument("--include-timestamp", action="store_true",
+                          help="Include UTC generation timestamp in HTML report header")
+    p_budget.add_argument("--open", action="store_true",
+                          help="Open generated HTML report in the default browser (requires --format html)")
+    p_budget.add_argument("--output", "-o", default="", help="Write output to file instead of stdout")
+    p_budget.add_argument("--check-cdc", action="store_true",
+                          help="Run strict clock-domain and CDC-aware validation (clock relations, groups, async crossings, resets, scan mode)")
+    p_budget.add_argument("--rtl-fileset", default="", metavar="JSON",
+                          help="Optional real RTL fileset manifest (SystemVerilog sources, includes, macros, parameters)")
+    p_budget.add_argument("--tool", choices=["auto", "surelog", "verilator", "primetime", "tempus", "opensta", "json"], default="auto",
+                          help="Optional external RTL/STA tool selector (default: auto)")
+    p_budget.add_argument("--tool-bin", default="", metavar="PATH",
+                          help="Explicit path to external surelog or verilator binary for cross-check-rtl")
+    p_budget.add_argument("--cross-check-rtl", action="store_true",
+                          help="Include external RTL frontend cross-check section in budget report")
+    p_budget.add_argument("--compare-manifest", default="", metavar="JSON",
+                          help="Optional modeled netlist manifest to diff against real elaborated RTL")
+    _add_netlist_args(
+        p_budget,
+        "Optional Verilog netlist to validate budget ports, pins, wildcards, and cross-block connectivity",
+    )
+
     # ── analyze ──
     p_analyze = sub.add_parser("analyze", help="Analyze clock relations / constraints", description="Deep analysis of SDC content such as clock relation inference and mismatch detection.")
     p_analyze.add_argument("analysis_type", choices=["clock-relations", "all"], help="Type of analysis: clock-relations, or all (full E2E run)")
@@ -1701,9 +2832,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("--json", action="store_true", help="Output JSON")
     p_analyze.add_argument("--output", "-o", default="", help="Write output to file")
     p_analyze.add_argument("--verbose", "-v", action="store_true", help="Show all clock pairs and definitions")
-    p_analyze.add_argument("--netlist", "-n", type=argparse.FileType("r", encoding="utf-8"), default=None,
-                           help="Optional Verilog netlist — cross-checks clock source ports against real design objects")
-    p_analyze.add_argument("--top", default="", help="Top module name (required if netlist has multiple candidates)")
+    _add_netlist_args(
+        p_analyze,
+        "Optional Verilog netlist — cross-checks clock source ports against real design objects",
+    )
 
     # ── rules ──
     p_rules = sub.add_parser("rules", help="Look up rule codes from the Rules Registry", description="Search, list, and inspect all SDC-NNN, CHG-XXX-NNN rule codes with descriptions and engineering context.")
@@ -1729,9 +2861,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_cov.add_argument("--json", action="store_true", help="Output JSON")
     p_cov.add_argument("--missing-only", action="store_true", help="Show only missing items")
     p_cov.add_argument("--output", "-o", default="", help="Write output to file")
-    p_cov.add_argument("--netlist", "-n", type=argparse.FileType("r", encoding="utf-8"), default=None,
-                       help="Optional Verilog netlist — design-aware port-level coverage (SDC-064..066) in addition to the category gap analysis")
-    p_cov.add_argument("--top", default="", help="Top module name (required if netlist has multiple candidates)")
+    _add_netlist_args(
+        p_cov,
+        "Optional Verilog netlist — design-aware port-level coverage (SDC-064..066) in addition to the category gap analysis",
+    )
 
     # ── report ──
     p_report = sub.add_parser("report", help="Generate HTML signoff reports", description="Generate professional HTML signoff reports from checker, diff, or analysis results.")
@@ -1744,9 +2877,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_rcheck.add_argument("--output", "-o", default="", help="Output HTML file")
     p_rcheck.add_argument("--baseline", default="", metavar="JSON",
                           help="Optional readiness baseline snapshot to include a Readiness Diff section")
-    p_rcheck.add_argument("--netlist", "-n", type=argparse.FileType("r", encoding="utf-8"), default=None,
-                          help="Optional Verilog netlist — report includes design-aware findings (SDC-055..066)")
-    p_rcheck.add_argument("--top", default="", help="Top module name (required if netlist has multiple candidates)")
+    _add_netlist_args(
+        p_rcheck,
+        "Optional Verilog netlist — report includes design-aware findings (SDC-055..066)",
+    )
     p_rcheck.add_argument("--gate", choices=["BLOCKERS_ONLY", "NO_READINESS_REGRESSION", "STRICT", "CUSTOM"],
                           default="", help="Optional CI gate verdict included in the report (requires --baseline)")
     p_rcheck.add_argument("--gate-policy", default="", metavar="FILE",
@@ -1830,6 +2964,7 @@ def main(argv: list[str] | None = None):
         "generate": cmd_generate,
         "diff": cmd_diff,
         "corners": cmd_corners,
+        "budget": cmd_budget,
         "analyze": cmd_analyze,
         "rules": cmd_rules,
         "coverage": cmd_coverage,

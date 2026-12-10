@@ -8,6 +8,92 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "2.0.0b2": [
+        "Budget Governance & Audit Trail (`owner set/show`, `history`, "
+        "`export-changes`): optional top-level governance metadata (`owner`, "
+        "`required_approvers[]`, `approvals[]`, `revision`, `revision_history[]`, "
+        "`change_reason`, `approval_status`, `approved_by`, `approved_at`, "
+        "`content_hash`) with SHA-256 tamper detection, immutable history "
+        "entries, double-approval blocking, stale/tampered proposal rejection, "
+        "and HTML/JSON/CSV audit reports.",
+        "CI Governance Enforcement (`rta budget verify-governance`, "
+        "`.github/workflows/budget-governance.yml`, `CODEOWNERS.example`): "
+        "recomputes content hashes, validates revision chains and approvals "
+        "against `required_approvers`, detects unapproved Git `--base-ref` "
+        "changes (degrading gracefully outside Git), skips legacy non-governed "
+        "manifests cleanly, and blocks unapproved PR edits on GitHub.",
+    ],
+    "2.0.0b1": [
+        "External RTL Cross-Check (`rta budget cross-check-rtl`): optional "
+        "Surelog (preferred) and Verilator frontend integration (auto-selecting "
+        "`--json-only` for Verilator >= 5.046 and legacy `--xml-only` for "
+        "4.0..5.045) comparing internal RTL elaboration against external ASTs "
+        "with CRITICAL / WARNING / INFO classification and HTML/JSON/text reports. "
+        "Neither external tool is required for installation.",
+        "Real STA Timing Report Import Adapters (`rta budget import-sta`): "
+        "deterministic parsers for Synopsys PrimeTime, Cadence Tempus, and "
+        "OpenSTA reports producing `sta_feedback.json` or directly feeding "
+        "`rta budget update-from-sta` / `rta budget report --feedback`, with "
+        "path-mapping coverage reporting, `--strict` unmapped/warning enforcement, "
+        "and a 14-fixture regression corpus.",
+    ],
+    "2.0.0b0": [
+        "Hierarchical SoC I/O-Budget Engine (`rta budget`): block-to-block and "
+        "block-to-pad delay budget validation, SDC-vs-contract drift detection "
+        "(IOB-001..IOB-007), and clean block SDC synthesis (`--generate-sdcs`).",
+        "4-Scenario MMMC Matrix: standard functional/scan setup & hold corners "
+        "(`functional_ss_slow`, `functional_ff_fast`, `scan_ss_slow`, "
+        "`scan_ff_fast`), `--require-scenarios`, per-scenario SDC generation "
+        "(`--per-scenario`), baseline snapshots, and CI gates (`--gate`).",
+        "Real-RTL & Modeled-Netlist Validation: SystemVerilog RTL fileset "
+        "elaboration (`--rtl-fileset`, `rta budget init-from-rtl`), modeled-manifest "
+        "diffing (`--compare-manifest`, IOB-CMP-001..007), and cross-block "
+        "connectivity checks (IOB-NET-001..006).",
+        "Type-Aware CDC Validation (`rta budget cdc` / `--check-cdc`): clock "
+        "relationships, clock groups, crossing types (`control`, `data`, "
+        "`quasi_static`, `reset`, `scan`, `source_synchronous`, `custom`), reset "
+        "synchronizers, scan isolation, and cross-domain consistency "
+        "(IOB-CDC-001..006).",
+        "Closed-Loop STA Feedback (`update-from-sta` / `approve` / `reject`): "
+        "deterministic delay revision proposals preserving setup/hold margins "
+        "with explicit `--confirm` approval workflow.",
+        "Reports & CI Integrations: self-contained offline HTML reports, CSV, "
+        "SARIF 2.1.0 (`--format sarif` for both `check` and `budget`), OpenSTA/"
+        "Yosys netlist manifest exporters, structured `--waivers`, and "
+        "sandboxed safe-Tcl preprocessing.",
+    ],
+    "1.5.12": [
+        "Correctness: inline Tcl `[expr ...]` I/O delays are evaluated with "
+        "Tcl-matching semantics (bounded, deterministic evaluator). False "
+        "SDC-008/009 blockers on `[expr]`-style SDCs (the ORFS house style) "
+        "are gone, and a genuinely violating delay is reported with its true "
+        "value and ratio.",
+        "Safety: `rta lint FILE` with no flags is a preview and never touches "
+        "the input; only `--fix` writes in place and only `-o` writes the "
+        "named file.",
+        "Lint: Tcl variable definitions and `current_design` keep their "
+        "evaluation order (lint output that stopped evaluating under Tcl is "
+        "fixed), and repeated lint passes are idempotent (no banner accretion).",
+        "Disclosure: malformed Tcl (unclosed bracket/brace, unterminated "
+        "quote, dangling backslash) is reported as SDC-000 by `check`, "
+        "surfaced by `analyze clock-relations`, and hard-fails `diff`/" 
+        "`convert` (exit 2) instead of fabricating change lists or structure.",
+        "Disclosure: a generated clock with no primary `create_clock` is "
+        "reported consistently (SDC-049) by both `check` and "
+        "`analyze clock-relations`; forward-referenced `$variables` are "
+        "reported (SDC-050), never silently resolved.",
+        "Fail-closed: custom-rule files that cannot be loaded are invalid "
+        "input (exit 2); violated `severity: error` custom rules now count as "
+        "errors (readiness + exit code); a CI gate refuses a baseline built "
+        "by a different validator version (exit 2, with a regeneration reason); "
+        "malformed Verilog netlists are rejected instead of becoming bogus "
+        "design context; `rta generate`/`rta batch` invalid input exits 2 "
+        "instead of a traceback.",
+        "API/MCP: `rta_convert` rejects unsupported formats (no silent JSON "
+        "coercion) and surfaces lexical syntax diagnostics (HTTP 422 / "
+        "SDC_SYNTAX) instead of serializing an unparseable file.",
+        "Docs: README `web` command row corrected (retired, exits 1).",
+    ],
     "1.5.11": [
         "Context-Aware Constraint Analysis: key findings (SDC-008/021/027/"
         "036/150 and interaction findings such as SDC-068) now carry "

@@ -1,0 +1,11 @@
+****************************************
+Report : timing
+        -path_type end
+        -delay_type max
+Design : pulp_croc
+Scenario: functional_ss_slow
+****************************************
+
+  Endpoint                         Path Delay     Path Required     Slack
+  ------------------------------------------------------------------------
+  txd_o (clk_sys, out)                   3.45              3.00     -0.45 (VIOLATED)

@@ -1,0 +1,35 @@
+****************************************
+Report : timing
+        -path_type full
+Design : pulp_croc
+****************************************
+
+Scenario: functional_ss_slow
+  Startpoint: i_croc/i_user_xbar/u_mux/req_q_reg
+              (rising edge-triggered flip-flop clocked by clk_sys)
+  Endpoint: user_sbr_obi_req_o
+            (output port clocked by clk_sys)
+  Path Group: clk_sys
+  Path Type: max
+
+  Point                                    Incr       Path
+  -----------------------------------------------------------
+  data arrival time                                   4.05
+  data required time                                  3.60
+  -----------------------------------------------------------
+  slack (VIOLATED)                                   -0.45
+
+Scenario: scan_ff_fast
+  Startpoint: i_croc/i_user_xbar/u_mux/req_q_reg
+              (rising edge-triggered flip-flop clocked by clk_sys)
+  Endpoint: user_sbr_obi_req_o
+            (output port clocked by clk_sys)
+  Path Group: clk_sys
+  Path Type: min
+
+  Point                                    Incr       Path
+  -----------------------------------------------------------
+  data arrival time                                   0.47
+  data required time                                  0.35
+  -----------------------------------------------------------
+  slack (MET)                                         0.12

@@ -1,0 +1,25 @@
+Design: pulp_croc
+Scenario: functional_ff_fast
+Startpoint: i_croc/i_gpio/out_q_reg[7] (falling edge-triggered flip-flop clocked by clk_sys)
+Endpoint: gpio_o[7] (output port clocked by clk_sys)
+Path Group: clk_sys
+Path Type: min
+
+  Delay    Time   Description
+---------------------------------------------------------
+           0.55   data arrival time
+           0.40   data required time
+---------------------------------------------------------
+           0.15   slack (MET)
+
+Startpoint: i_croc/i_main_xbar/u_arb/gnt_q_reg[2] (rising edge-triggered flip-flop clocked by clk_sys)
+Endpoint: xbar_mem_bank_obi_req[2] (output port clocked by clk_sys)
+Path Group: clk_sys
+Path Type: min
+
+  Delay    Time   Description
+---------------------------------------------------------
+           0.32   data arrival time
+           0.40   data required time
+---------------------------------------------------------
+          -0.08   slack (VIOLATED)
