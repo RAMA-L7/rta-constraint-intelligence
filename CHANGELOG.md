@@ -2,6 +2,13 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
+## [Unreleased]
+
+### Added — Reproducible Croc Governance Demo
+
+- **One-Command Croc Governance Lifecycle Demo** (`scripts/demo/governance_demo.py`, `tests/test_governance_demo.py`):
+  - Stages an isolated copy of the PULP Croc budget manifest and block SDCs offline, assigns ownership & required approvers, imports a simulated OpenSTA timing report (`import-sta --strict`), generates a hashed revision proposal, proves tampered proposal rejection (`exit 2`, `IOB-GOV-TAMPER`) and manual rejection retention, approves the valid proposal with audit trail entries, prints revision history and budget-change diffs, confirms `verify-governance` PASS (`VERIFIED`), degrades gracefully when Surelog/Verilator are absent, and emits deterministic `governance_demo_report.html`, `governance_demo_audit.json`, and `governance_demo_changes.csv` artifacts.
+
 ## [2.0.0-beta.2] — 2026-12-10
 
 ### Added — Budget Governance, Ownership & Audit Trail

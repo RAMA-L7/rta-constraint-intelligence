@@ -484,6 +484,26 @@ rta budget verify-governance --manifest io_budget.json \
 
 - **CI Enforcement & CODEOWNERS**: Because SHA-256 governance hashes rely on repository protections against out-of-band hash recomputation, pair [`.github/workflows/budget-governance.yml`](.github/workflows/budget-governance.yml) (which runs `rta budget verify-governance` on changed PR budget manifests and uploads JSON audit artifacts) with branch protection and CODEOWNERS review by interface/STA owners — see [`docs/governance/CODEOWNERS.example`](docs/governance/CODEOWNERS.example). Exit codes: `0` valid (or non-governed manifest skipped cleanly), `1` governance violation, `2` schema/input error.
 
+#### One-Command Reproducible Croc Governance Demo
+
+Run the offline, deterministic end-to-end PULP Croc governance lifecycle (`owner set` → OpenSTA `import-sta` → proposal with `content_hash` → tampered proposal rejection → valid proposal approval → revision history & change diff → `verify-governance`) in one command:
+
+```bash
+python scripts/demo/governance_demo.py --out-dir benchmarks/croc_budget/governance_demo_out
+```
+
+Expected output summary (writes `governance_demo_report.html`, `governance_demo_audit.json`, and `governance_demo_changes.csv`; degrades gracefully when optional Surelog/Verilator binaries or Croc RTL checkouts are absent):
+
+```text
+Revision History (2):
+  rev 1 | owner_set | DRAFT | by soc-lead@example.com @ 2026-12-10T00:00:00Z | 3 change(s)
+  rev 2 | approved | APPROVED | by timing-lead@example.com @ 2026-12-10T00:05:00Z | 3 change(s)
+Approval Audit Trail (1):
+  rev 2 | approver=timing-lead@example.com @ 2026-12-10T00:05:00Z | ...
+Tampered proposal blocked: exit=2 (IOB-GOV-TAMPER)
+verify-governance: VERIFIED | revision=2 | content_hash=sha256:...
+```
+
 *(Note: Governance approval and budget PASS confirm provenance and contract closure only; they never replace full-chip STA signoff or formal CDC signoff.)*
 
 #### Complete Reproducible PULP Croc End-to-End Demo
