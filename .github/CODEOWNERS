@@ -1,30 +1,32 @@
 # GitHub CODEOWNERS for Ṛta Governed SoC I/O-Budget Manifests
 #
-# IMPORTANT — PLACEHOLDER HANDLES BELOW:
-#   Replace every `@PLACEHOLDER_ORG/...` / `@PLACEHOLDER_USER` handle with your
-#   organization's real GitHub team slugs or member handles before enforcing strict
-#   solo-admin-locked reviews, then enable Branch Protection ->
-#   "Require review from Code Owners" on `main`.
-#
-# Governance hashes (`content_hash`, `entry_hash`, `proposal_hash`) are tamper-evident
-# via SHA-256; pairing them with CODEOWNERS + branch protection prevents bypassing
-# review by manually recomputing hashes locally.
+# TODO (Org Migration Prompt):
+#   This personal repository assigns @RAMA-L7 (repository owner) so Code Owners
+#   checks resolve actively today. When transferring or mirroring into a GitHub
+#   Organization:
+#     1. Create GitHub teams under your organization (Settings -> Teams):
+#          - @your-org/soc-sta-leads
+#          - @your-org/soc-cdc-leads
+#          - @your-org/release-maintainers
+#        Grant each team Write access to this repository so GitHub CODEOWNERS accepts them.
+#     2. Replace `@RAMA-L7` below with your organization team slugs, e.g.:
+#          **/budgets/*.json                       @your-org/soc-sta-leads
+#          **/*_cdc_budget.json                    @your-org/soc-cdc-leads @your-org/soc-sta-leads
+#          .github/CODEOWNERS                      @your-org/soc-sta-leads @your-org/release-maintainers
+#     3. Once at least one external reviewer / team exists, enable
+#        `enforce_admins: true` on `main` branch protection alongside Ed25519
+#        signing keys in `.rta/governance_keys.json`.
 
-# Default owners for governed SoC budget manifests & STA feedback proposals
-# PLACEHOLDER: replace with your STA / timing methodology team(s)
-**/budgets/*.json                       @PLACEHOLDER_ORG/soc-sta-leads @PLACEHOLDER_ORG/timing-methodology
-**/budgets/*.yaml                       @PLACEHOLDER_ORG/soc-sta-leads @PLACEHOLDER_ORG/timing-methodology
-**/*_io_budget.json                     @PLACEHOLDER_ORG/soc-sta-leads
-**/*_cdc_budget.json                    @PLACEHOLDER_ORG/soc-cdc-leads @PLACEHOLDER_ORG/soc-sta-leads
+# Governed SoC I/O-budget manifests & STA feedback proposals
+**/budgets/*.json                       @RAMA-L7
+**/budgets/*.yaml                       @RAMA-L7
+**/*_io_budget.json                     @RAMA-L7
+**/*_cdc_budget.json                    @RAMA-L7
 
-# Subsystem / block interface ownership examples (last matching rule wins in CODEOWNERS)
-# PLACEHOLDER: replace with block & interface owner handles
-benchmarks/croc_budget/*_budget.json    @PLACEHOLDER_ORG/soc-sta-leads @PLACEHOLDER_USER
-budgets/core_sram_io_budget.json        @PLACEHOLDER_ORG/cpu-timing-owners @PLACEHOLDER_ORG/memory-owners
-budgets/uart_pad_io_budget.json         @PLACEHOLDER_ORG/periph-owners @PLACEHOLDER_ORG/io-ring-owners
-budgets/pcie_phy_io_budget.json         @PLACEHOLDER_ORG/serdes-sta-owners @PLACEHOLDER_ORG/soc-sta-leads
+# PULP Croc & subsystem budget manifests
+benchmarks/croc_budget/*_budget.json    @RAMA-L7
 
-# Protect CODEOWNERS and the CI governance workflow itself
-# PLACEHOLDER: replace with repository maintainer / STA lead handles
-.github/CODEOWNERS                      @PLACEHOLDER_ORG/soc-sta-leads @PLACEHOLDER_ORG/release-maintainers
-.github/workflows/budget-governance.yml @PLACEHOLDER_ORG/soc-sta-leads @PLACEHOLDER_ORG/release-maintainers
+# Governance policy, trusted public keys, and CI enforcement workflow
+.github/CODEOWNERS                      @RAMA-L7
+.github/workflows/budget-governance.yml @RAMA-L7
+.rta/governance_keys.json               @RAMA-L7

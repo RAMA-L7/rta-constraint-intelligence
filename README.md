@@ -476,13 +476,23 @@ rta budget export-changes --manifest io_budget.json --format json -o budget_chan
 rta budget export-changes --manifest io_budget.json --against rev1_budget.json --format csv -o diff.csv
 rta budget export-changes --manifest io_budget.json --format html -o budget_changes.html
 
-# 4. CI governance verification (hash chain, approvals, required_approvers, Git --base-ref diff):
+# 4. CI governance verification (hash chain, approvals, required_approvers, Git --base-ref diff, Ed25519):
 rta budget verify-governance --manifest io_budget.json \
   --require-approvals --fail-on-missing-owner --fail-on-unapproved-change \
   --base-ref origin/main --format json
+
+# 5. Optional Ed25519 asymmetric approval signing (binds proposal_hash + content_hash):
+rta budget keygen --output ~/.rta/timing_lead.priv.json \
+  --public-out timing_lead.pub.json --approver timing-lead@example.com \
+  --update-key-config .rta/governance_keys.json
+rta budget approve --proposal proposed_budget.json --confirm \
+  --approver timing-lead@example.com --signing-key ~/.rta/timing_lead.priv.json
+rta budget verify-governance --manifest io_budget.json --require-approvals --require-signatures
 ```
 
-- **CI Enforcement & CODEOWNERS**: Because SHA-256 governance hashes rely on repository protections against out-of-band hash recomputation, pair [`.github/workflows/budget-governance.yml`](.github/workflows/budget-governance.yml) (which runs `rta budget verify-governance` on changed PR budget manifests and uploads JSON audit artifacts) with branch protection and CODEOWNERS review by interface/STA owners — see [`docs/governance/CODEOWNERS.example`](docs/governance/CODEOWNERS.example). Exit codes: `0` valid (or non-governed manifest skipped cleanly), `1` governance violation, `2` schema/input error.
+- **CI Enforcement, Signing & CODEOWNERS**:
+  - **Asymmetric signing (optional)**: When public keys are configured in [`.rta/governance_keys.json`](.rta/governance_keys.json) (or passed via `--public-key` / `--key-config`), `verify-governance` cryptographically verifies Ed25519 approval signatures over `proposal_hash` and `content_hash` (`IOB-GOV-SIG`); when no keys are configured, existing unsigned manifests degrade cleanly (`UNVERIFIED_MISSING_KEY` / `UNSIGNED_NO_KEY_CONFIGURED`).
+  - **CODEOWNERS & Org Teams**: Pair [`.github/workflows/budget-governance.yml`](.github/workflows/budget-governance.yml) with branch protection and [`.github/CODEOWNERS`](.github/CODEOWNERS) (currently routed to `@RAMA-L7` for single-owner repositories; follow the `TODO` prompt in `.github/CODEOWNERS` and [`docs/governance/CODEOWNERS.example`](docs/governance/CODEOWNERS.example) to assign `@your-org/...` team slugs and enable `enforce_admins: true` once moved under an organization). Exit codes: `0` valid (or non-governed manifest skipped cleanly), `1` governance/signature violation, `2` schema/input error.
 
 #### One-Command Reproducible Croc Governance Demo
 

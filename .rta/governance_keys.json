@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "algorithm": "ed25519",
+  "require_signatures": false,
+  "default_key_id": "",
+  "keys": {}
+}

@@ -603,6 +603,8 @@ def approve_proposal(
     target_manifest_path: str = "",
     proposal_path: str = "",
     timestamp: str = "",
+    signing_key: str = "",
+    key_id: str = "",
 ) -> Dict[str, Any]:
     """Apply an approved proposal to ``target_manifest_path`` ONLY when ``confirm=True``."""
     if not confirm:
@@ -737,6 +739,16 @@ def approve_proposal(
         "reason": final_reason,
         "proposal_file": proposal_path,
     }
+    if signing_key:
+        from rta.engine.budget.governance import sign_approval_entry
+        try:
+            app_entry["signature"] = sign_approval_entry(
+                app_entry,
+                signing_key_path=signing_key,
+                key_id=key_id,
+            )
+        except GovernanceError as exc:
+            raise StaFeedbackError(str(exc)) from exc
 
     approved_manifest["approvals"] = list(gov_check.approvals) + [app_entry]
     approved_manifest["revision_history"] = list(gov_check.revision_history) + [rev_entry]
@@ -749,6 +761,8 @@ def approve_proposal(
     updated["proposal_hash"] = prop_hash
     updated["approved_content_hash"] = new_content_hash
     updated["approved_revision"] = new_rev
+    if "signature" in app_entry:
+        updated["signature"] = app_entry["signature"]
     updated["proposed_manifest"] = approved_manifest
     if reason:
         updated["decision_reason"] = reason
