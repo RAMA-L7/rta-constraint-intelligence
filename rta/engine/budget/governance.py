@@ -1092,6 +1092,9 @@ def verify_budget_governance(
     fail_on_missing_owner: bool = False,
     fail_on_unapproved_change: bool = False,
     base_ref: str = "",
+    key_config: str = "",
+    public_key: str = "",
+    require_signatures: bool = False,
 ) -> Dict[str, Any]:
     """Verify CI governance invariants for a budget manifest.
 
@@ -1139,6 +1142,7 @@ def verify_budget_governance(
         and (base_gov is None or not base_gov.has_governance)
         and not require_approvals
         and not fail_on_missing_owner
+        and not require_signatures
     ):
         return {
             "schema_version": 1,
@@ -1477,6 +1481,19 @@ def verify_budget_governance(
                     )
                 )
 
+    # 6. Optional Ed25519 asymmetric approval signature verification
+    sig_info = _verify_approval_signatures(
+        manifest_path,
+        gov,
+        cur_rev=cur_rev,
+        cur_hash=cur_hash,
+        matching_current_approvals=matching_current_approvals,
+        key_config_path=key_config,
+        public_key_spec=public_key,
+        require_signatures=require_signatures,
+    )
+    findings.extend(sig_info["findings"])
+
     passed = len(findings) == 0
     return {
         "schema_version": 1,
@@ -1493,11 +1510,464 @@ def verify_budget_governance(
         "approved_by": gov.approved_by,
         "approved_at": gov.approved_at,
         "integrity_status": gov.integrity_status,
+        "signature_status": sig_info["status"],
+        "signature_details": sig_info["details"],
         "content_hash": gov.content_hash,
         "computed_content_hash": gov.computed_content_hash,
         "approvals_count": len(gov.approvals),
         "revision_history_count": len(gov.revision_history),
         "git_comparison": git_info,
+        "findings": findings,
+    }
+
+
+def build_approval_signing_payload(
+    *,
+    approver: str,
+    revision: int,
+    approved_at: str,
+    proposal_hash: str,
+    content_hash: str,
+) -> bytes:
+    """Build canonical UTF-8 JSON bytes signed by Ed25519 on approval."""
+    doc = {
+        "schema": "rta-budget-approval-v1",
+        "approver": str(approver or "").strip(),
+        "revision": int(revision),
+        "approved_at": str(approved_at or "").strip(),
+        "proposal_hash": _norm_sha256(proposal_hash),
+        "content_hash": _norm_sha256(content_hash),
+    }
+    return json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+
+
+def sign_approval_entry(
+    app_entry: Dict[str, Any],
+    *,
+    signing_key_path: str,
+    key_id: str = "",
+) -> Dict[str, Any]:
+    """Sign ``app_entry`` (binding proposal_hash + content_hash) with an Ed25519 key."""
+    import base64 as _b64
+    from rta.engine.budget.ed25519 import (
+        Ed25519Error,
+        encode_key_string,
+        parse_private_key_file,
+        sign_message,
+    )
+
+    try:
+        seed, pub, parsed_id = parse_private_key_file(signing_key_path)
+    except Ed25519Error as exc:
+        raise GovernanceError(f"[IOB-GOV-KEY] {exc}") from exc
+
+    payload = build_approval_signing_payload(
+        approver=str(app_entry.get("approver", "") or ""),
+        revision=int(app_entry.get("revision", 0) or 0),
+        approved_at=str(app_entry.get("approved_at", "") or ""),
+        proposal_hash=str(app_entry.get("proposal_hash", "") or ""),
+        content_hash=str(app_entry.get("content_hash", "") or ""),
+    )
+    sig_bytes = sign_message(seed, payload)
+    eff_key_id = (key_id or parsed_id or "").strip()
+    return {
+        "algorithm": "ed25519",
+        "key_id": eff_key_id,
+        "public_key": encode_key_string(pub),
+        "sig": _b64.b64encode(sig_bytes).decode("ascii"),
+        "signed_fields": ["schema", "approver", "revision", "approved_at", "proposal_hash", "content_hash"],
+    }
+
+
+def generate_governance_keypair_files(
+    output_path: str,
+    *,
+    public_out: str = "",
+    key_id: str = "",
+    approver: str = "",
+    update_key_config: str = "",
+) -> Dict[str, Any]:
+    """Generate an Ed25519 keypair file (and optional public key / repo config update)."""
+    import hashlib as _hl
+    from rta.engine.budget.ed25519 import encode_key_string, generate_keypair
+
+    seed, pub = generate_keypair()
+    pub_str = encode_key_string(pub)
+    priv_str = encode_key_string(seed)
+    kid = (key_id or "").strip() or ("ed25519-" + _hl.sha256(pub).hexdigest()[:12])
+
+    priv_doc = {
+        "schema_version": 1,
+        "algorithm": "ed25519",
+        "key_id": kid,
+        "approver": approver.strip(),
+        "public_key": pub_str,
+        "private_key": priv_str,
+    }
+    pub_doc = {
+        "schema_version": 1,
+        "algorithm": "ed25519",
+        "key_id": kid,
+        "approver": approver.strip(),
+        "public_key": pub_str,
+    }
+
+    try:
+        out_p = Path(output_path)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(priv_doc, indent=2) + "\n", encoding="utf-8")
+        if public_out:
+            pub_p = Path(public_out)
+            pub_p.parent.mkdir(parents=True, exist_ok=True)
+            pub_p.write_text(json.dumps(pub_doc, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        raise GovernanceError(f"cannot write generated key file: {exc}") from exc
+
+    if update_key_config:
+        cfg_p = Path(update_key_config)
+        if cfg_p.is_file():
+            try:
+                cfg = json.loads(cfg_p.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GovernanceError(f"cannot parse key config '{update_key_config}': {exc}") from exc
+        else:
+            cfg = {"schema_version": 1, "algorithm": "ed25519", "require_signatures": False, "default_key_id": "", "keys": {}}
+        keys_map = cfg.setdefault("keys", {})
+        entry_key = approver.strip() or kid
+        keys_map[entry_key] = {
+            "key_id": kid,
+            "algorithm": "ed25519",
+            "public_key": pub_str,
+            "approver": approver.strip(),
+        }
+        try:
+            cfg_p.parent.mkdir(parents=True, exist_ok=True)
+            cfg_p.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+        except OSError as exc:
+            raise GovernanceError(f"cannot update key config '{update_key_config}': {exc}") from exc
+
+    return {
+        "algorithm": "ed25519",
+        "key_id": kid,
+        "approver": approver.strip(),
+        "public_key": pub_str,
+        "private_key_file": output_path,
+        "public_key_file": public_out,
+        "updated_key_config": update_key_config,
+    }
+
+
+def _find_default_key_config(manifest_path: str) -> Optional[Path]:
+    cur = Path(manifest_path).resolve().parent
+    for parent in [cur, *cur.parents]:
+        cand = parent / ".rta" / "governance_keys.json"
+        if cand.is_file():
+            return cand
+        if (parent / ".git").exists():
+            break
+    return None
+
+
+def _resolve_key_config(
+    manifest_path: str,
+    *,
+    key_config_path: str = "",
+    public_key_spec: str = "",
+) -> Dict[str, Any]:
+    from rta.engine.budget.ed25519 import Ed25519Error, parse_public_key_spec
+
+    keys_by_approver: Dict[str, bytes] = {}
+    keys_by_id: Dict[str, bytes] = {}
+    default_key: Optional[bytes] = None
+    explicit_override: Optional[bytes] = None
+    require_sigs_cfg = False
+    source = ""
+
+    if public_key_spec:
+        try:
+            pub, kid = parse_public_key_spec(public_key_spec)
+        except Ed25519Error as exc:
+            raise GovernanceError(f"[IOB-GOV-KEY] {exc}") from exc
+        explicit_override = pub
+        default_key = pub
+        if kid:
+            keys_by_id[kid] = pub
+        source = f"--public-key ({public_key_spec})"
+
+    cfg_path: Optional[Path] = None
+    if key_config_path:
+        cfg_path = Path(key_config_path)
+        if not cfg_path.is_file():
+            raise GovernanceError(f"[IOB-GOV-KEY] key config file not found: '{key_config_path}'")
+    else:
+        cfg_path = _find_default_key_config(manifest_path)
+
+    if cfg_path is not None and cfg_path.is_file():
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise GovernanceError(f"[IOB-GOV-KEY] malformed key config '{cfg_path}': {exc}") from exc
+        if not isinstance(cfg, dict):
+            raise GovernanceError(f"[IOB-GOV-KEY] key config '{cfg_path}' must be a JSON object")
+        require_sigs_cfg = bool(cfg.get("require_signatures", False))
+        raw_keys = cfg.get("keys") or {}
+        if not isinstance(raw_keys, dict):
+            raise GovernanceError(f"[IOB-GOV-KEY] '{cfg_path}' keys field must be an object")
+        for kname, entry in raw_keys.items():
+            if isinstance(entry, str):
+                spec_str, eid, eapp = entry, "", kname
+            elif isinstance(entry, dict):
+                spec_str = str(entry.get("public_key", "") or "")
+                eid = str(entry.get("key_id", "") or "").strip()
+                eapp = str(entry.get("approver", "") or kname).strip()
+            else:
+                raise GovernanceError(f"[IOB-GOV-KEY] invalid key entry '{kname}' in '{cfg_path}'")
+            if not spec_str:
+                continue
+            try:
+                pub, parsed_id = parse_public_key_spec(spec_str)
+            except Ed25519Error as exc:
+                raise GovernanceError(f"[IOB-GOV-KEY] '{cfg_path}' key '{kname}': {exc}") from exc
+            if eapp:
+                keys_by_approver[eapp] = pub
+            eff_id = eid or parsed_id
+            if eff_id:
+                keys_by_id[eff_id] = pub
+            if cfg.get("default_key_id") and eff_id == str(cfg.get("default_key_id")) and default_key is None:
+                default_key = pub
+        if keys_by_approver and not source:
+            source = str(cfg_path)
+
+    configured = bool(explicit_override is not None or keys_by_approver or keys_by_id or default_key is not None)
+    return {
+        "configured": configured,
+        "require_signatures": require_sigs_cfg,
+        "keys_by_approver": keys_by_approver,
+        "keys_by_id": keys_by_id,
+        "default_key": default_key,
+        "explicit_override": explicit_override,
+        "source": source,
+    }
+
+
+def _verify_approval_signatures(
+    manifest_path: str,
+    gov: GovernanceReport,
+    *,
+    cur_rev: int,
+    cur_hash: str,
+    matching_current_approvals: List[Dict[str, Any]],
+    key_config_path: str = "",
+    public_key_spec: str = "",
+    require_signatures: bool = False,
+) -> Dict[str, Any]:
+    import base64 as _b64
+    from rta.engine.budget.ed25519 import (
+        Ed25519Error,
+        encode_key_string,
+        parse_public_key_spec,
+        verify_signature,
+    )
+
+    key_info = _resolve_key_config(
+        manifest_path,
+        key_config_path=key_config_path,
+        public_key_spec=public_key_spec,
+    )
+    must_sign = bool(require_signatures or key_info["require_signatures"])
+
+    # Collect target approvals: all current-revision approvals, plus latest approval when approved.
+    targets: List[Tuple[int, Dict[str, Any]]] = []
+    seen_ids = set()
+    for idx, app in enumerate(gov.approvals):
+        app_ch = _norm_sha256(app.get("content_hash", ""))
+        if (app_ch and app_ch == cur_hash) or (
+            idx == len(gov.approvals) - 1 and (gov.approval_status or "") == "approved"
+        ):
+            if idx not in seen_ids:
+                seen_ids.add(idx)
+                targets.append((idx, app))
+
+    if not key_info["configured"]:
+        if must_sign:
+            return {
+                "status": "FAILED",
+                "details": {"key_configured": False, "source": key_info["source"]},
+                "findings": [
+                    _finding_dict(
+                        code="IOB-GOV-SIG",
+                        file=manifest_path,
+                        field="approvals.signature",
+                        revision=cur_rev,
+                        expected="configured Ed25519 public key",
+                        actual="(missing key config)",
+                        message=(
+                            f"{manifest_path} rev {cur_rev}: signature enforcement requested but no Ed25519 "
+                            f"public key is configured in .rta/governance_keys.json or --public-key"
+                        ),
+                    )
+                ],
+            }
+        has_any_sig = any(isinstance(a.get("signature"), dict) and a.get("signature") for _, a in targets)
+        return {
+            "status": "UNVERIFIED_MISSING_KEY" if has_any_sig else "UNSIGNED_NO_KEY_CONFIGURED",
+            "details": {
+                "key_configured": False,
+                "signed_approvals": sum(1 for _, a in targets if isinstance(a.get("signature"), dict)),
+                "note": "No Ed25519 key configured; signature verification skipped cleanly.",
+            },
+            "findings": [],
+        }
+
+    findings: List[Dict[str, Any]] = []
+    verified_count = 0
+    for idx, app in targets:
+        approver = str(app.get("approver", "") or "").strip()
+        sig_obj = app.get("signature")
+        trusted_pub: Optional[bytes] = key_info["explicit_override"]
+        if trusted_pub is None:
+            trusted_pub = key_info["keys_by_approver"].get(approver)
+        if trusted_pub is None and isinstance(sig_obj, dict) and sig_obj.get("key_id"):
+            trusted_pub = key_info["keys_by_id"].get(str(sig_obj["key_id"]).strip())
+        if trusted_pub is None:
+            trusted_pub = key_info["default_key"]
+
+        if not isinstance(sig_obj, dict) or not sig_obj.get("sig"):
+            if must_sign or trusted_pub is not None:
+                findings.append(
+                    _finding_dict(
+                        code="IOB-GOV-SIG",
+                        file=manifest_path,
+                        field=f"approvals[{idx}].signature",
+                        revision=int(app.get("revision", cur_rev) or cur_rev),
+                        expected="valid Ed25519 signature",
+                        actual="(unsigned)",
+                        message=(
+                            f"{manifest_path}: approvals[{idx}] by '{approver}' is missing an Ed25519 signature "
+                            f"required by configured key ({key_info['source']})"
+                        ),
+                    )
+                )
+            continue
+
+        alg = str(sig_obj.get("algorithm", "") or "").lower()
+        if alg != "ed25519":
+            findings.append(
+                _finding_dict(
+                    code="IOB-GOV-SIG",
+                    file=manifest_path,
+                    field=f"approvals[{idx}].signature.algorithm",
+                    revision=int(app.get("revision", cur_rev) or cur_rev),
+                    expected="ed25519",
+                    actual=alg or "(missing)",
+                    message=f"{manifest_path}: unsupported approval signature algorithm '{alg}'",
+                )
+            )
+            continue
+
+        if trusted_pub is None:
+            if must_sign:
+                findings.append(
+                    _finding_dict(
+                        code="IOB-GOV-SIG",
+                        file=manifest_path,
+                        field=f"approvals[{idx}].signature.key_id",
+                        revision=int(app.get("revision", cur_rev) or cur_rev),
+                        expected="configured public key for approver/key_id",
+                        actual=str(sig_obj.get("key_id", "(none)")),
+                        message=f"{manifest_path}: no trusted Ed25519 key found for approver '{approver}'",
+                    )
+                )
+            continue
+
+        sig_pub_str = str(sig_obj.get("public_key", "") or "").strip()
+        if sig_pub_str:
+            try:
+                sig_pub, _ = parse_public_key_spec(sig_pub_str)
+            except Ed25519Error as exc:
+                findings.append(
+                    _finding_dict(
+                        code="IOB-GOV-SIG",
+                        file=manifest_path,
+                        field=f"approvals[{idx}].signature.public_key",
+                        revision=int(app.get("revision", cur_rev) or cur_rev),
+                        expected=encode_key_string(trusted_pub),
+                        actual=sig_pub_str,
+                        message=f"{manifest_path}: invalid signature public_key: {exc}",
+                    )
+                )
+                continue
+            if sig_pub != trusted_pub:
+                findings.append(
+                    _finding_dict(
+                        code="IOB-GOV-SIG",
+                        file=manifest_path,
+                        field=f"approvals[{idx}].signature.public_key",
+                        revision=int(app.get("revision", cur_rev) or cur_rev),
+                        expected=encode_key_string(trusted_pub),
+                        actual=encode_key_string(sig_pub),
+                        message=(
+                            f"{manifest_path}: approvals[{idx}] signature public_key does not match trusted "
+                            f"repository key for '{approver}'"
+                        ),
+                    )
+                )
+                continue
+
+        try:
+            sig_bytes = _b64.b64decode(str(sig_obj["sig"]).strip(), validate=True)
+        except Exception as exc:
+            findings.append(
+                _finding_dict(
+                    code="IOB-GOV-SIG",
+                    file=manifest_path,
+                    field=f"approvals[{idx}].signature.sig",
+                    revision=int(app.get("revision", cur_rev) or cur_rev),
+                    expected="valid 64-byte base64 Ed25519 signature",
+                    actual=str(sig_obj.get("sig", "")),
+                    message=f"{manifest_path}: malformed base64 signature on approvals[{idx}]: {exc}",
+                )
+            )
+            continue
+
+        payload = build_approval_signing_payload(
+            approver=approver,
+            revision=int(app.get("revision", cur_rev) or cur_rev),
+            approved_at=str(app.get("approved_at", "") or ""),
+            proposal_hash=str(app.get("proposal_hash", "") or ""),
+            content_hash=str(app.get("content_hash", "") or ""),
+        )
+        if not verify_signature(trusted_pub, payload, sig_bytes):
+            findings.append(
+                _finding_dict(
+                    code="IOB-GOV-SIG",
+                    file=manifest_path,
+                    field=f"approvals[{idx}].signature",
+                    revision=int(app.get("revision", cur_rev) or cur_rev),
+                    expected="valid Ed25519 signature over proposal_hash & content_hash",
+                    actual="verification_failed",
+                    message=(
+                        f"{manifest_path} rev {cur_rev}: Ed25519 signature verification failed on approvals[{idx}] "
+                        f"(proposal_hash={app.get('proposal_hash')}, content_hash={app.get('content_hash')})"
+                    ),
+                )
+            )
+        else:
+            verified_count += 1
+
+    if findings:
+        st = "FAILED"
+    elif verified_count > 0:
+        st = "VERIFIED"
+    else:
+        st = "UNSIGNED"
+    return {
+        "status": st,
+        "details": {
+            "key_configured": True,
+            "source": key_info["source"],
+            "verified_signatures": verified_count,
+        },
         "findings": findings,
     }
 
@@ -1511,7 +1981,8 @@ def format_verify_governance_text(rep: Dict[str, Any]) -> str:
         f"Required Approvers: {', '.join(rep.get('required_approvers') or []) or '(none)'}",
         f"  Revision: {rep.get('revision', 0)} | "
         f"Approval Status: {str(rep.get('approval_status', '')).upper()} | "
-        f"Integrity: {rep.get('integrity_status')}",
+        f"Integrity: {rep.get('integrity_status')}"
+        + (f" | Signature: {rep.get('signature_status')}" if rep.get("signature_status") else ""),
         f"  Content Hash: {rep.get('content_hash') or rep.get('computed_content_hash') or '(none)'}",
     ]
     git_cmp = rep.get("git_comparison") or {}

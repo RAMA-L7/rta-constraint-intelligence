@@ -852,3 +852,223 @@ class TestCiVerifyGovernance:
         assert app_cmp["git_comparison"]["changed"] is True
         assert app_cmp["git_comparison"]["change_count"] >= 1
 
+
+class TestAsymmetricApprovalSigning:
+    def test_rfc8032_ed25519_vectors(self):
+        from rta.engine.budget.ed25519 import derive_public_key, sign_message, verify_signature
+
+        # Official RFC 8032 Section 7.1 Test Vectors 1 & 2
+        vectors = [
+            (
+                bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"),
+                bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"),
+                b"",
+                bytes.fromhex(
+                    "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
+                    "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+                ),
+            ),
+            (
+                bytes.fromhex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"),
+                bytes.fromhex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"),
+                b"\x72",
+                bytes.fromhex(
+                    "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
+                    "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"
+                ),
+            ),
+        ]
+        for seed, expected_pub, msg, expected_sig in vectors:
+            pub = derive_public_key(seed)
+            assert pub == expected_pub
+            sig = sign_message(seed, msg)
+            assert sig == expected_sig
+            assert verify_signature(pub, msg, sig) is True
+            # Flip 1 bit -> fails cleanly
+            bad_msg = b"x" if not msg else bytes([msg[0] ^ 1])
+            assert verify_signature(pub, bad_msg, sig) is False
+
+    def test_valid_ed25519_signature_passes_and_tampered_payload_fails(self, tmp_path, capsys):
+        mpath, fb_path = _write_case(tmp_path)
+        _run_cli(
+            [
+                "budget", "owner", "set",
+                "--manifest", str(mpath),
+                "--owner", "soc-lead@example.com",
+                "--required-approvers", "timing-lead@example.com",
+                "--timestamp", "2026-12-10T00:00:00Z",
+            ],
+            capsys,
+        )
+
+        # Generate keypair and register public key into isolated repo config .rta/governance_keys.json
+        priv_key = tmp_path / "keys" / "timing_lead.priv.json"
+        pub_key = tmp_path / "keys" / "timing_lead.pub.json"
+        key_cfg = tmp_path / ".rta" / "governance_keys.json"
+        c_kg, out_kg, err_kg = _run_cli(
+            [
+                "budget", "keygen",
+                "--output", str(priv_key),
+                "--public-out", str(pub_key),
+                "--approver", "timing-lead@example.com",
+                "--key-id", "timing-lead-2026",
+                "--update-key-config", str(key_cfg),
+                "--format", "json",
+            ],
+            capsys,
+        )
+        assert c_kg == 0, err_kg
+        kg_info = json.loads(out_kg)
+        assert kg_info["algorithm"] == "ed25519"
+        assert kg_info["public_key"].startswith("ed25519:")
+
+        prop_path = tmp_path / "prop.json"
+        _run_cli(
+            ["budget", "update-from-sta", "--manifest", str(mpath), "--feedback", str(fb_path), "--output", str(prop_path)],
+            capsys,
+        )
+        c_app, out_app, err_app = _run_cli(
+            [
+                "budget", "approve",
+                "--proposal", str(prop_path),
+                "--confirm",
+                "--approver", "timing-lead@example.com",
+                "--signing-key", str(priv_key),
+                "--reason", "Signed approval",
+                "--timestamp", "2026-12-10T00:05:00Z",
+                "--format", "json",
+            ],
+            capsys,
+        )
+        assert c_app == 0, err_app
+        app_payload = json.loads(out_app)
+        assert app_payload["signature"]["algorithm"] == "ed25519"
+        assert app_payload["signature"]["key_id"] == "timing-lead-2026"
+
+        # 1. verify-governance passes with configured key config & --require-signatures
+        c_ok, out_ok, err_ok = _run_cli(
+            [
+                "budget", "verify-governance",
+                "--manifest", str(mpath),
+                "--require-approvals",
+                "--require-signatures",
+                "--format", "json",
+            ],
+            capsys,
+        )
+        assert c_ok == 0, err_ok
+        ver_ok = json.loads(out_ok)
+        assert ver_ok["status"] == "VERIFIED"
+        assert ver_ok["signature_status"] == "VERIFIED"
+
+        # Also passes via explicit --public-key
+        c_pk, out_pk, _ = _run_cli(
+            [
+                "budget", "verify-governance",
+                "--manifest", str(mpath),
+                "--public-key", str(pub_key),
+                "--require-signatures",
+                "--format", "json",
+            ],
+            capsys,
+        )
+        assert c_pk == 0
+        assert json.loads(out_pk)["signature_status"] == "VERIFIED"
+
+        # 2. Tamper budget delay AND attacker recomputes content_hash locally WITHOUT private key -> FAILS IOB-GOV-SIG
+        tampered = json.loads(mpath.read_text(encoding="utf-8"))
+        tampered["interfaces"][0]["scenarios"][0]["driver"]["output_delay_max_ns"] = 7.5
+        recomputed_h = compute_budget_content_hash(tampered)
+        tampered["content_hash"] = recomputed_h
+        tampered["approvals"][0]["content_hash"] = recomputed_h
+        tampered["revision_history"][1]["content_hash"] = recomputed_h
+        from rta.engine.budget.governance import compute_history_entry_hash
+        tampered["revision_history"][1]["entry_hash"] = compute_history_entry_hash(tampered["revision_history"][1])
+        mpath.write_text(json.dumps(tampered, indent=2), encoding="utf-8")
+
+        c_tamper, out_tamper, _ = _run_cli(
+            [
+                "budget", "verify-governance",
+                "--manifest", str(mpath),
+                "--require-approvals",
+                "--require-signatures",
+                "--format", "json",
+            ],
+            capsys,
+        )
+        assert c_tamper == 1
+        tamper_res = json.loads(out_tamper)
+        assert tamper_res["signature_status"] == "FAILED"
+        assert any(f["code"] == "IOB-GOV-SIG" for f in tamper_res["findings"])
+
+    def test_missing_key_degrades_cleanly_unless_require_signatures(self, tmp_path, capsys):
+        mpath, fb_path = _write_case(tmp_path)
+        _run_cli(
+            [
+                "budget", "owner", "set",
+                "--manifest", str(mpath),
+                "--owner", "soc-lead@example.com",
+                "--required-approvers", "timing-lead@example.com",
+                "--timestamp", "2026-12-10T00:00:00Z",
+            ],
+            capsys,
+        )
+        priv_key = tmp_path / "timing.priv.json"
+        _run_cli(
+            [
+                "budget", "keygen",
+                "--output", str(priv_key),
+                "--approver", "timing-lead@example.com",
+            ],
+            capsys,
+        )
+        prop_path = tmp_path / "prop.json"
+        _run_cli(
+            ["budget", "update-from-sta", "--manifest", str(mpath), "--feedback", str(fb_path), "--output", str(prop_path)],
+            capsys,
+        )
+        _run_cli(
+            [
+                "budget", "approve",
+                "--proposal", str(prop_path),
+                "--confirm",
+                "--approver", "timing-lead@example.com",
+                "--signing-key", str(priv_key),
+                "--timestamp", "2026-12-10T00:05:00Z",
+            ],
+            capsys,
+        )
+
+        # With NO key config present (.rta/governance_keys.json absent or empty) -> degrades cleanly (exit 0)
+        empty_cfg = tmp_path / "empty_keys.json"
+        empty_cfg.write_text(json.dumps({"schema_version": 1, "algorithm": "ed25519", "require_signatures": False, "keys": {}}), encoding="utf-8")
+
+        c_deg, out_deg, _ = _run_cli(
+            [
+                "budget", "verify-governance",
+                "--manifest", str(mpath),
+                "--key-config", str(empty_cfg),
+                "--require-approvals",
+                "--format", "json",
+            ],
+            capsys,
+        )
+        assert c_deg == 0
+        deg_res = json.loads(out_deg)
+        assert deg_res["status"] == "VERIFIED"
+        assert deg_res["signature_status"] == "UNVERIFIED_MISSING_KEY"
+
+        # Passing --require-signatures without any configured key -> fails (IOB-GOV-SIG)
+        c_req, out_req, _ = _run_cli(
+            [
+                "budget", "verify-governance",
+                "--manifest", str(mpath),
+                "--key-config", str(empty_cfg),
+                "--require-signatures",
+                "--format", "json",
+            ],
+            capsys,
+        )
+        assert c_req == 1
+        assert any(f["code"] == "IOB-GOV-SIG" for f in json.loads(out_req)["findings"])
+

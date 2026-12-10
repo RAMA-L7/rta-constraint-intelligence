@@ -1070,6 +1070,8 @@ def cmd_budget(args):
                 target_manifest_path=target_manifest,
                 proposal_path=proposal_path,
                 timestamp=getattr(args, "timestamp", "") or "",
+                signing_key=getattr(args, "signing_key", "") or "",
+                key_id=getattr(args, "key_id", "") or "",
             )
         except StaFeedbackError as e:
             fatal(f"budget approve: {e}", code=2)
@@ -1302,6 +1304,9 @@ def cmd_budget(args):
                 fail_on_missing_owner=bool(getattr(args, "fail_on_missing_owner", False)),
                 fail_on_unapproved_change=bool(getattr(args, "fail_on_unapproved_change", False)),
                 base_ref=getattr(args, "base_ref", "") or "",
+                key_config=getattr(args, "key_config", "") or "",
+                public_key=getattr(args, "public_key", "") or "",
+                require_signatures=bool(getattr(args, "require_signatures", False)),
             )
         except GovernanceError as e:
             fatal(f"budget verify-governance: {e}", code=2)
@@ -1313,6 +1318,34 @@ def cmd_budget(args):
             out.writeln(format_verify_governance_text(ver))
         out.flush()
         sys.exit(ver["exit_code"])
+
+    if action == "keygen":
+        from rta.engine.budget.governance import GovernanceError, generate_governance_keypair_files
+
+        priv_out = (getattr(args, "output", "") or getattr(args, "manifest_pos", "") or "").strip()
+        if not priv_out:
+            fatal("budget keygen: --output FILE is required for private signing key", code=2)
+        try:
+            res = generate_governance_keypair_files(
+                priv_out,
+                public_out=getattr(args, "public_out", "") or "",
+                key_id=getattr(args, "key_id", "") or "",
+                approver=getattr(args, "approver", "") or "",
+                update_key_config=getattr(args, "update_key_config", "") or "",
+            )
+        except GovernanceError as e:
+            fatal(f"budget keygen: {e}", code=2)
+
+        if getattr(args, "format", "text") == "json":
+            print(_json.dumps(res, indent=2))
+        else:
+            print(
+                f"Generated Ed25519 governance keypair:\n"
+                f"  key_id: {res['key_id']}\n"
+                f"  public_key: {res['public_key']}\n"
+                f"  private_key_file: {res['private_key_file']}"
+            )
+        sys.exit(0)
 
     manifest_flag = getattr(args, "manifest", "") or ""
     manifest_pos = getattr(args, "manifest_pos", "") or ""
@@ -2732,10 +2765,10 @@ def build_parser() -> argparse.ArgumentParser:
         choices=[
             "report", "cdc", "init-from-rtl", "update-from-sta",
             "approve", "reject", "owner", "history", "export-changes",
-            "verify-governance", "cross-check-rtl", "import-sta",
+            "verify-governance", "keygen", "cross-check-rtl", "import-sta",
         ],
         default=None,
-        help="Optional sub-action: report, cdc, init-from-rtl, update-from-sta, approve, reject, owner, history, export-changes, verify-governance, cross-check-rtl, import-sta",
+        help="Optional sub-action: report, cdc, init-from-rtl, update-from-sta, approve, reject, owner, history, export-changes, verify-governance, keygen, cross-check-rtl, import-sta",
     )
     p_budget.add_argument("manifest_pos", nargs="?", default="", metavar="MANIFEST",
                           help="Optional positional path to JSON/YAML I/O-budget manifest (or 'set'/'show' for 'owner')")
@@ -2781,6 +2814,19 @@ def build_parser() -> argparse.ArgumentParser:
                           help="Fail if changed vs --base-ref without new matching approval in 'budget verify-governance'")
     p_budget.add_argument("--base-ref", default="", metavar="GIT_REF",
                           help="Base Git ref/SHA for change comparison in 'budget verify-governance'")
+    p_budget.add_argument("--signing-key", default="", metavar="FILE",
+                          help="Optional Ed25519 private signing key JSON/PEM for 'budget approve'")
+    p_budget.add_argument("--key-id", default="", help="Optional key identifier for 'budget approve' / 'budget keygen'")
+    p_budget.add_argument("--public-key", default="", metavar="KEY_OR_FILE",
+                          help="Optional Ed25519 public key string or file for 'budget verify-governance'")
+    p_budget.add_argument("--key-config", default="", metavar="FILE",
+                          help="Optional governance key config JSON (defaults to .rta/governance_keys.json)")
+    p_budget.add_argument("--require-signatures", action="store_true",
+                          help="Require valid Ed25519 signatures on approvals in 'budget verify-governance'")
+    p_budget.add_argument("--public-out", default="", metavar="FILE",
+                          help="Optional output path for public key JSON in 'budget keygen'")
+    p_budget.add_argument("--update-key-config", default="", metavar="FILE",
+                          help="Register generated public key into repo key config JSON in 'budget keygen'")
     p_budget.add_argument("--seed", default="", metavar="FILE",
                           help="Optional seed I/O-budget JSON when running init-from-rtl")
     p_budget.add_argument("--format", "-f", choices=["text", "json", "csv", "html", "sarif"], default="text",
