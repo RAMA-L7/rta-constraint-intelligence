@@ -294,12 +294,6 @@ _r("SDC-053", "warning", "Missing Timing Exceptions in Some Corners",
    "Add the missing timing exceptions to all relevant corners.",
    "", "mmc")
 
-_r("SDC-054", "warning", "Derate Not Monotonically Ordered",
-   "Derate values are not monotonically ordered across PVT corners (e.g., worst has lower derate than typical).",
-   "Non-monotonic derate violates the corner ordering assumption — results from different corners cannot be compared.",
-   "Verify derate ordering: worst-case should be most conservative (highest cell_early, lowest cell_late).",
-   "https://www.ausdia.com/blog/7/taming-mmmc-mayhem/filter/0", "mmc")
-
 # ── Design-aware validation (SDC-055..059) — Phase 8 ─────────────────────────
 # These rules fire ONLY when an optional design context (Verilog netlist or
 # object inventory) is supplied alongside the SDC. In SDC-only mode they are

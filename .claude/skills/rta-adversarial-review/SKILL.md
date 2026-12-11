@@ -11,7 +11,7 @@ Assume the proposed change is incorrect or incomplete. Attack it. Find the failu
 
 - Review only. Do NOT modify any files.
 - Do NOT touch frozen contracts: engine, rule IDs, severities, parser, coverage/readiness/conflict math, diff/generator/converter semantics, CLI exit codes, API response shape, trust disclosures, validation sample, tests.
-- Protect the frozen validation product (`v1.5.8-validation`). No review may modify it.
+- Protect the frozen validation baseline (`v2.0.0`). No review may weaken it.
 - Do NOT weaken existing regression coverage.
 
 ## Attack surfaces — check each

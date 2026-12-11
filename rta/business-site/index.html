@@ -27,11 +27,11 @@
       <p class="eyebrow">Constraint Intelligence for Digital Design</p>
       <h1 id="hero-h" class="display-hero glow-hero">Ship timing constraints you can defend.</h1>
       <p class="brand-statement">Ṛta brings order to timing intent, transforming constraints into trusted engineering knowledge through deterministic precision.</p>
-      <p class="lede">Ṛta deterministically validates your SDC before signoff tooling ever sees it: <!-- METRICS:start:rule_count_raw -->119<!-- METRICS:end:rule_count_raw --> documented rules, netlist-aware object resolution, constraint coverage, interactions, readiness and CI quality gates. Offline, reproducible, and honest about exactly what it checked.</p>
+      <p class="lede">Ṛta deterministically validates your SDC before signoff tooling ever sees it: <!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> documented rules, netlist-aware object resolution, constraint coverage, interactions, readiness and CI quality gates. Offline, reproducible, and honest about exactly what it checked.</p>
       <div class="hero-ctas">
-        <a class="btn btn--primary btn--lg" href="https://rta-constraint-intelligence-294wudzqxdnhluyqk6eskp.streamlit.app/" target="_blank" rel="noopener">Launch the App <span class="mono">↗</span></a>
+        <a class="btn btn--primary btn--lg" href="#install">Install via pip <span class="mono">→</span></a>
         <a class="btn btn--outline btn--lg" href="#features">Explore the features</a>
-        <a class="btn btn--ghost btn--lg" href="#install">Install <span class="mono">pip install</span></a>
+        <a class="btn btn--ghost btn--lg" href="https://github.com/RAMA-L7/rta-constraint-intelligence/releases/latest" target="_blank" rel="noopener">Release <!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v --> <span class="mono">↗</span></a>
       </div>
       <div class="hero-trust">
         <span class="badge badge--success"><span class="sq"></span>Deterministic</span>
@@ -57,12 +57,12 @@
   <div class="container">
     <div class="stats-band">
       <div class="reveal">
-        <div class="stat-num"><!-- METRICS:start:rule_count_data_span --><span data-count="119">0</span><!-- METRICS:end:rule_count_data_span --></div>
+        <div class="stat-num"><!-- METRICS:start:rule_count_data_span --><span data-count="118">0</span><!-- METRICS:end:rule_count_data_span --></div>
         <div class="stat-label">Documented rules</div>
         <div class="stat-note">errors · warnings · advisories, SDC-001 → 157</div>
       </div>
       <div class="reveal reveal-delay-1">
-        <div class="stat-num"><!-- METRICS:start:test_count_data_span --><span data-count="930">0</span><!-- METRICS:end:test_count_data_span --></div>
+        <div class="stat-num"><!-- METRICS:start:test_count_data_span --><span data-count="939">0</span><!-- METRICS:end:test_count_data_span --></div>
         <div class="stat-label">Automated tests</div>
         <div class="stat-note">deterministic, adversarial, metamorphic</div>
       </div>
@@ -74,7 +74,7 @@
       <div class="reveal reveal-delay-3">
         <div class="stat-num"><!-- METRICS:start:version_split_span -->v2.0<span class="suffix">.0</span><!-- METRICS:end:version_split_span --></div>
         <div class="stat-label">Current release</div>
-        <div class="stat-note">MIT · Python <!-- METRICS:start:python_requirement -->>=3.10<!-- METRICS:end:python_requirement --> · PyPI</div>
+        <div class="stat-note">MIT · Python <!-- METRICS:start:python_requirement -->>=3.10<!-- METRICS:end:python_requirement --> · <!-- METRICS:start:release_status -->RC_READY_WITH_KNOWN_LIMITATIONS<!-- METRICS:end:release_status --></div>
       </div>
     </div>
   </div>
@@ -124,7 +124,7 @@
   <div class="container">
     <div class="section-head center">
       <p class="eyebrow">Features</p>
-      <h2 class="display-2 glow">One deterministic engine, sixteen capabilities</h2>
+      <h2 class="display-2 glow">One deterministic engine, seventeen capabilities</h2>
       <p class="lede">Every feature produces evidence: rule codes, object resolution, coverage and provenance. Click any card for the full story, then jump straight into the tool.</p>
     </div>
 
@@ -135,7 +135,7 @@
       <a class="card reveal" href="features/validation.html">
         <div class="card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 19 5v6c0 4.7-3 8-7 9-4-1-7-4.3-7-9V5Z"/><path d="m9 11.5 2 2 4-4"/></svg></div>
         <h3>SDC Validation</h3>
-        <p><!-- METRICS:start:rule_count_raw -->119<!-- METRICS:end:rule_count_raw --> documented rules with severity, evidence and source provenance on every finding.</p>
+        <p><!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> documented rules with severity, evidence and source provenance on every finding.</p>
         <div class="card-meta">SDC-001 → 157 · trust scope</div>
         <span class="go">→</span>
       </a>
@@ -247,7 +247,14 @@
         <div class="card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.6 2.9 8.4 7 10 4.1-1.6 7-5.4 7-10V6Z"/><path d="M8.5 9.5h2l-1 3h2"/></svg></div>
         <h3>Advanced Rules</h3>
         <p>Reset trees, CDC, DFT scan, derate methodology: SDC-150 through 157.</p>
-        <div class="card-meta">v1.5.x · signoff-grade</div>
+        <div class="card-meta"><!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v --> · signoff-grade</div>
+        <span class="go">→</span>
+      </a>
+      <a class="card reveal" href="features/budget.html">
+        <div class="card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6M7 17h4"/></svg></div>
+        <h3>Hierarchical I/O Budget</h3>
+        <p>MMMC boundary contracts, real-RTL wiring, CDC, STA feedback import and signed governance.</p>
+        <div class="card-meta">rta budget · <!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v --></div>
         <span class="go">→</span>
       </a>
     </div>
@@ -287,7 +294,7 @@
     </div>
     <figure class="plate reveal-scale">
       <img src="assets/img/plates/01-hero-identity-pipeline-v1.svg" alt="Diagram of the analysis pipeline: SDC input, the rule evaluation engine, the seven-dimension readiness verdict and the CI gate." loading="lazy" decoding="async" width="3840" height="2160">
-      <figcaption><span class="plate-tag">Deterministic analysis pipeline</span>The same input produces the same verdict on every run. SDC is normalized to a constraint IR, clocks are resolved, <!-- METRICS:start:rule_count_raw -->119<!-- METRICS:end:rule_count_raw --> rules are evaluated in order, and the result is one tier per dimension plus a CI gate verdict. No sampling, no model inference, no hidden state.</figcaption>
+      <figcaption><span class="plate-tag">Deterministic analysis pipeline</span>The same input produces the same verdict on every run. SDC is normalized to a constraint IR, clocks are resolved, <!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> rules are evaluated in order, and the result is one tier per dimension plus a CI gate verdict. No sampling, no model inference, no hidden state.</figcaption>
     </figure>
   </div>
 </section>
@@ -373,23 +380,23 @@
     <div class="grid-2" style="margin-top:var(--sp-5)">
       <div class="install-strip reveal-scale reveal-delay-1">
         <div class="install-head">
-          <span class="label">Workspace UI: interactive browser app</span>
-          <button class="install-copy" data-copy="https://rta-constraint-intelligence-294wudzqxdnhluyqk6eskp.streamlit.app/">Copy</button>
+          <span class="label">CLI Quickstart &amp; Reference Docs</span>
+          <button class="install-copy" data-copy="rta budget report --manifest croc_io_budget.json --format html -o budget.html">Copy</button>
         </div>
         <div class="install-body">
-          <span class="p"># the browser workspace covers:</span><br>
-          <span class="p"># Checker, Generator, Linter, Converter, Diff, Coverage,</span><br>
-          <span class="p"># Clock Relations, Rules and MMC</span>
+          <span class="c">→ <a href="https://github.com/RAMA-L7/rta-constraint-intelligence/blob/main/docs/GETTING_STARTED.md" target="_blank" rel="noopener">Getting Started walkthrough ↗</a></span><br>
+          <span class="p"># Covers block validation, netlist resolution,</span><br>
+          <span class="p"># SoC I/O budgeting, CDC, STA import and CI gates</span>
         </div>
       </div>
       <div class="install-strip reveal-scale reveal-delay-2">
         <div class="install-head">
-          <span class="label">Launch the hosted workspace</span>
-          <button class="install-copy" data-copy="https://rta-constraint-intelligence-294wudzqxdnhluyqk6eskp.streamlit.app/">Copy</button>
+          <span class="label">Releases, Changelog &amp; Governance</span>
+          <button class="install-copy" data-copy="rta budget verify-governance --manifest croc_io_budget.json">Copy</button>
         </div>
         <div class="install-body">
-          <span class="c">→ <a href="https://rta-constraint-intelligence-294wudzqxdnhluyqk6eskp.streamlit.app/" target="_blank" rel="noopener">Open the live Ṛta workspace ↗</a></span><br>
-          <span class="p"># the deployed app - same engine, no local setup</span>
+          <span class="c">→ <a href="https://github.com/RAMA-L7/rta-constraint-intelligence/releases/latest" target="_blank" rel="noopener">GitHub Releases (<!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v -->) ↗</a></span><br>
+          <span class="p"># Release artifacts, SARIF gates and upgrade notes</span>
         </div>
       </div>
     </div>
@@ -402,11 +409,11 @@
     <div class="cta-band reveal-scale">
       <p class="eyebrow" style="justify-content:center">Ready when you are</p>
       <h2 class="display-2 glow-pulse" style="max-width:24ch;margin:0 auto">Run your first constraint check in minutes</h2>
-      <p class="lede" style="max-width:52ch;margin:16px auto 28px">Install from PyPI, drop in an SDC, and see findings with rule, severity, evidence and source line, or open the hosted workspace and try it in the browser.</p>
+      <p class="lede" style="max-width:52ch;margin:16px auto 28px">Install from PyPI, drop in an SDC or hierarchical I/O budget manifest, and get deterministic findings with rule code, severity, evidence and source line.</p>
       <div class="hero-ctas" style="justify-content:center">
-        <a class="btn btn--primary btn--lg" href="https://rta-constraint-intelligence-294wudzqxdnhluyqk6eskp.streamlit.app/" target="_blank" rel="noopener">Launch the App <span class="mono">↗</span></a>
+        <a class="btn btn--primary btn--lg" href="https://github.com/RAMA-L7/rta-constraint-intelligence/tree/main/docs" target="_blank" rel="noopener">Read the Docs <span class="mono">↗</span></a>
         <a class="btn btn--outline btn--lg" href="#features">Browse features</a>
-        <a class="btn btn--ghost btn--lg" href="#install">View install options</a>
+        <a class="btn btn--ghost btn--lg" href="https://github.com/RAMA-L7/rta-constraint-intelligence/releases/latest" target="_blank" rel="noopener">Download Release <span class="mono">↗</span></a>
       </div>
     </div>
   </div>

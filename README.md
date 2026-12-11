@@ -27,7 +27,7 @@
 
 > **Scope & Honesty:** **READY ≠ STA signoff. Coverage ≠ correctness. Budget, CDC, Governance, and CI PASS ≠ timing closure or formal CDC signoff.** Ṛta validates SDC file intent, structural references, and contract provenance before PrimeTime/Tempus/OpenSTA — never instead of them.
 
-Backed by <!-- METRICS:start:test_count -->**930 pytest tests**<!-- METRICS:end:test_count --> in the core engine (`rta/tests/`, <!-- METRICS:start:repo_test_count_raw -->1771<!-- METRICS:end:repo_test_count_raw --> collected repository-wide), <!-- METRICS:start:rule_count -->119 Rules<!-- METRICS:end:rule_count --> (`SDC-*`/`CHG-*`), <!-- METRICS:start:golden_runner_count -->**9 golden runners**<!-- METRICS:end:golden_runner_count -->, and <!-- METRICS:start:benchmark_suites -->**42 benchmark suites**<!-- METRICS:end:benchmark_suites --> — synced from [`RELEASE_EVIDENCE.json`](rta/evidence/manifest/RELEASE_EVIDENCE.json).
+Backed by <!-- METRICS:start:test_count -->**939 pytest tests**<!-- METRICS:end:test_count --> in the core engine (`rta/tests/`, <!-- METRICS:start:repo_test_count_raw -->1780<!-- METRICS:end:repo_test_count_raw --> collected repository-wide), <!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count --> (`SDC-*`/`CHG-*`), <!-- METRICS:start:golden_runner_count -->**9 golden runners**<!-- METRICS:end:golden_runner_count -->, and <!-- METRICS:start:benchmark_suites -->**42 benchmark suites**<!-- METRICS:end:benchmark_suites --> — synced from [`RELEASE_EVIDENCE.json`](rta/evidence/manifest/RELEASE_EVIDENCE.json).
 
 ---
 
@@ -68,7 +68,7 @@ See [**Ṛta in 5 Minutes**](docs/features/README-15-five-minute-workflow.md) or
 | 5 | **Multi-Corner Manager (MMC)** | `rta corners` | [README-05-mmc](docs/features/README-05-mmc.md) |
 | 6 | **Constraint Coverage & Netlist Context** | `rta coverage`, `--netlist` | [README-06-coverage](docs/features/README-06-coverage.md) |
 | 7 | **Custom Rules Policy Engine** | `rta check --custom-rules` | [README-07-custom-rules](docs/features/README-07-custom-rules.md) |
-| 8 | **Rules Registry** (<!-- METRICS:start:rule_count_raw -->119<!-- METRICS:end:rule_count_raw --> `SDC-*`/`CHG-*` codes) | `rta rules` | [README-08-rules-registry](docs/features/README-08-rules-registry.md) |
+| 8 | **Rules Registry** (<!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> `SDC-*`/`CHG-*` codes) | `rta rules` | [README-08-rules-registry](docs/features/README-08-rules-registry.md) |
 | 9 | **Self-Contained HTML Signoff Reports** | `rta report` | [README-09-reports](docs/features/README-09-reports.md) |
 | 10 | **Workspace & Retired Streamlit UI** | `rta/workspace/`, `rta web` | [README-10-web-ui](docs/features/README-10-web-ui.md) |
 | 11 | **Linter, Converter & Batch Runner** | `rta lint`, `convert`, `batch` | [README-11-cli-user-guide](docs/features/README-11-cli-user-guide.md) |
@@ -82,10 +82,10 @@ See [**Ṛta in 5 Minutes**](docs/features/README-15-five-minute-workflow.md) or
 
 | Area | Resources |
 |---|---|
+| **Docs Hub & Onboarding** | [`docs/README.md`](docs/README.md) · [Getting Started](docs/GETTING_STARTED.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [`docs/features/`](docs/features/) (`README-01`..`19`) · [CLI Guide](docs/features/README-11-cli-user-guide.md) |
 | **Reference (Auto-Generated & Schemas)** | [`docs/reference/cli.md`](docs/reference/cli.md) · [`docs/reference/rules.md`](docs/reference/rules.md) · [`docs/reference/configuration.md`](docs/reference/configuration.md) · [`docs/reference/json-schema.md`](docs/reference/json-schema.md) |
-| **Guides & Onboarding** | [`docs/features/`](docs/features/) (`README-01`..`19`) · [CLI Guide](docs/features/README-11-cli-user-guide.md) · [Rule Authoring](docs/features/README-12-rule-authoring.md) · [Example Library](docs/features/README-13-example-library.md) |
-| **Release, Evidence & Audit** | [`CHANGELOG.md`](CHANGELOG.md) · [v2.0.0 Release Notes](docs/release/RELEASE_NOTES_v2.0.0.md) · [Release Checklist](docs/release/V2_BETA_RELEASE_CHECKLIST.md) · [`RELEASE_EVIDENCE.json`](rta/evidence/manifest/RELEASE_EVIDENCE.json) · [Docs Audit](docs/AUDIT.md) |
-| **Architecture & Contributing** | [Trust Model](rta/docs/rta/TRUST_MODEL.md) · [Operating System](rta/docs/company/OPERATING_SYSTEM.md) · [Benchmark Map](rta/docs/rta/BENCHMARK_EVIDENCE_MAP.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) |
+| **Release, Evidence & Archive** | [`CHANGELOG.md`](CHANGELOG.md) · [v2.0.0 Release Notes](docs/release/RELEASE_NOTES_v2.0.0.md) · [Release Checklist](docs/release/V2_BETA_RELEASE_CHECKLIST.md) · [`RELEASE_EVIDENCE.json`](rta/evidence/manifest/RELEASE_EVIDENCE.json) · [Docs Audit](docs/AUDIT.md) · [Historical Archive](docs/archive/) |
+| **Architecture & Contributing** | [Architecture](docs/ARCHITECTURE.md) · [Trust Model (Archived)](docs/archive/rta_docs/rta/TRUST_MODEL.md) · [Operating System](rta/docs/company/OPERATING_SYSTEM.md) · [Benchmark Map (Archived)](docs/archive/rta_docs/rta/BENCHMARK_EVIDENCE_MAP.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
 ---
 

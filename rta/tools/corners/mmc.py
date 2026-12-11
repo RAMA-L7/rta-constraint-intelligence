@@ -398,35 +398,6 @@ def check_sdc_multi(sdc_dict: Dict[str, str]) -> CheckResult:
                 merged.issues.append(Issue("warning", "SDC-053",
                     f'{key.replace("_", " ")} present in {name} ({cur_count}) but missing in {ref_name}.'))
 
-    # SDC-054: Derate values not monotonically ordered across PVT corners
-    # Extract derate values per corner and check ordering
-    derate_vals: Dict[str, Dict[str, float]] = {}
-    for name, parsed in parsed_corners.items():
-        for td in parsed['derate']:
-            m = re.search(r'(-early|-late)\s+(-cell_delay|-net_delay)\s+([\d.]+)', td)
-            if m:
-                key = f"{m.group(1)}_{m.group(2)}"
-                if name not in derate_vals:
-                    derate_vals[name] = {}
-                derate_vals[name][key] = float(m.group(3))
-
-    if derate_vals:
-        # Check that WORST-type corners have tighter (larger early, smaller late) derates
-        for dk in ['-early_cell_delay', '-late_cell_delay']:
-            values = [(n, derate_vals[n].get(dk, 0)) for n in corner_names if n in derate_vals and dk in derate_vals[n]]
-            if len(values) >= 2:
-                # For cell_early: worst corner should have highest value
-                # For cell_late: worst corner should have lowest value
-                for i in range(len(values)):
-                    for j in range(i + 1, len(values)):
-                        n_a, v_a = values[i]
-                        n_b, v_b = values[j]
-                        if abs(v_a - v_b) < 0.001:
-                            continue
-                        # Just flag if derate values are inverted (non-monotonic)
-                        # This is informational, not necessarily wrong
-                        pass  # Skip strict monotonic check — too many valid scenarios
-
     merged.stats = {
         "Corners checked": len(sdc_dict),
         **{f"Corners/{k}": len(v) for k, v in parsed_corners[corner_names[0]].items()},

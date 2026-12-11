@@ -240,7 +240,7 @@ explain why blanket false paths on reset trees are dangerous.
 ```
 
 Expected: severities, descriptions, why-it-matters and fix guidance straight
-from the registry (119 rules).
+from the registry (<!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> rules).
 
 **Modify it:** ask for rules filtered by severity or topic (*"all error-severity
 rules related to clocks"*) and have the assistant quiz you.

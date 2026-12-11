@@ -55,5 +55,5 @@ sleep 3
 curl -s -m 5 http://127.0.0.1:8512/api/health ; echo
 curl -s -m 5 http://127.0.0.1:8512/api/rules | head -c 60 ; echo
 kill $APIPID 2>/dev/null
-ls rta/website/assets/css/ | head -3
+ls rta/business-site/assets/css/ | head -3
 echo "=== DONE ==="

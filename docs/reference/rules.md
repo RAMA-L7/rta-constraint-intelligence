@@ -4,12 +4,12 @@
 
 > **DO-NOT-EDIT:** This file is auto-generated from `rta/engine/rules/rules_registry.py` by `scripts/docs/gen_rules_reference.py`. Run `python scripts/docs/gen_rules_reference.py` to regenerate; CI fails via `--check` if it drifts.
 
-Catalog of all <!-- METRICS:start:rule_count -->119 Rules<!-- METRICS:end:rule_count --> registered for <!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v -->. For SoC hierarchical I/O-budget, CDC, STA-adapter, and governance diagnostics (`IOB-*`), see [`README-19-budget.md`](../features/README-19-budget.md).
+Catalog of all <!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count --> registered for <!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v -->. For SoC hierarchical I/O-budget, CDC, STA-adapter, and governance diagnostics (`IOB-*`), see [`README-19-budget.md`](../features/README-19-budget.md).
 
 ## Breakdown by Severity & Module
 
-- **Severities:** `error` (15), `fatal` (6), `info` (45), `warning` (53)
-- **Modules:** `checker` (78), `clock_relations` (4), `constraint_diff` (21), `constraint_interactions` (4), `design_context` (5), `design_coverage` (3), `mmc` (4)
+- **Severities:** `error` (15), `fatal` (6), `info` (45), `warning` (52)
+- **Modules:** `checker` (78), `clock_relations` (4), `constraint_diff` (21), `constraint_interactions` (4), `design_context` (5), `design_coverage` (3), `mmc` (3)
 
 ## Registered Rules
 
@@ -78,7 +78,6 @@ Catalog of all <!-- METRICS:start:rule_count -->119 Rules<!-- METRICS:end:rule_c
 | `SDC-050` | `warning` | `mmc` | Clock names or definitions differ between PVT corners. |
 | `SDC-051` | `info` | `mmc` | Clock periods differ across corners (may be intentional for multi-mode). |
 | `SDC-053` | `warning` | `mmc` | A timing exception (false path, multicycle, etc.) exists in some corners but is missing in others. |
-| `SDC-054` | `warning` | `mmc` | Derate values are not monotonically ordered across PVT corners (e.g., worst has lower derate than typical). |
 | `SDC-055` | `error` | `design_context` | A get_ports/get_pins/get_cells/get_nets reference names an explicit object that does not exist in the supplied design context. |
 | `SDC-056` | `warning` | `design_context` | A wildcard collection (e.g. [get_ports debug_*]) matched nothing in the supplied design context. |
 | `SDC-057` | `error` | `design_context` | A get_pins/get_cells path references an instance parent that does not exist in the design hierarchy (e.g. u_core/u_nope/D where u_core/u_nope is absent). |

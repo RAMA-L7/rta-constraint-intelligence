@@ -5,12 +5,12 @@
   "release_status": "RC_READY_WITH_KNOWN_LIMITATIONS",
   "license": "MIT",
   "python_requirement": ">=3.10",
-  "test_count": 930,
+  "test_count": 939,
   "test_count_scope": "rta/tests/ (core engine unit & regression suite)",
   "test_files": 30,
   "test_files_detail": {
     "test_batch_runner.py": 7,
-    "test_branding.py": 53,
+    "test_branding.py": 62,
     "test_checker.py": 96,
     "test_cli.py": 56,
     "test_clock_relations.py": 15,
@@ -41,12 +41,12 @@
     "test_wildcard_analyzer.py": 26
   },
   "repo_test_counts": {
-    "engine_rta_tests": 930,
+    "engine_rta_tests": 939,
     "v2_and_integration_tests": 811,
     "evidence_benchmark_tests": 30,
-    "total": 1771
+    "total": 1780
   },
-  "rule_count": 119,
+  "rule_count": 118,
   "golden_runners": [
     "run_golden",
     "run_golden_semantic",

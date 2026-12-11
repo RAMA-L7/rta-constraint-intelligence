@@ -23,10 +23,10 @@ root_shims = [n for n in names if n.count('/') == 0 and n.endswith('.py')]
 print("root-level .py modules in wheel:", len(root_shims))
 print("  sample:", sorted(root_shims)[:8])
 for probe in ['rta/workspace/webui/index.html', 'rta/workspace/webui/assets/js/app.js',
-              'rta/website/index.html', 'rta/website/assets/css/site.css',
+              'rta/business-site/index.html', 'rta/business-site/assets/css/business.css',
               'rta/api/api_server.py', 'rta/cli/cli.py', 'rta/evidence/manifest/evidence.py']:
     print(("OK  " if probe in names else "MISS"), probe)
-missing = [p for p in ['rta/workspace/webui/index.html','rta/website/index.html'] if p not in names]
+missing = [p for p in ['rta/workspace/webui/index.html','rta/business-site/index.html'] if p not in names]
 print("MISSING STATIC:", missing if missing else "(none)")
 PYEOF
 

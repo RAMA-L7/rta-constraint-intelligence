@@ -19,8 +19,11 @@ graphify-out/
 Thumbs.db
 *.tmp
 
-# Local test virtualenvs (never commit)
+# Local test virtualenvs and build/capture artifacts (never commit)
 _v*
+dist_*/
+artifacts/
+evidence_capture/
 benchmarks/croc/
 benchmarks/croc_budget/demo_out/
 benchmarks/croc_budget/*.html

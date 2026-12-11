@@ -85,7 +85,7 @@ def test_test_file_count_matches_disk(manifest):
 
 
 def test_phase_count_matches_disk(manifest):
-    on_disk = len(list(evidence.EVIDENCE_DIR.glob("PHASE*.md")))
+    on_disk = len(list(evidence.PHASE_REPORTS_DIR.glob("PHASE*.md")))
     assert on_disk == manifest["phase_count"]
     assert on_disk == evidence.PHASE_COUNT
 
@@ -155,13 +155,17 @@ def test_readme_quotes_manifest_counts(manifest):
 
 
 def test_site_pages_quote_manifest_counts(manifest):
-    for page in ("index.html", "benchmarks.html", "release.html", "trust.html"):
-        text = _strip_html(_read(f"rta/website/{page}"))
-        assert f"{manifest['test_count']}/{manifest['test_count']}" in text, page
+    idx_text = _strip_html(_read("rta/business-site/index.html"))
+    js_text = _read("rta/business-site/assets/js/business.js")
+    assert f'data-count="{manifest["test_count"]}"' in _read("rta/business-site/index.html")
+    assert f'data-count="{manifest["rule_count"]}"' in _read("rta/business-site/index.html")
+    assert f'data-count="{manifest["benchmark_suites"]}"' in _read("rta/business-site/index.html")
+    assert f"{manifest['rule_count']} documented rules" in idx_text
+    assert str(manifest["test_count"]) in js_text
 
 
 def test_site_release_status_matches_manifest(manifest):
-    assert manifest["release_status"] in _read("rta/website/release.html")
+    assert manifest["release_status"] in _read("rta/business-site/index.html")
 
 
 def test_contributing_counts_updated(manifest):
@@ -172,37 +176,36 @@ def test_contributing_counts_updated(manifest):
 
 def test_no_stale_numbers_on_live_surfaces():
     stale = ("710/710", "691 pytest", "**311 tests**", "311 tests across 14")
-    for path in ("README.md", "rta/website/index.html", "rta/website/benchmarks.html",
-                 "rta/website/release.html", "rta/website/trust.html", "CONTRIBUTING.md",
-                 "rta/docs/product/HIGH_FIDELITY_PRODUCT_SPEC.md",
-                 "rta/docs/product/PRODUCT_EXPERIENCE_ARCHITECTURE.md",
-                 "rta/docs/product/PRODUCT_WEBSITE_DESIGN_DNA.md",
-                 "rta/docs/rta/BENCHMARK_EVIDENCE_MAP.md"):
+    for path in ("README.md", "rta/business-site/index.html", "CONTRIBUTING.md",
+                 "docs/archive/rta_docs/product/HIGH_FIDELITY_PRODUCT_SPEC.md",
+                 "docs/archive/rta_docs/product/PRODUCT_EXPERIENCE_ARCHITECTURE.md",
+                 "docs/archive/rta_docs/product/PRODUCT_WEBSITE_DESIGN_DNA.md",
+                 "docs/archive/rta_docs/rta/BENCHMARK_EVIDENCE_MAP.md"):
         text = _read(path)
         for phrase in stale:
             assert phrase not in text, f"{path} contains stale '{phrase}'"
 
 
 def test_product_docs_and_map_quote_manifest_counts(manifest):
-    spec = _read("rta/docs/product/HIGH_FIDELITY_PRODUCT_SPEC.md")
-    arch = _read("rta/docs/product/PRODUCT_EXPERIENCE_ARCHITECTURE.md")
-    dna = _read("rta/docs/product/PRODUCT_WEBSITE_DESIGN_DNA.md")
-    evmap = _read("rta/docs/rta/BENCHMARK_EVIDENCE_MAP.md")
+    arch_doc = _read("docs/ARCHITECTURE.md")
+    docs_index = _read("docs/README.md")
     n = str(manifest["test_count"])
     s = str(manifest["benchmark_suites"])
-    assert f"{n} pytest" in spec
-    assert f"{s}/{s}" in spec
-    assert f"**{n}/{n}**" in arch
-    assert f"{n} pytest tests" in arch
-    assert f"{n} / 9 / {s}" in dna
-    assert f"{n} passed" in evmap
-    assert f"{s}/{s}" in evmap
+    r = str(manifest["rule_count"])
+    assert n in arch_doc
+    assert s in arch_doc
+    assert f"{r} Rules" in docs_index
+    for archived in (
+        "docs/archive/rta_docs/product/HIGH_FIDELITY_PRODUCT_SPEC.md",
+        "docs/archive/rta_docs/product/PRODUCT_EXPERIENCE_ARCHITECTURE.md",
+        "docs/archive/rta_docs/product/PRODUCT_WEBSITE_DESIGN_DNA.md",
+        "docs/archive/rta_docs/rta/BENCHMARK_EVIDENCE_MAP.md",
+    ):
+        assert (ROOT / archived).is_file(), archived
 
 
 def test_tagline_consistent(manifest):
-    # The site header/footer is injected by site.js on every page; the home
-    # page <title> also carries the canonical tagline statically.
-    for path in ("README.md", "rta/website/index.html", "rta/website/assets/js/site.js"):
+    for path in ("README.md", "rta/business-site/index.html", "rta/business-site/assets/js/business.js"):
         text = _read(path)
         assert manifest["tagline"] in text, path
 

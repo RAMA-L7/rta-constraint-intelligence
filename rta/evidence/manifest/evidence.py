@@ -21,6 +21,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]  # repository root
 EVIDENCE_DIR = PROJECT_ROOT / "rta" / "evidence"
+PHASE_REPORTS_DIR = PROJECT_ROOT / "docs" / "archive" / "evidence"
 TESTS_DIR = PROJECT_ROOT / "rta" / "tests"
 MANIFEST_PATH = EVIDENCE_DIR / "manifest" / "RELEASE_EVIDENCE.json"
 
@@ -83,8 +84,8 @@ def test_files() -> list[str]:
 
 
 def phase_report_count() -> int:
-    """Number of PHASE*.md benchmark reports."""
-    return len(list(EVIDENCE_DIR.glob("PHASE*.md")))
+    """Number of archived PHASE*.md benchmark reports."""
+    return len(list(PHASE_REPORTS_DIR.glob("PHASE*.md")))
 
 
 def load_manifest() -> dict:

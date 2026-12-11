@@ -630,16 +630,6 @@
     "added_version": "1.0.0"
   },
   {
-    "code": "SDC-054",
-    "severity": "warning",
-    "name": "Derate Not Monotonically Ordered",
-    "description": "Derate values are not monotonically ordered across PVT corners (e.g., worst has lower derate than typical).",
-    "why_matters": "Non-monotonic derate violates the corner ordering assumption: results from different corners cannot be compared.",
-    "fix": "Verify derate ordering: worst-case should be most conservative (highest cell_early, lowest cell_late).",
-    "module": "mmc",
-    "added_version": "1.0.0"
-  },
-  {
     "code": "SDC-055",
     "severity": "error",
     "name": "Design Object Not Found",
