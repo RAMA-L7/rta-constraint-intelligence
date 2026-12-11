@@ -92,7 +92,7 @@ python rta/evidence/run_golden_semantic.py  # 9/9
 ## 6. Golden outcomes are machine-checked
 
 Every expected outcome above is asserted by the evidence runners and the
-`rta/tests` suite (<!-- METRICS:start:test_count_raw -->930<!-- METRICS:end:test_count_raw --> tests). If a fixture's behavior changes, the golden
+`rta/tests` suite (<!-- METRICS:start:test_count_raw -->939<!-- METRICS:end:test_count_raw --> tests). If a fixture's behavior changes, the golden
 runners fail — the library can't silently rot. Adding a new example: create
 the SDC (+netlist) under `rta/evidence/<category>/`, record the expected
 outcome in that category's `manifest.json`, and re-run `run_<category>.py`.

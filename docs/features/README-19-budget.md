@@ -6,7 +6,7 @@
 
 ## Scope & Architecture Separation
 
-`rta check` validates **block-level SDC files** against the **<!-- METRICS:start:rule_count_raw -->119<!-- METRICS:end:rule_count_raw --> registered `SDC-*`/`CHG-*` rules** in `rta/engine/rules/rules_registry.py`.  
+`rta check` validates **block-level SDC files** against the **<!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> registered `SDC-*`/`CHG-*` rules** in `rta/engine/rules/rules_registry.py`.  
 `rta budget` extends Ṛta to **SoC hierarchical block boundaries** across **60 `IOB-*` diagnostic/contract codes**:
 
 - **I/O-Budget Closure (`IOB-000..007`)**: verifies driver `set_output_delay` + interconnect delay + receiver `set_input_delay` + setup/hold margin against the clock period, and flags SDC-vs-manifest drift or missing port constraints.

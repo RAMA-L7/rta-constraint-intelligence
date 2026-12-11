@@ -66,7 +66,7 @@ class TestRulesRegistry:
 
     def test_get_rules_by_module_mmc(self):
         rules = get_rules_by_module("mmc")
-        assert len(rules) >= 4  # SDC-050..054
+        assert len(rules) >= 3  # SDC-050, SDC-051, SDC-053
 
     def test_get_rules_by_module_clock_relations(self):
         rules = get_rules_by_module("clock_relations")

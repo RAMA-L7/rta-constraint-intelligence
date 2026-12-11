@@ -10,7 +10,7 @@ Review a proposed Ṛta feature before any implementation. Ask the hard question
 ## Scope guard
 
 - Review only. Do NOT modify files, engine, API, CLI, UI, tests, fixtures, docs, or release artifacts.
-- Protect the frozen validation product (`v1.5.8-validation`) and the Plan A adoption loop: Validate → Diff → CI Gate → Report.
+- Protect the frozen validation baseline (`v2.0.0`) and the Plan A adoption loop: Validate → Diff → CI Gate → Report.
 - Do not review aesthetics. Do not propose AI features, SaaS, or unrelated expansion.
 
 ## Questions to answer

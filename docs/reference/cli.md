@@ -71,10 +71,11 @@ Examples:
 ## `rta check`
 
 ```text
-usage: rta check [-h] [--json] [--junit] [--output OUTPUT] [--verbose] [--custom-rules YAML]
-                 [--format {text,csv,markdown,sarif}] [--waivers FILE]
-                 [--netlist NETLIST | --netlist-manifest JSON] [--top TOP] [--save-baseline JSON]
-                 [--baseline JSON] [--gate {BLOCKERS_ONLY,NO_READINESS_REGRESSION,STRICT,CUSTOM}]
+usage: rta check [-h] [--json] [--junit] [--output OUTPUT] [--verbose]
+                 [--custom-rules YAML] [--format {text,csv,markdown,sarif}]
+                 [--waivers FILE] [--netlist NETLIST | --netlist-manifest JSON]
+                 [--top TOP] [--save-baseline JSON] [--baseline JSON]
+                 [--gate {BLOCKERS_ONLY,NO_READINESS_REGRESSION,STRICT,CUSTOM}]
                  [--gate-policy FILE]
                  file
 
@@ -93,30 +94,38 @@ options:
   --custom-rules YAML       Path to custom rules YAML file (repeatable)
   --format {text,csv,markdown,sarif}, -f {text,csv,markdown,sarif}
                             Output format (default: text)
-  --waivers FILE            Optional JSON/YAML waivers file keyed by deterministic finding ID
+  --waivers FILE            Optional JSON/YAML waivers file keyed by
+                            deterministic finding ID
   --netlist NETLIST, -n NETLIST
-                            Optional Verilog netlist for design-aware validation (SDC-055..059) and
-                            constraint coverage (SDC-064..066)
-  --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext inventory) for design-
-                            aware analysis
-  --top TOP                 Top module name (required if netlist has multiple candidates)
-  --save-baseline JSON      Write a machine-readable readiness snapshot to this JSON file
-  --baseline JSON           Compare against a previously saved readiness baseline snapshot
+                            Optional Verilog netlist for design-aware validation
+                            (SDC-055..059) and constraint coverage
+                            (SDC-064..066)
+  --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
+                            inventory) for design-aware analysis
+  --top TOP                 Top module name (required if netlist has multiple
+                            candidates)
+  --save-baseline JSON      Write a machine-readable readiness snapshot to this
+                            JSON file
+  --baseline JSON           Compare against a previously saved readiness
+                            baseline snapshot
   --gate {BLOCKERS_ONLY,NO_READINESS_REGRESSION,STRICT,CUSTOM}
-                            Opt-in CI quality gate. Exit codes: 0=pass, 1=gate failed, 2=invalid
-                            input, 3=engine failure. Never enabled by default.
-  --gate-policy FILE        Declarative CUSTOM policy file (JSON or YAML) — required when --gate
-                            CUSTOM. Policies are inert data: they select which existing diff
-                            evidence fails the gate.
+                            Opt-in CI quality gate. Exit codes: 0=pass, 1=gate
+                            failed, 2=invalid input, 3=engine failure. Never
+                            enabled by default.
+  --gate-policy FILE        Declarative CUSTOM policy file (JSON or YAML) —
+                            required when --gate CUSTOM. Policies are inert
+                            data: they select which existing diff evidence fails
+                            the gate.
 ```
 
 ## `rta generate`
 
 ```text
-usage: rta generate [-h] [--design DESIGN] [--clock NAME=PERIOD[:PORT]] [--uncertainty UNCERTAINTY]
-                    [--sdc-version SDC_VERSION] [--operating-condition OPERATING_CONDITION]
-                    [--derate] [--ideal-reset] [--reset-port RESET_PORT] [--propagated] [--scan]
-                    [--scan-port SCAN_PORT] [--output OUTPUT]
+usage: rta generate [-h] [--design DESIGN] [--clock NAME=PERIOD[:PORT]]
+                    [--uncertainty UNCERTAINTY] [--sdc-version SDC_VERSION]
+                    [--operating-condition OPERATING_CONDITION] [--derate]
+                    [--ideal-reset] [--reset-port RESET_PORT] [--propagated]
+                    [--scan] [--scan-port SCAN_PORT] [--output OUTPUT]
 
 Generate a complete synthesis-ready SDC file from CLI parameters.
 
@@ -145,7 +154,8 @@ options:
 ## `rta diff`
 
 ```text
-usage: rta diff [-h] [--linked-v1 FILE] [--linked-v2 FILE] [--json] [--output OUTPUT] [--verbose]
+usage: rta diff [-h] [--linked-v1 FILE] [--linked-v2 FILE] [--json]
+                [--output OUTPUT] [--verbose]
                 v1 v2
 
 Detect hidden changes between SDC versions with semantic constraint comparison, TCL variable resolution, and wildcard drift detection.
@@ -185,22 +195,29 @@ options:
 
 ```text
 usage: rta budget [-h] [--manifest FILE] [--feedback FILE] [--sta-report FILE]
-                  [--sta-tool {auto,primetime,tempus,opensta,json}] [--interface INTERFACE]
-                  [--block BLOCK] [--mode MODE] [--corner CORNER] [--strict] [--proposal FILE]
-                  [--confirm] [--approver APPROVER] [--reviewer REVIEWER] [--reason REASON]
-                  [--owner OWNER] [--required-approvers LIST] [--timestamp TIMESTAMP]
-                  [--against FILE] [--from-revision FROM_REVISION] [--to-revision TO_REVISION]
-                  [--require-approvals] [--fail-on-missing-owner] [--fail-on-unapproved-change]
-                  [--base-ref GIT_REF] [--signing-key FILE] [--key-id KEY_ID]
-                  [--public-key KEY_OR_FILE] [--key-config FILE] [--require-signatures]
-                  [--public-out FILE] [--update-key-config FILE] [--seed FILE]
-                  [--format {text,json,csv,html,sarif}] [--generate-sdcs DIR] [--per-scenario]
-                  [--scenario SCENARIO] [--require-scenarios LIST] [--waivers FILE]
+                  [--sta-tool {auto,primetime,tempus,opensta,json}]
+                  [--interface INTERFACE] [--block BLOCK] [--mode MODE]
+                  [--corner CORNER] [--strict] [--proposal FILE] [--confirm]
+                  [--approver APPROVER] [--reviewer REVIEWER] [--reason REASON]
+                  [--owner OWNER] [--required-approvers LIST]
+                  [--timestamp TIMESTAMP] [--against FILE]
+                  [--from-revision FROM_REVISION] [--to-revision TO_REVISION]
+                  [--require-approvals] [--fail-on-missing-owner]
+                  [--fail-on-unapproved-change] [--base-ref GIT_REF]
+                  [--signing-key FILE] [--key-id KEY_ID]
+                  [--public-key KEY_OR_FILE] [--key-config FILE]
+                  [--require-signatures] [--public-out FILE]
+                  [--update-key-config FILE] [--seed FILE]
+                  [--format {text,json,csv,html,sarif}] [--generate-sdcs DIR]
+                  [--per-scenario] [--scenario SCENARIO]
+                  [--require-scenarios LIST] [--waivers FILE]
                   [--save-baseline JSON] [--baseline JSON]
-                  [--gate {BLOCKERS_ONLY,NO_REGRESSIONS,STRICT}] [--chip CHIP] [--include-timestamp]
-                  [--open] [--output OUTPUT] [--check-cdc] [--rtl-fileset JSON]
-                  [--tool {auto,surelog,verilator,primetime,tempus,opensta,json}] [--tool-bin PATH]
-                  [--cross-check-rtl] [--compare-manifest JSON]
+                  [--gate {BLOCKERS_ONLY,NO_REGRESSIONS,STRICT}] [--chip CHIP]
+                  [--include-timestamp] [--open] [--output OUTPUT] [--check-cdc]
+                  [--rtl-fileset JSON]
+                  [--tool {auto,surelog,verilator,primetime,tempus,opensta,json}]
+                  [--tool-bin PATH] [--cross-check-rtl]
+                  [--compare-manifest JSON]
                   [--netlist NETLIST | --netlist-manifest JSON] [--top TOP]
                   [{report,cdc,init-from-rtl,update-from-sta,approve,reject,owner,history,export-changes,verify-governance,keygen,cross-check-rtl,import-sta}]
                   [MANIFEST]
@@ -209,93 +226,122 @@ Verify block-to-block and block-to-pad I/O delay budgets across scenarios or syn
 
 positional arguments:
   {report,cdc,init-from-rtl,update-from-sta,approve,reject,owner,history,export-changes,verify-governance,keygen,cross-check-rtl,import-sta}
-                            Optional sub-action: report, cdc, init-from-rtl, update-from-sta,
-                            approve, reject, owner, history, export-changes, verify-governance,
-                            keygen, cross-check-rtl, import-sta
-  MANIFEST                  Optional positional path to JSON/YAML I/O-budget manifest (or
-                            'set'/'show' for 'owner')
+                            Optional sub-action: report, cdc, init-from-rtl,
+                            update-from-sta, approve, reject, owner, history,
+                            export-changes, verify-governance, keygen, cross-
+                            check-rtl, import-sta
+  MANIFEST                  Optional positional path to JSON/YAML I/O-budget
+                            manifest (or 'set'/'show' for 'owner')
 
 options:
   -h, --help                show this help message and exit
   --manifest FILE, -m FILE  Path to JSON/YAML I/O-budget manifest
-  --feedback FILE           Path to STA feedback JSON or raw PrimeTime/Tempus/OpenSTA timing report
-  --sta-report FILE         Repeatable path to PrimeTime, Tempus, or OpenSTA timing report for
-                            import-sta / update-from-sta
+  --feedback FILE           Path to STA feedback JSON or raw
+                            PrimeTime/Tempus/OpenSTA timing report
+  --sta-report FILE         Repeatable path to PrimeTime, Tempus, or OpenSTA
+                            timing report for import-sta / update-from-sta
   --sta-tool {auto,primetime,tempus,opensta,json}
-                            STA report format for import-sta / update-from-sta (default: auto)
-  --interface INTERFACE     Optional interface name filter/disambiguator for STA report import
-  --block BLOCK             Optional block name disambiguator for STA report import
-  --mode MODE               Optional mode override (functional/scan) for STA report import
-  --corner CORNER           Optional corner override (e.g. ss_slow, ff_fast) for STA report import
-  --strict                  Fail (exit 2) on any unmapped STA path or parse warning
-  --proposal FILE           Path to STA budget proposal JSON for approve, reject, or report
-  --confirm, --yes          Explicit confirmation required to apply approved budget revisions
+                            STA report format for import-sta / update-from-sta
+                            (default: auto)
+  --interface INTERFACE     Optional interface name filter/disambiguator for STA
+                            report import
+  --block BLOCK             Optional block name disambiguator for STA report
+                            import
+  --mode MODE               Optional mode override (functional/scan) for STA
+                            report import
+  --corner CORNER           Optional corner override (e.g. ss_slow, ff_fast) for
+                            STA report import
+  --strict                  Fail (exit 2) on any unmapped STA path or parse
+                            warning
+  --proposal FILE           Path to STA budget proposal JSON for approve,
+                            reject, or report
+  --confirm, --yes          Explicit confirmation required to apply approved
+                            budget revisions
   --approver APPROVER       Approver identifier for budget approve / owner set
   --reviewer REVIEWER       Reviewer identifier for budget reject
   --reason REASON           Approval/ownership note or required rejection reason
   --owner OWNER             Budget owner identifier for 'budget owner set'
   --required-approvers LIST, --approvers LIST
-                            Comma-separated required approver identifiers for 'budget owner set'
-  --timestamp TIMESTAMP     Optional ISO-8601 UTC timestamp for deterministic governance actions
-  --against FILE            Optional baseline manifest for 'budget export-changes' comparison
+                            Comma-separated required approver identifiers for
+                            'budget owner set'
+  --timestamp TIMESTAMP     Optional ISO-8601 UTC timestamp for deterministic
+                            governance actions
+  --against FILE            Optional baseline manifest for 'budget export-
+                            changes' comparison
   --from-revision FROM_REVISION
                             Starting revision filter for 'budget export-changes'
   --to-revision TO_REVISION
                             Ending revision filter for 'budget export-changes'
-  --require-approvals       Require approved status and matching approvals[] entry in 'budget
-                            verify-governance'
-  --fail-on-missing-owner   Fail if manifest lacks 'owner' in 'budget verify-governance'
-  --fail-on-unapproved-change
-                            Fail if changed vs --base-ref without new matching approval in 'budget
-                            verify-governance'
-  --base-ref GIT_REF        Base Git ref/SHA for change comparison in 'budget verify-governance'
-  --signing-key FILE        Optional Ed25519 private signing key JSON/PEM for 'budget approve'
-  --key-id KEY_ID           Optional key identifier for 'budget approve' / 'budget keygen'
-  --public-key KEY_OR_FILE  Optional Ed25519 public key string or file for 'budget verify-
+  --require-approvals       Require approved status and matching approvals[]
+                            entry in 'budget verify-governance'
+  --fail-on-missing-owner   Fail if manifest lacks 'owner' in 'budget verify-
                             governance'
+  --fail-on-unapproved-change
+                            Fail if changed vs --base-ref without new matching
+                            approval in 'budget verify-governance'
+  --base-ref GIT_REF        Base Git ref/SHA for change comparison in 'budget
+                            verify-governance'
+  --signing-key FILE        Optional Ed25519 private signing key JSON/PEM for
+                            'budget approve'
+  --key-id KEY_ID           Optional key identifier for 'budget approve' /
+                            'budget keygen'
+  --public-key KEY_OR_FILE  Optional Ed25519 public key string or file for
+                            'budget verify-governance'
   --key-config FILE         Optional governance key config JSON (defaults to
                             .rta/governance_keys.json)
-  --require-signatures      Require valid Ed25519 signatures on approvals in 'budget verify-
-                            governance'
-  --public-out FILE         Optional output path for public key JSON in 'budget keygen'
-  --update-key-config FILE  Register generated public key into repo key config JSON in 'budget
+  --require-signatures      Require valid Ed25519 signatures on approvals in
+                            'budget verify-governance'
+  --public-out FILE         Optional output path for public key JSON in 'budget
                             keygen'
-  --seed FILE               Optional seed I/O-budget JSON when running init-from-rtl
+  --update-key-config FILE  Register generated public key into repo key config
+                            JSON in 'budget keygen'
+  --seed FILE               Optional seed I/O-budget JSON when running init-
+                            from-rtl
   --format {text,json,csv,html,sarif}, -f {text,json,csv,html,sarif}
                             Output format (default: text)
-  --generate-sdcs DIR       Synthesize clean block .sdc files from manifest into DIR
-  --per-scenario            With --generate-sdcs, emit per-scenario subdirectories and
-                            budget_manifest.json
+  --generate-sdcs DIR       Synthesize clean block .sdc files from manifest into
+                            DIR
+  --per-scenario            With --generate-sdcs, emit per-scenario
+                            subdirectories and budget_manifest.json
   --scenario SCENARIO       Filter budget evaluation to a single scenario name
-  --require-scenarios LIST  Comma-separated required scenarios or 'standard' for the 4-scenario
-                            matrix
+  --require-scenarios LIST  Comma-separated required scenarios or 'standard' for
+                            the 4-scenario matrix
   --waivers FILE            Optional JSON/YAML waivers file for budget findings
-  --save-baseline JSON      Write a deterministic budget baseline snapshot to JSON
+  --save-baseline JSON      Write a deterministic budget baseline snapshot to
+                            JSON
   --baseline JSON           Compare against a saved budget baseline snapshot
   --gate {BLOCKERS_ONLY,NO_REGRESSIONS,STRICT}
-                            CI regression gate for I/O budgets (exit 0=pass, 1=fail, 2=invalid)
-  --chip CHIP               Optional chip/design name shown in HTML report header
-  --include-timestamp       Include UTC generation timestamp in HTML report header
-  --open                    Open generated HTML report in the default browser (requires --format
-                            html)
+                            CI regression gate for I/O budgets (exit 0=pass,
+                            1=fail, 2=invalid)
+  --chip CHIP               Optional chip/design name shown in HTML report
+                            header
+  --include-timestamp       Include UTC generation timestamp in HTML report
+                            header
+  --open                    Open generated HTML report in the default browser
+                            (requires --format html)
   --output OUTPUT, -o OUTPUT
                             Write output to file instead of stdout
-  --check-cdc               Run strict clock-domain and CDC-aware validation (clock relations,
-                            groups, async crossings, resets, scan mode)
-  --rtl-fileset JSON        Optional real RTL fileset manifest (SystemVerilog sources, includes,
-                            macros, parameters)
+  --check-cdc               Run strict clock-domain and CDC-aware validation
+                            (clock relations, groups, async crossings, resets,
+                            scan mode)
+  --rtl-fileset JSON        Optional real RTL fileset manifest (SystemVerilog
+                            sources, includes, macros, parameters)
   --tool {auto,surelog,verilator,primetime,tempus,opensta,json}
-                            Optional external RTL/STA tool selector (default: auto)
-  --tool-bin PATH           Explicit path to external surelog or verilator binary for cross-check-
-                            rtl
-  --cross-check-rtl         Include external RTL frontend cross-check section in budget report
-  --compare-manifest JSON   Optional modeled netlist manifest to diff against real elaborated RTL
+                            Optional external RTL/STA tool selector (default:
+                            auto)
+  --tool-bin PATH           Explicit path to external surelog or verilator
+                            binary for cross-check-rtl
+  --cross-check-rtl         Include external RTL frontend cross-check section in
+                            budget report
+  --compare-manifest JSON   Optional modeled netlist manifest to diff against
+                            real elaborated RTL
   --netlist NETLIST, -n NETLIST
-                            Optional Verilog netlist to validate budget ports, pins, wildcards, and
-                            cross-block connectivity
-  --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext inventory) for design-
-                            aware analysis
-  --top TOP                 Top module name (required if netlist has multiple candidates)
+                            Optional Verilog netlist to validate budget ports,
+                            pins, wildcards, and cross-block connectivity
+  --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
+                            inventory) for design-aware analysis
+  --top TOP                 Top module name (required if netlist has multiple
+                            candidates)
 ```
 
 ## `rta analyze`
@@ -308,7 +354,8 @@ usage: rta analyze [-h] [--json] [--output OUTPUT] [--verbose]
 Deep analysis of SDC content such as clock relation inference and mismatch detection.
 
 positional arguments:
-  {clock-relations,all}     Type of analysis: clock-relations, or all (full E2E run)
+  {clock-relations,all}     Type of analysis: clock-relations, or all (full E2E
+                            run)
   file                      SDC file to analyze
 
 options:
@@ -318,18 +365,19 @@ options:
                             Write output to file
   --verbose, -v             Show all clock pairs and definitions
   --netlist NETLIST, -n NETLIST
-                            Optional Verilog netlist — cross-checks clock source ports against real
-                            design objects
-  --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext inventory) for design-
-                            aware analysis
-  --top TOP                 Top module name (required if netlist has multiple candidates)
+                            Optional Verilog netlist — cross-checks clock source
+                            ports against real design objects
+  --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
+                            inventory) for design-aware analysis
+  --top TOP                 Top module name (required if netlist has multiple
+                            candidates)
 ```
 
 ## `rta rules`
 
 ```text
-usage: rta rules [-h] [--module MODULE] [--severity SEVERITY] [--search SEARCH] [--json]
-                 [--output OUTPUT]
+usage: rta rules [-h] [--module MODULE] [--severity SEVERITY] [--search SEARCH]
+                 [--json] [--output OUTPUT]
                  {list,show} [code]
 
 Search, list, and inspect all SDC-NNN, CHG-XXX-NNN rule codes with descriptions and engineering context.
@@ -341,8 +389,8 @@ positional arguments:
 options:
   -h, --help                show this help message and exit
   --module MODULE, -m MODULE
-                            Filter by module: checker, mmc, clock_relations, constraint_diff,
-                            design_context, design_coverage
+                            Filter by module: checker, mmc, clock_relations,
+                            constraint_diff, design_context, design_coverage
   --severity SEVERITY, -s SEVERITY
                             Filter by severity: error, warning, info, fatal
   --search SEARCH           Search text in code, name, description
@@ -360,7 +408,8 @@ Print the release notes for the latest versions of Ṛta, plus an upgrade hint i
 
 options:
   -h, --help  show this help message and exit
-  --all       Show the full changelog instead of the default 3 most recent releases
+  --all       Show the full changelog instead of the default 3 most recent
+              releases
 ```
 
 ## `rta web`
@@ -393,11 +442,13 @@ options:
   --output OUTPUT, -o OUTPUT
                             Write output to file
   --netlist NETLIST, -n NETLIST
-                            Optional Verilog netlist — design-aware port-level coverage
-                            (SDC-064..066) in addition to the category gap analysis
-  --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext inventory) for design-
-                            aware analysis
-  --top TOP                 Top module name (required if netlist has multiple candidates)
+                            Optional Verilog netlist — design-aware port-level
+                            coverage (SDC-064..066) in addition to the category
+                            gap analysis
+  --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
+                            inventory) for design-aware analysis
+  --top TOP                 Top module name (required if netlist has multiple
+                            candidates)
 ```
 
 ## `rta report`
@@ -423,7 +474,8 @@ options:
 
 ```text
 usage: rta report check [-h] [--verbose] [--output OUTPUT] [--baseline JSON]
-                        [--netlist NETLIST | --netlist-manifest JSON] [--top TOP]
+                        [--netlist NETLIST | --netlist-manifest JSON]
+                        [--top TOP]
                         [--gate {BLOCKERS_ONLY,NO_READINESS_REGRESSION,STRICT,CUSTOM}]
                         [--gate-policy FILE]
                         file
@@ -436,23 +488,27 @@ options:
   --verbose, -v             Include info-level items in report
   --output OUTPUT, -o OUTPUT
                             Output HTML file
-  --baseline JSON           Optional readiness baseline snapshot to include a Readiness Diff section
+  --baseline JSON           Optional readiness baseline snapshot to include a
+                            Readiness Diff section
   --netlist NETLIST, -n NETLIST
-                            Optional Verilog netlist — report includes design-aware findings
-                            (SDC-055..066)
-  --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext inventory) for design-
-                            aware analysis
-  --top TOP                 Top module name (required if netlist has multiple candidates)
+                            Optional Verilog netlist — report includes design-
+                            aware findings (SDC-055..066)
+  --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
+                            inventory) for design-aware analysis
+  --top TOP                 Top module name (required if netlist has multiple
+                            candidates)
   --gate {BLOCKERS_ONLY,NO_READINESS_REGRESSION,STRICT,CUSTOM}
-                            Optional CI gate verdict included in the report (requires --baseline)
-  --gate-policy FILE        Declarative CUSTOM policy file — required when --gate CUSTOM
+                            Optional CI gate verdict included in the report
+                            (requires --baseline)
+  --gate-policy FILE        Declarative CUSTOM policy file — required when
+                            --gate CUSTOM
 ```
 
 ### `rta report diff`
 
 ```text
-usage: rta report diff [-h] [--v1-name V1_NAME] [--v2-name V2_NAME] [--linked-v1 FILE]
-                       [--linked-v2 FILE] [--output OUTPUT]
+usage: rta report diff [-h] [--v1-name V1_NAME] [--v2-name V2_NAME]
+                       [--linked-v1 FILE] [--linked-v2 FILE] [--output OUTPUT]
                        v1 v2
 
 positional arguments:
@@ -566,7 +622,8 @@ options:
 ### `rta batch report`
 
 ```text
-usage: rta batch report [-h] [--output-dir OUTPUT_DIR] {check,coverage} directory
+usage: rta batch report [-h] [--output-dir OUTPUT_DIR]
+                        {check,coverage} directory
 
 positional arguments:
   {check,coverage}          Report type

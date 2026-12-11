@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hierarchical SoC I/O Budget (rta budget) | Ṛta</title>
+  <meta name="description" content="Deterministic hierarchical SoC I/O budgeting across MMMC corners, real SystemVerilog RTL connectivity, type-aware CDC, PrimeTime/Tempus/OpenSTA feedback, and tamper-evident SHA-256 + Ed25519 governance.">
+  <link rel="icon" href="../assets/img/rta-favicon.png">
+  <link rel="apple-touch-icon" href="../assets/img/rta-apple-touch.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/business.css">
+</head>
+<body>
+
+<div class="aurora" aria-hidden="true"></div>
+<header id="site-header"></header>
+
+<section class="hero" style="padding-top:140px;padding-bottom:var(--sp-7)" aria-label="Hierarchical SoC I/O Budget overview">
+  <div class="container">
+    <div class="section-head" style="margin-bottom:var(--sp-6)">
+      <p class="eyebrow">Feature · v2.0.0 Hierarchical I/O Budget</p>
+      <h1 class="display-hero glow-hero" style="font-size:clamp(2.2rem,4.5vw,3.4rem)">Close block boundaries before full-chip STA</h1>
+      <p class="lede" style="margin-top:20px">Define SoC driver/receiver timing contracts once, validate block SDCs across 4-corner MMMC scenarios, verify structural wiring against real SystemVerilog RTL, check type-aware CDC rules, import PrimeTime/Tempus/OpenSTA timing reports, and enforce signed budget governance in CI.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-label="Core capabilities">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">60 IOB-* diagnostics</p>
+      <h2 class="display-2 glow">One deterministic pipeline for SoC boundaries</h2>
+      <p class="lede" style="margin-top:16px">Every check is rule-based and offline-capable with zero LLM inference in the validation or approval path.</p>
+    </div>
+    <div class="grid-3">
+      <div class="panel reveal">
+        <div class="chip-row" style="margin-bottom:10px"><span class="badge badge--success"><span class="sq"></span>IOB-001..007</span></div>
+        <h3 class="display-3" style="margin-bottom:8px">Closure &amp; MMMC Matrix</h3>
+        <p style="color:var(--text-secondary);margin:0">Verifies setup and hold closure across <code>functional_ss_slow</code>, <code>functional_ff_fast</code>, <code>scan_ss_slow</code>, and <code>scan_ff_fast</code>, flags SDC drift, and generates per-scenario block SDCs.</p>
+      </div>
+      <div class="panel reveal reveal-delay-1">
+        <div class="chip-row" style="margin-bottom:10px"><span class="badge badge--accent"><span class="sq"></span>IOB-RTL / NET / CMP</span></div>
+        <h3 class="display-3" style="margin-bottom:8px">Real-RTL Connectivity</h3>
+        <p style="color:var(--text-secondary);margin:0">Elaborates SystemVerilog filesets (verified on PULP Croc), checks bus ranges and port directions, and optionally cross-checks against external Surelog or Verilator.</p>
+      </div>
+      <div class="panel reveal reveal-delay-2">
+        <div class="chip-row" style="margin-bottom:10px"><span class="badge badge--info"><span class="sq"></span>IOB-CDC-001..006</span></div>
+        <h3 class="display-3" style="margin-bottom:8px">Type-Aware CDC</h3>
+        <p style="color:var(--text-secondary);margin:0">Validates <code>control</code>, <code>data</code>, <code>quasi_static</code>, <code>reset</code>, <code>scan</code>, <code>source_synchronous</code>, and <code>custom</code> crossings without noisy false-positive synchronizer rules.</p>
+      </div>
+      <div class="panel reveal">
+        <div class="chip-row" style="margin-bottom:10px"><span class="badge badge--warning"><span class="sq"></span>IOB-STA-*</span></div>
+        <h3 class="display-3" style="margin-bottom:8px">STA Report Adapters</h3>
+        <p style="color:var(--text-secondary);margin:0">Imports Synopsys PrimeTime, Cadence Tempus, and OpenSTA reports into budget proposals with utilization, worst path, slack delta, and strict unmapped-path checks.</p>
+      </div>
+      <div class="panel reveal reveal-delay-1">
+        <div class="chip-row" style="margin-bottom:10px"><span class="badge badge--success"><span class="sq"></span>IOB-GOV-* · Ed25519</span></div>
+        <h3 class="display-3" style="margin-bottom:8px">Signed Governance</h3>
+        <p style="color:var(--text-secondary);margin:0">Tracks owners, SHA-256 content &amp; revision chains, optional RFC 8032 Ed25519 approval signatures, and Git-aware PR gates via <code>verify-governance</code>.</p>
+      </div>
+      <div class="panel reveal reveal-delay-2">
+        <div class="chip-row" style="margin-bottom:10px"><span class="badge badge--info"><span class="sq"></span>HTML · CSV · SARIF</span></div>
+        <h3 class="display-3" style="margin-bottom:8px">Audit-Ready Reports</h3>
+        <p style="color:var(--text-secondary);margin:0">Generates standalone offline HTML reports, CSV tables, JSON summaries, and SARIF 2.1.0 artifacts for code-scanning dashboards.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section--alt" aria-label="Try rta budget">
+  <div class="container">
+    <div class="section-head center">
+      <p class="eyebrow">Try it</p>
+      <h2 class="display-2 glow">Run the Croc governance &amp; budget workflow</h2>
+    </div>
+    <div class="install-strip reveal-scale">
+      <div class="install-head">
+        <span class="label">Hierarchical I/O-budget commands</span>
+        <button class="install-copy" data-copy="rta budget report --manifest croc_io_budget.json --format html -o budget.html">Copy</button>
+      </div>
+      <div class="install-body">
+        <span class="p">$ </span><span class="c">rta budget report --manifest croc_io_budget.json --format html -o budget.html</span><br>
+        <span class="p">$ </span><span class="c">rta budget import-sta --manifest croc_io_budget.json --feedback pt.rpt --strict --output sta.json</span><br>
+        <span class="p">$ </span><span class="c">rta budget verify-governance --manifest croc_io_budget.json --require-approvals</span>
+      </div>
+    </div>
+    <div style="margin-top:20px" class="callout callout--info"><span class="co-icon">!</span><span><b>Signoff boundary:</b> Budget, CDC, and governance PASS verdicts validate constraint contracts and change integrity — they do not replace vendor STA or CDC signoff.</span></div>
+    <div class="hero-ctas" style="justify-content:center;margin-top:28px">
+      <a class="btn btn--primary btn--lg" href="../index.html#install">Install via pip <span class="mono">→</span></a>
+      <a class="btn btn--outline btn--lg" href="https://github.com/RAMA-L7/rta-constraint-intelligence/blob/main/docs/features/README-19-budget.md" target="_blank" rel="noopener">Read Budget Docs <span class="mono">↗</span></a>
+      <a class="btn btn--ghost btn--lg" href="../index.html#features">All features</a>
+    </div>
+  </div>
+</section>
+
+<footer id="site-footer"></footer>
+
+<script src="../assets/js/business.js"></script>
+</body>
+</html>

@@ -45,7 +45,6 @@ Inspired by [Ausdia's analysis of MMMC complexity](https://www.ausdia.com/blog/7
 | SDC-050 | Clock names differ between corners | warning |
 | SDC-051 | Clock periods differ (may be intentional) | info |
 | SDC-053 | Timing exceptions missing in some corners | warning |
-| SDC-054 | Derate values not monotonically ordered | warning |
 
 ---
 

@@ -23,7 +23,7 @@ from support_boundary import (
     STANDARD_UNRECOGNIZED, NETLIST_COLLECTION_FNS, TCL_EXECUTION_REQUIRED,
 )
 
-OUT = ROOT / "rta" / "evidence" / "support_matrix.md"
+OUT = ROOT / "docs" / "archive" / "evidence" / "support_matrix.md"
 
 
 def classify(cmd: str) -> str:

@@ -19,7 +19,7 @@ Review Python code changes for the SDC Tools project. Focus on:
 
 ## Project Structure
 
-- `checker.py` — SDC validation (40+ rules), `check_sdc()`
+- `checker.py` — SDC validation (118 rules), `check_sdc()`
 - `generator.py` — SDC generation from parameters, `generate_sdc()`
 - `constraint_diff.py` — Semantic SDC diff, `analyze_constraint_changes()`
 - `clock_relations.py` — Clock relation analysis, `analyze_clock_relations()`
@@ -34,7 +34,8 @@ Review Python code changes for the SDC Tools project. Focus on:
 - `batch_runner.py` — Batch processing, `batch_check()`
 - `tcl_resolver.py` — TCL variable resolution
 - `wildcard_analyzer.py` — Wildcard pattern risk analysis
-- `cli.py` — CLI interface (12 commands)
+- `cli.py` — CLI interface (14 commands, plus `rta budget` sub-actions)
+- `io_budget.py` — v2.0 hierarchical SoC I/O-budget, CDC, RTL & governance CLI engine
 - `legacy/streamlit/app.py` — preserved Streamlit web UI (retired from launch path)
 - `legacy/streamlit/ui/` — preserved Streamlit tab modules
 

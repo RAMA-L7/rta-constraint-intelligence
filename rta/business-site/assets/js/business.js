@@ -24,11 +24,12 @@
   /* ── Live product facts (keep in sync with rta/evidence/manifest) ─────── */
   var FACTS = {
     version: /* METRICS:start:version_js_str */"2.0.0"/* METRICS:end:version_js_str */,
-    rules: /* METRICS:start:rule_count_raw */119/* METRICS:end:rule_count_raw */,
-    tests: /* METRICS:start:test_count_raw */930/* METRICS:end:test_count_raw */,
+    rules: /* METRICS:start:rule_count_raw */118/* METRICS:end:rule_count_raw */,
+    tests: /* METRICS:start:test_count_raw */939/* METRICS:end:test_count_raw */,
     suites: /* METRICS:start:benchmark_suites_raw */42/* METRICS:end:benchmark_suites_raw */,
     runners: /* METRICS:start:golden_runner_count_raw */9/* METRICS:end:golden_runner_count_raw */,
-    app: "https://rta-constraint-intelligence-294wudzqxdnhluyqk6eskp.streamlit.app/",
+    app: "https://github.com/RAMA-L7/rta-constraint-intelligence/releases/latest",
+    docs: "https://github.com/RAMA-L7/rta-constraint-intelligence/tree/main/docs",
   };
 
   /* ── Shared nav / footer ───────────────────────────────────────────────── */
@@ -56,12 +57,14 @@
       ["Diff", "features/diff.html"],
       ["Batch", "features/batch.html"],
       ["Corners / MMC", "features/corners.html"],
+      ["I/O Budget", "features/budget.html"],
     ]],
     ["Resources", [
       ["Rules Reference", "features/rules.html"],
       ["Advanced Rules", "features/advanced-rules.html"],
       ["GitHub", "https://github.com/RAMA-L7/rta-constraint-intelligence"],
-      ["Docs", "https://github.com/RAMA-L7/rta-constraint-intelligence/tree/main/rta/docs"],
+      ["Releases", "https://github.com/RAMA-L7/rta-constraint-intelligence/releases/latest"],
+      ["Docs", "https://github.com/RAMA-L7/rta-constraint-intelligence/tree/main/docs"],
     ]],
   ];
 
@@ -82,7 +85,7 @@
       + '<a class="brand" href="' + rel("index.html") + '" aria-label="Ṛta home" title="Ṛta">' + brandImg() + "</a>"
       + '<button class="nav-burger" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav-links">☰</button>'
       + '<nav class="nav-links" id="nav-links">' + links
-      + '<a class="btn btn--primary btn--sm nav-cta" href="' + FACTS.app + '" target="_blank" rel="noopener">Launch App ↗</a>'
+      + '<a class="btn btn--primary btn--sm nav-cta" href="' + FACTS.docs + '" target="_blank" rel="noopener">Docs &amp; CLI ↗</a>'
       + "</nav></div></div>";
     var burger = el.querySelector(".nav-burger");
     var navLinks = el.querySelector(".nav-links");

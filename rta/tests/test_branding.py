@@ -40,7 +40,7 @@ class TestVisibleBrand:
         assert "rta check design.sdc" in readme
 
     def test_website_brand(self):
-        idx = _read("rta/website/index.html")
+        idx = _read("rta/business-site/index.html")
         assert f"<title>{BRAND}" in idx
         assert BRAND in idx
 
@@ -112,9 +112,10 @@ class TestLegacyNamesRemoved:
     SURFACES = (
         ["README.md", "cli.py", "reporter.py", "generator.py",
          "rta/workspace/webui/index.html",
-         "rta/website/index.html", "rta/website/assets/js/site.js",
-         "rta/docs/rta/BRAND_FOUNDATION.md", "rta/docs/rta/PRODUCT_TAXONOMY.md"]
-        + [f"rta/website/capabilities/{f}" for f in os.listdir("rta/website/capabilities") if f.endswith(".html")]
+         "rta/business-site/index.html", "rta/business-site/assets/js/business.js",
+         "docs/archive/rta_docs/rta/BRAND_FOUNDATION.md",
+         "docs/archive/rta_docs/rta/PRODUCT_TAXONOMY.md"]
+        + [f"rta/business-site/features/{f}" for f in os.listdir("rta/business-site/features") if f.endswith(".html")]
         + [f"legacy/streamlit/ui/{f}" for f in os.listdir("legacy/streamlit/ui") if f.endswith(".py")]
         + [f"rta/workspace/webui/assets/js/{f}" for f in os.listdir("rta/workspace/webui/assets/js") if f.endswith(".js")]
         + [f"rta/docs/features/{f}" for f in os.listdir("rta/docs/features") if f.endswith(".md")]

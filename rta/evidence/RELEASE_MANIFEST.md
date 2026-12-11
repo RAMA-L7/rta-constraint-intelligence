@@ -1,6 +1,6 @@
 # Ṛta — Historical Release Audit Snapshot (`v1.3.0`) & Live Manifest Pointer
 
-> **Current Release Evidence SSOT:** `rta/evidence/manifest/RELEASE_EVIDENCE.json` (**<!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v -->** · <!-- METRICS:start:test_count_raw -->930<!-- METRICS:end:test_count_raw --> engine tests · <!-- METRICS:start:rule_count_raw -->119<!-- METRICS:end:rule_count_raw --> rules · <!-- METRICS:start:golden_runner_count_raw -->9<!-- METRICS:end:golden_runner_count_raw --> golden runners · <!-- METRICS:start:benchmark_suites_raw -->42<!-- METRICS:end:benchmark_suites_raw --> benchmark suites, verified <!-- METRICS:start:evidence_updated -->2026-12-11<!-- METRICS:end:evidence_updated -->).  
+> **Current Release Evidence SSOT:** `rta/evidence/manifest/RELEASE_EVIDENCE.json` (**<!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v -->** · <!-- METRICS:start:test_count_raw -->939<!-- METRICS:end:test_count_raw --> engine tests · <!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> rules · <!-- METRICS:start:golden_runner_count_raw -->9<!-- METRICS:end:golden_runner_count_raw --> golden runners · <!-- METRICS:start:benchmark_suites_raw -->42<!-- METRICS:end:benchmark_suites_raw --> benchmark suites, verified <!-- METRICS:start:evidence_updated -->2026-12-11<!-- METRICS:end:evidence_updated -->).  
 > The table below is the **historical Phase 14 archive** verified against **v1.3.0** (`2026-08-06`).
 
 This manifest records what was actually verified for this release candidate. It

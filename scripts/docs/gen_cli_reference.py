@@ -30,7 +30,7 @@ class _DeterministicHelpFormatter(argparse.RawDescriptionHelpFormatter):
     """Fixed-width HelpFormatter so CI output never varies across terminal sizes."""
 
     def __init__(self, prog: str) -> None:
-        super().__init__(prog, indent_increment=2, max_help_position=28, width=100)
+        super().__init__(prog, indent_increment=2, max_help_position=28, width=80)
 
 
 def _normalize_help(parser: argparse.ArgumentParser, prog: str) -> str:
