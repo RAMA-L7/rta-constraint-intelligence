@@ -42,9 +42,9 @@
   },
   "repo_test_counts": {
     "engine_rta_tests": 930,
-    "v2_and_integration_tests": 809,
+    "v2_and_integration_tests": 811,
     "evidence_benchmark_tests": 30,
-    "total": 1769
+    "total": 1771
   },
   "rule_count": 119,
   "golden_runners": [

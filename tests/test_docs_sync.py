@@ -10,12 +10,35 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts" / "docs") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts" / "docs"))
 
+import gen_cli_reference  # noqa: E402
+import gen_rules_reference  # noqa: E402
 import sync_metrics  # noqa: E402
 
 
 def test_repo_synced_docs_in_sync():
     """All tracked docs/websites in SYNCED_TARGETS must match RELEASE_EVIDENCE.json."""
     assert sync_metrics.main(["--check"]) == 0
+
+
+def test_generated_cli_and_rules_references_up_to_date():
+    """Auto-generated docs/reference/{cli,rules}.md must match live code."""
+    assert gen_cli_reference.main(["--check"]) == 0
+    assert gen_rules_reference.main(["--check"]) == 0
+
+
+def test_generated_reference_check_fails_on_drift(tmp_path):
+    """Manual edits to generated reference files fail --check."""
+    cli_copy = tmp_path / "cli.md"
+    cli_copy.write_text("# stale\n", encoding="utf-8")
+    assert gen_cli_reference.main(["--output", str(cli_copy), "--check"]) == 1
+    assert gen_cli_reference.main(["--output", str(cli_copy)]) == 0
+    assert gen_cli_reference.main(["--output", str(cli_copy), "--check"]) == 0
+
+    rules_copy = tmp_path / "rules.md"
+    rules_copy.write_text("# stale\n", encoding="utf-8")
+    assert gen_rules_reference.main(["--output", str(rules_copy), "--check"]) == 1
+    assert gen_rules_reference.main(["--output", str(rules_copy)]) == 0
+    assert gen_rules_reference.main(["--output", str(rules_copy), "--check"]) == 0
 
 
 def test_sync_rewrites_drifted_markers(tmp_path):
