@@ -64,10 +64,12 @@ python -m pytest rta/tests/test_checker.py::TestCheckSdc::test_no_clock_creates_
 
 ### Test Coverage
 
-The project currently has **930 pytest tests** across 30 test files, verified
+The project currently has <!-- METRICS:start:test_count -->**930 pytest tests**<!-- METRICS:end:test_count --> across <!-- METRICS:start:test_files -->30 test files<!-- METRICS:end:test_files --> in
+`rta/tests/` (core engine suite), plus <!-- METRICS:start:v2_test_count_raw -->809<!-- METRICS:end:v2_test_count_raw --> v2/integration tests in `tests/` and
+<!-- METRICS:start:evidence_test_count_raw -->30<!-- METRICS:end:evidence_test_count_raw --> benchmark/evidence tests in `rta/evidence/` (**<!-- METRICS:start:repo_test_count_raw -->1769<!-- METRICS:end:repo_test_count_raw --> collected tests** across the full repository), verified
 by `python rta/evidence/build_evidence.py` and recorded in
-`rta/evidence/manifest/RELEASE_EVIDENCE.json`'s `test_files_detail` field
-(don't hand-count — that's exactly what went stale here last time).
+`rta/evidence/manifest/RELEASE_EVIDENCE.json`'s `test_files_detail` and
+`repo_test_counts` fields (don't hand-count — that's exactly what went stale here last time).
 
 ```bash
 python rta/evidence/build_evidence.py
@@ -168,7 +170,7 @@ rta-constraint-intelligence/
 │
 ├── CLI (cli.py)            # Command-line interface
 ├── Legacy UI (legacy/streamlit/)  # preserved Streamlit app + ui package
-├── Tests (tests/)          # 930 pytest tests
+├── Tests (rta/tests/, tests/, rta/evidence/) # see RELEASE_EVIDENCE.json
 └── Documentation (docs/)   # Feature documentation
 ```
 

@@ -36,7 +36,7 @@
       ["Platform", "platform.html"],
       ["Capabilities", "capabilities.html"],
       ["Benchmarks", "benchmarks.html"],
-      ["Release v1.3.0", "release.html"],
+      ["Release", "release.html"],
     ]],
     ["Engineering", [
       ["Trust Center", "trust.html"],
@@ -119,7 +119,7 @@
       +   cols
       + "</div>"
       + '<div class="footer-bottom">'
-      +   '<span>Ṛta v1.5.8 · RC_READY_WITH_KNOWN_LIMITATIONS</span>'
+      +   '<span>Ṛta · RC_READY_WITH_KNOWN_LIMITATIONS</span>'
       +   '<span>Validates SDC constraint quality — not an STA timing signoff tool.</span>'
       + "</div></div>";
   }

@@ -749,7 +749,7 @@ After each release:
 
 ### 27.2 Contribution workflow
 
-1. Read [CONTRIBUTING.md](../../CONTRIBUTING.md).
+1. Read [CONTRIBUTING.md](../../../CONTRIBUTING.md).
 2. Open an issue describing the change.
 3. Fork, create a feature branch, implement, test.
 4. Open a PR with the issue reference.

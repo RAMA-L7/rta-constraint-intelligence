@@ -120,3 +120,8 @@ jobs:
           python -c "from checker import check_sdc; print('checker OK')"
           python -c "from linter import lint_sdc; print('linter OK')"
           python -c "from converter import sdc_to_json; print('converter OK')"
+
+      - name: Verify documentation metric sync
+        run: |
+          python rta/evidence/build_evidence.py --check
+          python scripts/docs/sync_metrics.py --check

@@ -1,8 +1,8 @@
 # Ṛta CLI — Engineer's Guide to Every Feature
 
-> **Version:** 1.5.6 · **Command:** `rta` · **Platform:** Linux / macOS / Windows (Python ≥ 3.10)
+> **Version:** <!-- METRICS:start:version -->2.0.0<!-- METRICS:end:version --> · **Command:** `rta` · **Platform:** Linux / macOS / Windows (Python ≥ 3.10)
 
-This guide walks through **every feature** of Ṛta's command-line interface. Everything below was verified against the v1.5.6 release — the examples are real command output, not pseudocode.
+This guide walks through **every feature** of Ṛta's command-line interface (see `README.md` for `v2.0.0` `rta budget` subcommands). The examples below are real command output, not pseudocode.
 
 ---
 
@@ -15,7 +15,7 @@ pip install rta-constraint-intelligence
 ```
 
 ```bash
-rta --version          # Ṛta v1.5.6
+rta --version          # Ṛta current version (see RELEASE_EVIDENCE.json)
 ```
 
 > The Streamlit UI (section 14) is an optional extra: `pip install "rta-constraint-intelligence[web]"`.

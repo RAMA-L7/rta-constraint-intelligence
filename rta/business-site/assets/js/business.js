@@ -23,11 +23,11 @@
 
   /* ── Live product facts (keep in sync with rta/evidence/manifest) ─────── */
   var FACTS = {
-    version: "1.5.12",
-    rules: 119,
-    tests: 930,
-    suites: 42,
-    runners: 9,
+    version: /* METRICS:start:version_js_str */"2.0.0"/* METRICS:end:version_js_str */,
+    rules: /* METRICS:start:rule_count_raw */119/* METRICS:end:rule_count_raw */,
+    tests: /* METRICS:start:test_count_raw */930/* METRICS:end:test_count_raw */,
+    suites: /* METRICS:start:benchmark_suites_raw */42/* METRICS:end:benchmark_suites_raw */,
+    runners: /* METRICS:start:golden_runner_count_raw */9/* METRICS:end:golden_runner_count_raw */,
     app: "https://rta-constraint-intelligence-294wudzqxdnhluyqk6eskp.streamlit.app/",
   };
 

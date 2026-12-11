@@ -51,9 +51,27 @@ def collect_test_stats() -> tuple[int, dict[str, int]]:
     return total, dict(sorted(per_file.items()))
 
 
+def _collect_dir_count(rel_dir: str) -> int:
+    """Return pytest collected test count for ``rel_dir``."""
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    proc = subprocess.run(
+        [sys.executable, "-m", "pytest", rel_dir, "--collect-only", "-q"],
+        cwd=ROOT, capture_output=True, text=True, env=env,
+    )
+    out = proc.stdout + proc.stderr
+    match = re.search(r"(\d+)\s+test(?:s)? collected(?:,\s*(\d+)\s+errors?)?", out)
+    if not match or proc.returncode != 0 or int(match.group(2) or 0):
+        raise SystemExit(
+            f"pytest collection failed for {rel_dir}:\n{out[-2000:]}"
+        )
+    return int(match.group(1))
+
+
 def build_record() -> dict:
     """Recompute the full evidence record from live truth."""
     total, per_file = collect_test_stats()
+    v2_total = _collect_dir_count("tests/")
+    ev_total = _collect_dir_count("rta/evidence/")
     return {
         "product": evidence.PRODUCT,
         "tagline": evidence.TAGLINE,
@@ -62,8 +80,15 @@ def build_record() -> dict:
         "license": evidence.LICENSE,
         "python_requirement": ">=3.10",
         "test_count": total,
+        "test_count_scope": "rta/tests/ (core engine unit & regression suite)",
         "test_files": len(per_file),
         "test_files_detail": per_file,
+        "repo_test_counts": {
+            "engine_rta_tests": total,
+            "v2_and_integration_tests": v2_total,
+            "evidence_benchmark_tests": ev_total,
+            "total": total + v2_total + ev_total,
+        },
         "rule_count": evidence.rule_count(),
         "golden_runners": evidence.golden_runner_files(),
         "golden_runner_count": len(evidence.golden_runner_files()),
@@ -93,6 +118,11 @@ def main() -> int:
             mismatches.append(
                 "test_files_detail differs — add/remove/rename a test and regenerate "
                 "(python rta/evidence/build_evidence.py)")
+        if live["repo_test_counts"] != recorded.get("repo_test_counts"):
+            mismatches.append(
+                f"repo_test_counts: live={live['repo_test_counts']} "
+                f"manifest={recorded.get('repo_test_counts')}"
+            )
         if mismatches:
             print("EVIDENCE DRIFT:")
             for msg in mismatches:
