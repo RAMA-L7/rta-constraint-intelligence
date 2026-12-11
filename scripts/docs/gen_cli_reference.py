@@ -94,7 +94,8 @@ def build_cli_markdown() -> str:
                         nested_col = ", ".join(f"`{c}`" for c in act.choices)
                         break
             anchor = name.lower().replace(" ", "-")
-            lines.append(f"| [`{name}`](#rta-{anchor}) | {desc.replace('|', '\\|')} | {nested_col} |")
+            desc_esc = desc.replace("|", "\\|")
+            lines.append(f"| [`{name}`](#rta-{anchor}) | {desc_esc} | {nested_col} |")
 
         lines.extend(
             [
