@@ -28,7 +28,7 @@ The Rules Registry centralizes every rule code with:
 
 - **`Rule` dataclass** — code, severity, short_name, description, why_matters, fix, reference_url, module, added_version
 - **`RULES` dictionary** — code → Rule, populated by `_r()` helper
-- **Package-level `APP_VERSION`** — "1.2.0"
+- **Package-level `APP_VERSION`** — "<!-- METRICS:start:version -->2.0.0<!-- METRICS:end:version -->"
 - **4 lookup functions** — `get_all_rules()`, `get_rules_by_module()`, `get_rule()`, `get_rules_by_severity()`
 
 ### Rule Categories
@@ -67,7 +67,7 @@ The Rules Registry centralizes every rule code with:
 ```
 rules_registry.py
     │
-    ├── APP_VERSION = "1.2.0"
+    ├── APP_VERSION = "<!-- METRICS:start:version -->2.0.0<!-- METRICS:end:version -->"
     │
     ├── Rule dataclass (7 fields)
     │   ├── code, severity

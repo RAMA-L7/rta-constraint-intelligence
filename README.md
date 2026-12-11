@@ -3,7 +3,9 @@
 > **Ṛta brings order to timing intent, transforming constraints into trusted engineering knowledge through deterministic precision.**
 
 <p align="center">
+<!-- METRICS:start:version_badge -->
   <img src="https://img.shields.io/badge/Version-2.0.0-blue" alt="Version">
+<!-- METRICS:end:version_badge -->
   <img src="https://img.shields.io/badge/Python-3.10+-yellow" alt="Python">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-gray" alt="Platform">
@@ -43,7 +45,7 @@
 
 ## 🆕 What's New
 
-### v2.0.0 (General Availability)
+### v2.0.0 (General Availability — latest)
 
 - 🏛️ **Production-Ready v2 Platform** — promotes the deterministic Hierarchical SoC I/O-Budget Engine (`rta budget`), 4-corner MMMC matrix, SystemVerilog RTL + netlist connectivity validator, type-aware CDC validation (`rta budget cdc`), PrimeTime/Tempus/OpenSTA report adapters (`rta budget import-sta`), closed-loop STA proposal workflow (`update-from-sta`/`approve`/`reject`), optional Surelog/Verilator RTL cross-check, SHA-256 governance audit trails, and optional RFC 8032 Ed25519 approval signing (`rta budget keygen`, `--signing-key`) to General Availability (`2.0.0`).
 - ⚙️ **CI Reliability & Advisory macOS Workflow** — isolates GitHub hosted `macos-latest` (`arm64`) Python `3.11` runs into `.github/workflows/ci-macos.yml` (`continue-on-error: true`) so intermittent hosted macOS runner capacity queue delays never block required Ubuntu/Windows checks on `main`.
@@ -63,7 +65,7 @@
 - 📊 **Offline HTML, CSV & SARIF 2.1.0 Reports** — `--format html` (inline CSS, zero external requests), `--format csv`, `--format sarif` for both `check` and `budget`, OpenSTA/Yosys manifest exporters, structured `--waivers`, and sandboxed safe-Tcl preprocessing.
 - 🧪 **Reproducible PULP Croc End-to-End Demo** — run `python scripts/demo_croc_e2e.py` from real Croc RTL through CI gate.
 
-### 🧩 Multi-source MCP — 14 tools (committed on `feat/mcp-multi-source`)
+### 🧩 Multi-source MCP — 14 tools
 
 - 📚 **Six advisory context tools join the eight engine tools** — the MCP server now
   exposes **14 tools**. Next to `rta_analyze`, `rta_diff`, `rta_rules` and the rest
@@ -82,14 +84,14 @@
   role.
 - 🧱 **No new runtime dependencies** — stdlib `urllib`, `sqlite3`, `json`, `hashlib`;
   everything except the GitHub search works offline.
-- 📄 **Status:** committed on branch `feat/mcp-multi-source` (PR pending); the decision
+- 📄 **Status:** shipped in `v2.0.0`; the decision
   is recorded in [`ADR_001`](rta/docs/company/ADR_001_mcp_multi_source.md) as
   **Proposed**. Guide: [Multi-Source MCP](docs/features/README-18-mcp-multi-source.md).
   GitHub transport behaviour is covered by deterministic tests — live GitHub API
   behaviour has not yet been exercised. Known limits: corpus ranking is lexical (not
   semantic), and the store is single-machine and unencrypted.
 
-### v1.5.12 (latest)
+### v1.5.12
 
 - 🧭 **Context-Aware Constraint Analysis** — key findings now carry
   machine-readable relevant context (resolved clocks, canonical endpoints,
@@ -200,11 +202,11 @@ installed version is behind, it tells you the exact upgrade command.
 
 > ⚡ **In a hurry?** [**Ṛta in 5 minutes**](docs/features/README-15-five-minute-workflow.md) — from “I have an SDC” to “this regression is blocked in CI”, on a real shipped sample.
 >
-> 📖 **New to the CLI?** Read the complete [**Ṛta CLI User Guide — Every Feature**](docs/features/README-11-cli-user-guide.md): installation, all 12 commands, exit codes, CI gates, netlist-aware checks, and a tested workflow.
+> 📖 **New to the CLI?** Read the complete [**Ṛta CLI User Guide — Every Feature**](docs/features/README-11-cli-user-guide.md): installation, all 14 commands, exit codes, CI gates, netlist-aware checks, and a tested workflow.
 
-Ṛta ships with **930 pytest tests** across the engine, covering deterministic
+Ṛta ships with <!-- METRICS:start:test_count -->**930 pytest tests**<!-- METRICS:end:test_count --> across the engine, covering deterministic
 checks, netlist resolution, interactions, and readiness scoring — backed by
-**9 golden runners** and **42 benchmark suites**. All counts are recorded in
+<!-- METRICS:start:golden_runner_count -->**9 golden runners**<!-- METRICS:end:golden_runner_count --> and <!-- METRICS:start:benchmark_suites -->**42 benchmark suites**<!-- METRICS:end:benchmark_suites -->. All counts are recorded in
 `RELEASE_EVIDENCE.json` and regenerated via `python rta/evidence/build_evidence.py`.
 
 ### Docker
@@ -216,11 +218,11 @@ docker run -it rta check sample.sdc                # CLI
 
 ---
 
-## 📋 Feature Overview (119 Rules · 16 Major Features)
+## 📋 Feature Overview (<!-- METRICS:start:rule_count -->119 Rules<!-- METRICS:end:rule_count --> · 17 Major Features)
 
 | # | Feature | Module | CLI Command | Description |
 |---|---------|--------|-------------|-------------|
-| 1 | [**Checker / Validator**](docs/features/README-01-checker.md) | `rta/engine/rules/checker.py` | `rta check` | 119 semantic checks: errors, warnings, best practices |
+| 1 | [**Checker / Validator**](docs/features/README-01-checker.md) | `rta/engine/rules/checker.py` | `rta check` | <!-- METRICS:start:rule_count_checks -->119 semantic checks<!-- METRICS:end:rule_count_checks -->: errors, warnings, best practices |
 | 2 | [**Generator**](docs/features/README-02-generator.md) | `rta/engine/generate/generator.py` | `rta generate` | Generate a complete signoff-ready SDC from a structured spec |
 | 3 | **Netlist-Aware Cross-Checks** | `rta/engine/context/design_context.py`, `design_coverage.py` | `rta check --netlist` | Resolves get_ports/get_pins/get_cells against a real RTL or gate-level Verilog file via structural connectivity — not name-matching |
 | 4 | **Constraint Interactions** | `rta/engine/analysis/constraint_interactions.py` | — | Detects exact duplicates, silent overrides, and contradictory constraints |
@@ -233,9 +235,10 @@ docker run -it rta check sample.sdc                # CLI
 | 11 | [**Multi-Corner Manager (MMC)**](docs/features/README-05-mmc.md) | `rta/engine/corners/corner_manager.py` + `mmc.py` | `rta corners` | PVT corner presets, per-corner SDC generation, ZIP packaging |
 | 12 | [**Constraint Coverage Gap Analysis**](docs/features/README-06-coverage.md) | `rta/engine/analysis/design_coverage.py` | `rta coverage` | Category gap analysis, plus netlist-aware real-port coverage |
 | 13 | [**Custom Rules Engine**](docs/features/README-07-custom-rules.md) | `rta/engine/rules/custom_rules.py` | `rta check --custom-rules` | YAML-based project-specific validation policies |
-| 14 | [**Rules Registry**](docs/features/README-08-rules-registry.md) | `rta/engine/rules/rules_registry.py` | `rta rules` | Centralized documentation of all 119 rule codes |
+| 14 | [**Rules Registry**](docs/features/README-08-rules-registry.md) | `rta/engine/rules/rules_registry.py` | `rta rules` | Centralized documentation of all <!-- METRICS:start:rule_count_codes -->119 rule codes<!-- METRICS:end:rule_count_codes --> |
 | 15 | [**HTML Signoff Reports**](docs/features/README-09-reports.md) | `rta/engine/report/reporter.py` | `rta report` | Self-contained, zero-dependency HTML reports |
 | 16 | [**MCP Server**](docs/features/README-16-mcp-server.md) | `rta/api/mcp_server.py`, `rta/sources/` | `rta-mcp` | Use the engine from OpenCode / Claude / Cursor as native AI-assistant tools — **14 tools**: the 8 deterministic engine tools plus 6 **advisory context-source** tools (docs corpus, GitHub issues, SQLite store); see [Multi-Source MCP](docs/features/README-18-mcp-multi-source.md) |
+| 17 | [**Hierarchical I/O Budget, MMMC & CDC**](docs/features/README-19-budget.md) | `rta/engine/budget/` | `rta budget` | Block-boundary I/O delays, 4-corner MMMC scenarios, RTL/netlist checks, type-aware CDC validation, STA adapters & governance |
 
 Plus:
 - **Advanced constraint-intelligence rules (SDC-150…157)** — rationale linting, reset/CDC structural completeness, DFT/scan-mode coverage, and AOCV/POCV derate methodology (see [What's New](#-whats-new)).
@@ -683,7 +686,7 @@ rta coverage design.sdc --json            # for automation
 ## 📋 Rules Lookup
 
 ```bash
-rta rules list                             # all 119 rules
+rta rules list                             # list all registered rules
 rta rules list --severity error             # errors only
 rta rules list --search derate              # search by keyword
 rta rules show SDC-151                      # single rule details
@@ -785,14 +788,14 @@ rta-constraint-intelligence/    (clone dir)
 │
 ├── rta/ ────────────────────────────────── the package (pip-installable)
 │   ├── engine/                 # deterministic analysis core
-│   │   ├── rules/              # checker, rules_registry (119 codes), custom_rules
+│   │   ├── rules/              # checker, rules_registry (registered codes), custom_rules
 │   │   ├── context/            # design_context (netlist resolution)
 │   │   ├── analysis/           # interactions, readiness, clock_relations,
 │   │   │                       #   design_coverage, async_reset_check,
 │   │   │                       #   dft_scan_check, derate_methodology
 │   │   ├── diff/               # constraint_diff (semantic diff)
 │   │   ├── generate/ lint/ convert/ batch/ corners/ report/
-│   ├── cli/cli.py              # command-line interface (12 commands)
+│   ├── cli/cli.py              # command-line interface (14 commands)
 │   ├── api/                    # HTTP API server + MCP server (14 tools) + access control
 │   ├── sources/                # advisory MCP context sources (corpus, GitHub, store)
 │   ├── workspace/              # static web UI (active web surface)
@@ -800,7 +803,7 @@ rta-constraint-intelligence/    (clone dir)
 │   ├── evidence/               # release evidence, golden runners, benchmarks,
 │   │                           #   RELEASE_EVIDENCE.json
 │   ├── tools/                  # deploy_hf_space.py, report/, corners/, ...
-│   ├── tests/                  # 930 pytest tests
+│   ├── tests/                  # 930 pytest tests (see RELEASE_EVIDENCE.json)
 │   ├── examples/ docs/ knowledge/
 │   └── business-site/          # 🌐 marketing site (GitHub Pages)
 │

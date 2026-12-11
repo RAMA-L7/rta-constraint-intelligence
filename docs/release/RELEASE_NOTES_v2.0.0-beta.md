@@ -48,4 +48,4 @@ python scripts/demo_croc_e2e.py --out-dir benchmarks/croc_budget/demo_out
 - **Determinism:** two independent PULP Croc E2E runs (`34` artifacts each) verified path-normalized identical (`normalized diffs: []`)
 - **SARIF 2.1.0:** passing and failing SARIF reports validated via `jsonschema` against OASIS `sarif-schema-2.1.0.json`
 
-See [`docs/release/V2_BETA_RELEASE_CHECKLIST.md`](docs/release/V2_BETA_RELEASE_CHECKLIST.md) and [`CHANGELOG.md`](CHANGELOG.md) for full details.
+See [`V2_BETA_RELEASE_CHECKLIST.md`](V2_BETA_RELEASE_CHECKLIST.md) and [`CHANGELOG.md`](../../CHANGELOG.md) for full details.

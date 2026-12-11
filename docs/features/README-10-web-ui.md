@@ -75,7 +75,7 @@ The Streamlit web UI wraps all CLI features into a visual dashboard — no termi
 │  st.set_page_config(layout="wide")                   │
 │                                                      │
 │  Sidebar:                                            │
-│  ├── Version badge (SDC Tools v1.2.0)                │
+│  ├── Version badge (Ṛta legacy Streamlit UI)         │
 │  ├── "What's New" changelog                          │
 │  └── GitHub link                                     │
 │                                                      │

@@ -6,6 +6,7 @@
   "license": "MIT",
   "python_requirement": ">=3.10",
   "test_count": 930,
+  "test_count_scope": "rta/tests/ (core engine unit & regression suite)",
   "test_files": 30,
   "test_files_detail": {
     "test_batch_runner.py": 7,
@@ -39,6 +40,12 @@
     "test_test_drive_parity.py": 6,
     "test_wildcard_analyzer.py": 26
   },
+  "repo_test_counts": {
+    "engine_rta_tests": 930,
+    "v2_and_integration_tests": 809,
+    "evidence_benchmark_tests": 30,
+    "total": 1769
+  },
   "rule_count": 119,
   "golden_runners": [
     "run_golden",
@@ -54,5 +61,5 @@
   "golden_runner_count": 9,
   "benchmark_suites": 42,
   "phase_count": 15,
-  "evidence_updated": "2026-12-10"
+  "evidence_updated": "2026-12-11"
 }
