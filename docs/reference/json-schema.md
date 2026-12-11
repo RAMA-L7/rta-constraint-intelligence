@@ -91,5 +91,5 @@ Maintained at [`rta/evidence/manifest/RELEASE_EVIDENCE.json`](../../rta/evidence
 
 - `product`, `tagline`, `version`, `release_status`, `license`, `python_requirement`
 - `test_count` (<!-- METRICS:start:test_count_raw -->939<!-- METRICS:end:test_count_raw --> engine tests in `rta/tests/`), `test_count_scope`, `test_files` (<!-- METRICS:start:test_files_raw -->30<!-- METRICS:end:test_files_raw -->), `test_files_detail`
-- `repo_test_counts` (`engine_rta_tests`, `v2_and_integration_tests`, `evidence_benchmark_tests`, `total` = <!-- METRICS:start:repo_test_count_raw -->1780<!-- METRICS:end:repo_test_count_raw -->)
+- `repo_test_counts` (`engine_rta_tests`, `v2_and_integration_tests`, `evidence_benchmark_tests`, `total` = <!-- METRICS:start:repo_test_count_raw -->1788<!-- METRICS:end:repo_test_count_raw -->)
 - `rule_count` (<!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> `rules_registry.py` codes), `golden_runners[]`, `golden_runner_count` (<!-- METRICS:start:golden_runner_count_raw -->9<!-- METRICS:end:golden_runner_count_raw -->), `benchmark_suites` (<!-- METRICS:start:benchmark_suites_raw -->42<!-- METRICS:end:benchmark_suites_raw -->), `phase_count` (<!-- METRICS:start:phase_count -->15<!-- METRICS:end:phase_count -->), `evidence_updated` (<!-- METRICS:start:evidence_updated -->2026-12-11<!-- METRICS:end:evidence_updated -->).

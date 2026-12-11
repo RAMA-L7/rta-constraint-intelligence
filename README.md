@@ -27,7 +27,7 @@
 
 > **Scope & Honesty:** **READY ≠ STA signoff. Coverage ≠ correctness. Budget, CDC, Governance, and CI PASS ≠ timing closure or formal CDC signoff.** Ṛta validates SDC file intent, structural references, and contract provenance before PrimeTime/Tempus/OpenSTA — never instead of them.
 
-Backed by <!-- METRICS:start:test_count -->**939 pytest tests**<!-- METRICS:end:test_count --> in the core engine (`rta/tests/`, <!-- METRICS:start:repo_test_count_raw -->1780<!-- METRICS:end:repo_test_count_raw --> collected repository-wide), <!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count --> (`SDC-*`/`CHG-*`), <!-- METRICS:start:golden_runner_count -->**9 golden runners**<!-- METRICS:end:golden_runner_count -->, and <!-- METRICS:start:benchmark_suites -->**42 benchmark suites**<!-- METRICS:end:benchmark_suites --> — synced from [`RELEASE_EVIDENCE.json`](rta/evidence/manifest/RELEASE_EVIDENCE.json).
+Backed by <!-- METRICS:start:test_count -->**939 pytest tests**<!-- METRICS:end:test_count --> in the core engine (`rta/tests/`, <!-- METRICS:start:repo_test_count_raw -->1788<!-- METRICS:end:repo_test_count_raw --> collected repository-wide), <!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count --> (`SDC-*`/`CHG-*`), <!-- METRICS:start:golden_runner_count -->**9 golden runners**<!-- METRICS:end:golden_runner_count -->, and <!-- METRICS:start:benchmark_suites -->**42 benchmark suites**<!-- METRICS:end:benchmark_suites --> — synced from [`RELEASE_EVIDENCE.json`](rta/evidence/manifest/RELEASE_EVIDENCE.json).
 
 ---
 
