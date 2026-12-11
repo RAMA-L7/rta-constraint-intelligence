@@ -73,7 +73,7 @@ jobs:
           python cli.py check engineer_test_kit/14_baseline_gate/apb_uart.sdc \
             --netlist engineer_test_kit/14_baseline_gate/apb_uart_netlist.v \
             --top apb_uart_top \
-            --save-baseline engineer_test_kit/14_baseline_gate/baseline.json
+            --save-baseline "${{ runner.temp }}/baseline.json"
 
       - name: Run Ṛta CI gate (STRICT, real fixture)
         id: gate
@@ -82,7 +82,7 @@ jobs:
           sdc: engineer_test_kit/14_baseline_gate/apb_uart.sdc
           netlist: engineer_test_kit/14_baseline_gate/apb_uart_netlist.v
           top: apb_uart_top
-          baseline: engineer_test_kit/14_baseline_gate/baseline.json
+          baseline: ${{ runner.temp }}/baseline.json
           gate: STRICT
           install-source: local
 
