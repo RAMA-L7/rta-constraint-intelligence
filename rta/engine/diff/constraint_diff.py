@@ -339,7 +339,7 @@ def _match_constraints(
         v2_by_key.setdefault(key, []).append(idx)
 
     matched: List[Tuple[Constraint, Constraint]] = []
-    only_in_v1: List[Constraint] = []
+    unmatched_v1: List[Constraint] = []
     used_v2: set = set()
 
     for c1 in v1:
@@ -350,6 +350,34 @@ def _match_constraints(
                 del v2_by_key[key]
             used_v2.add(idx)
             matched.append((c1, v2[idx]))
+        else:
+            unmatched_v1.append(c1)
+
+    # Secondary pass for set_false_path: pair constraints that share at least
+    # one identical non-empty endpoint anchor so modified endpoints / added
+    # qualifiers emit CHG-FP-002 / CHG-WC-001 / CHG-WC-002 instead of remove+add.
+    fp_anchors = ('from', 'to', 'through', 'rise_from', 'rise_to', 'fall_from', 'fall_to')
+    only_in_v1: List[Constraint] = []
+    for c1 in unmatched_v1:
+        if c1.command_type != 'set_false_path':
+            only_in_v1.append(c1)
+            continue
+        best_idx = -1
+        best_score = 0
+        for idx, c2 in enumerate(v2):
+            if idx in used_v2 or c2.command_type != 'set_false_path':
+                continue
+            score = sum(
+                1
+                for k in fp_anchors
+                if c1.fields.get(k) and c1.fields.get(k) == c2.fields.get(k)
+            )
+            if score > best_score:
+                best_score = score
+                best_idx = idx
+        if best_idx >= 0:
+            used_v2.add(best_idx)
+            matched.append((c1, v2[best_idx]))
         else:
             only_in_v1.append(c1)
 
@@ -530,30 +558,38 @@ def classify_changes(
 
         # Apply specific rules per command type
         if cmd == 'set_false_path':
-            # Check if from/to was narrowed (wildcard change)
-            for key in ['from', 'to', 'through']:
+            emitted_fp = False
+            for key in ['from', 'to', 'through', 'rise_from', 'rise_to', 'fall_from', 'fall_to']:
                 f_v1 = c1.fields.get(key, '')
                 f_v2 = c2.fields.get(key, '')
-                if f_v1 and f_v2 and f_v1 != f_v2:
+                if f_v1 == f_v2:
+                    continue
+                if f_v1 and f_v2:
                     wc = compare_wildcards(str(f_v1), str(f_v2), cmd)
-                    if wc.change_type != "same":
-                        changes.append(ConstraintChange(
-                            rule=_RULES["CHG-WC-001"],
-                            constraint_type=cmd,
-                            v1_text=c1.raw_text, v2_text=c2.raw_text,
-                            v1_fields=c1.fields, v2_fields=c2.fields,
-                            category=c1.category,
-                            explanation=f"False path {key} changed: {f_v1} -> {f_v2}. {wc.risk_explanation}",
-                        ))
+                    if wc.change_type == "narrowed":
+                        rule = _RULES["CHG-WC-002"]
+                    elif wc.change_type != "same":
+                        rule = _RULES["CHG-WC-001"]
                     else:
-                        changes.append(ConstraintChange(
-                            rule=_RULES["CHG-FP-002"],
-                            constraint_type=cmd,
-                            v1_text=c1.raw_text, v2_text=c2.raw_text,
-                            v1_fields=c1.fields, v2_fields=c2.fields,
-                            category=c1.category,
-                            explanation=f"False path parameters changed: {', '.join(f'{k}: {v1}->{v2}' for k, v1, v2 in changed_fields)}",
-                        ))
+                        rule = _RULES["CHG-FP-002"]
+                    changes.append(ConstraintChange(
+                        rule=rule,
+                        constraint_type=cmd,
+                        v1_text=c1.raw_text, v2_text=c2.raw_text,
+                        v1_fields=c1.fields, v2_fields=c2.fields,
+                        category=c1.category,
+                        explanation=f"False path {key} changed: {f_v1} -> {f_v2}. {wc.risk_explanation}",
+                    ))
+                    emitted_fp = True
+            if not emitted_fp:
+                changes.append(ConstraintChange(
+                    rule=_RULES["CHG-FP-002"],
+                    constraint_type=cmd,
+                    v1_text=c1.raw_text, v2_text=c2.raw_text,
+                    v1_fields=c1.fields, v2_fields=c2.fields,
+                    category=c1.category,
+                    explanation=f"False path parameters changed: {', '.join(f'{k}: {v1}->{v2}' for k, v1, v2 in changed_fields)}",
+                ))
 
         elif cmd == 'set_multicycle_path':
             # Check for setup cycle decrease
