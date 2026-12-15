@@ -2,6 +2,22 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
+## [2.0.1] — 2026-12-15
+
+### Fixed — Evaluation Correctness, CLI Parity, BOM Tolerance & Bundled Demo
+
+- **Budget Summary Consistency (`rta/engine/budget/io_budget.py`, `rta/engine/budget/budget_html.py`)**: reports `Timing Scenarios: X/Y passed, Z failed` separately from `Findings: A error(s), W warning(s)` and surfaces non-timing (`netlist`, `cdc`, `governance`) failure counts/violations across text, JSON, and HTML outputs so failing non-timing runs never contradict themselves (`"FAIL ... 0 failed"`).
+- **Exit-Code Contract Alignment (`rta/cli/cli.py`, `README.md`, `docs/`, `rta/business-site/`)**: explicitly aligns CLI `--help`, documentation, `index.html`, `llms.txt`, and `llms-full.txt` to Option (b) (`0` clean or warnings-only on `rta check` without blocking `--gate`; `1` blocker `ERROR`s / `--gate` failure / budget or governance violation / `lint --check`; `2` invalid input or schema error; `3` engine error).
+- **Generator/Checker Coherence (`rta/cli/cli.py`, `rta/engine/budget/io_budget.py`, `rta/engine/rules/checker.py`)**: scales fast-clock delays in `rta generate` (`min_period <= 1.5 ns`) to avoid `SDC-008`/`SDC-009` and marks synthesized `generate_budget_sdcs` single-direction templates as partial I/O-budget scaffolds (`SDC-005`/`SDC-006` downgraded to warning) so round-trip `generate -> check` produces zero BLOCKERs.
+- **CLI Flag Parity (`rta/cli/cli.py`, `rta/tools/report/reporter.py`)**: adds `--json` alias to `rta convert` and `--netlist`/`--top`/`--netlist-manifest` (with unconstrained port listing in HTML) to `rta report coverage`.
+- **UTF-8 BOM Tolerance (`rta/cli/cli.py`, `rta/engine/**`)**: reads all JSON, YAML, manifest, and SDC inputs with `encoding="utf-8-sig"` so Windows/PowerShell-written BOM files parse cleanly.
+- **Unified RTL Fileset Schema (`rta/engine/budget/rtl_netlist.py`, `docs/reference/json-schema.md`)**: accepts both `"top"` and `"top_module"` across `init-from-rtl` and `cross-check-rtl`, and documents the complete fileset schema.
+- **Finding IDs in JSON Output (`rta/cli/cli.py`)**: emits deterministic `id` (`compute_finding_id`, matching SARIF `rta/findingId/v1`) in `rta check --json` `errors[]`, `warnings[]`, and `info[]` for direct `--waivers` authoring without SARIF.
+- **PyPI README Links (`README.md`)**: converts relative links to absolute GitHub/Pages URLs so links work cleanly on PyPI (`twine check` verified).
+- **Bundled Wheel Example (`rta/examples/budget_demo/`, `pyproject.toml`)**: ships a complete self-contained RTL+SDC I/O-budget example inside the wheel with quickstart docs in `README.md`, `docs/GETTING_STARTED.md`, and `docs/features/README-19-budget.md`.
+- **Retired `rta web` Notice (`rta/cli/cli.py`, `README.md`, `docs/features/README-11-cli-user-guide.md`)**: points retired `rta web` directly to `rta check` / `rta budget` CLI and HTML workflows instead of the unmaintained Streamlit UI.
+- **`rta-mcp --help` & `--version` (`rta/api/mcp_server.py`)**: adds `argparse` handling so `rta-mcp --help` and `rta-mcp --version` exit `0` immediately without blocking on `stdin`.
+
 ## [2.0.0] — 2026-12-10
 
 ### General Availability (GA) — Feature-Frozen Stable Release

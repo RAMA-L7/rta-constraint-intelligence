@@ -8,6 +8,21 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "2.0.1": [
+        "Evaluation Correctness & Honesty Fixes: eliminates contradictory "
+        "`FAIL ... 0 failed` budget summaries when non-timing (netlist/CDC/governance) "
+        "checks fail, aligns all CLI/docs/discovery outputs with exit code 0 on "
+        "warnings-only `rta check` (exit 1 on blocker errors or `--gate` failure), "
+        "and ensures `rta generate` / `rta budget --generate-sdcs` outputs pass "
+        "`rta check` with zero BLOCKERs.",
+        "CLI Parity, Waivers & Bundled Packaging: adds `--json` on `rta convert`, "
+        "`--netlist`/`--top` on `rta report coverage`, deterministic finding `id` "
+        "(matching SARIF `rta/findingId/v1`) in `rta check --json` for `--waivers`, "
+        "`utf-8-sig` BOM tolerance across all inputs, `"
+        "`top`/`top_module` parity in RTL filesets, `rta-mcp --help` / `--version`, "
+        "CLI migration notice for retired `rta web`, absolute URLs in PyPI README, "
+        "and bundled `rta/examples/budget_demo/` inside the wheel.",
+    ],
     "2.0.0": [
         "General Availability (GA) Release: promotes the frozen v2 feature set "
         "(Hierarchical SoC I/O-Budget Engine, 4-Corner MMMC Matrix, Real-RTL & "
