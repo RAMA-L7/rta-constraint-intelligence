@@ -72,8 +72,10 @@ def build_record() -> dict:
     total, per_file = collect_test_stats()
     v2_total = _collect_dir_count("tests/")
     ev_total = _collect_dir_count("rta/evidence/")
+    counts = evidence.check_counts()
     return {
         "product": evidence.PRODUCT,
+        "product_name": evidence.PRODUCT_NAME,
         "tagline": evidence.TAGLINE,
         "version": evidence.version(),
         "release_status": evidence.RELEASE_STATUS,
@@ -89,7 +91,17 @@ def build_record() -> dict:
             "evidence_benchmark_tests": ev_total,
             "total": total + v2_total + ev_total,
         },
-        "rule_count": evidence.rule_count(),
+        "rule_count": counts["sdc_chg_rules"],
+        "iob_engine_rule_count": counts["iob_engine_rules"],
+        "iob_diagnostic_code_count": counts["iob_diagnostic_codes"],
+        "iob_total_count": counts["iob_total"],
+        "total_checks": counts["total_checks"],
+        "checks_breakdown": {
+            "sdc_chg_rules": counts["sdc_chg_rules"],
+            "iob_engine_rules": counts["iob_engine_rules"],
+            "iob_diagnostic_codes": counts["iob_diagnostic_codes"],
+            "total": counts["total_checks"],
+        },
         "golden_runners": evidence.golden_runner_files(),
         "golden_runner_count": len(evidence.golden_runner_files()),
         "benchmark_suites": len(evidence.benchmark_suite_files()),
@@ -128,7 +140,9 @@ def main() -> int:
             for msg in mismatches:
                 print(" -", msg)
             return 1
-        print(f"evidence OK: {live['test_count']} tests, {live['rule_count']} rules, "
+        print(f"evidence OK: {live['test_count']} tests, {live['total_checks']} total checks "
+              f"({live['rule_count']} SDC/CHG + {live['iob_engine_rule_count']} IOB engine + "
+              f"{live['iob_diagnostic_code_count']} IOB diag), "
               f"{live['benchmark_suites']} suites, v{live['version']}")
         return 0
 
@@ -136,7 +150,9 @@ def main() -> int:
     evidence.MANIFEST_PATH.write_text(
         json.dumps(live, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"wrote {evidence.MANIFEST_PATH.name}: {live['test_count']} tests, "
-          f"{live['rule_count']} rules, {live['benchmark_suites']} suites, "
+          f"{live['total_checks']} total checks ({live['rule_count']} SDC/CHG + "
+          f"{live['iob_engine_rule_count']} IOB engine + "
+          f"{live['iob_diagnostic_code_count']} IOB diag), {live['benchmark_suites']} suites, "
           f"v{live['version']}")
     return 0
 

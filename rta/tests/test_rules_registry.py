@@ -129,3 +129,25 @@ class TestRulesRegistry:
         """Key rules from Ausdia/Synopsys should have reference URLs."""
         rule = get_rule("SDC-001")
         assert rule.reference_url  # should have a reference
+
+    def test_unified_iob_catalog_covers_all_emitted_budget_codes(self):
+        """Every IOB-* code in rta/engine/budget/*.py is cataloged in the unified registry."""
+        import pathlib
+        import re
+        from rules_registry import get_check_counts, get_all_iob_rules, get_all_checks
+
+        root = pathlib.Path(__file__).resolve().parents[1] / "engine" / "budget"
+        pat = re.compile(
+            r"IOB-(?:00[1-7]|CMP-00[1-7]|NET-00[1-6]|CDC-00[1-6]|RTL-00[12]|GOV-00[1-7]|"
+            r"BASELINE|FILE-MISSING|SCHEMA|SDC-MISSING|GOV-[A-Z-]+|STA-[A-Z-]+|XCHK-[A-Z-]+)\b"
+        )
+        source_codes = set()
+        for py in root.glob("*.py"):
+            source_codes.update(pat.findall(py.read_text(encoding="utf-8", errors="replace")))
+        catalog_codes = {r.code for r in get_all_iob_rules()}
+        assert source_codes == catalog_codes
+        counts = get_check_counts()
+        assert counts["total_checks"] == len(get_all_checks())
+        assert counts["total_checks"] == (
+            counts["sdc_chg_rules"] + counts["iob_engine_rules"] + counts["iob_diagnostic_codes"]
+        )

@@ -1,6 +1,6 @@
-# Ṛta Architecture Overview
+# <!-- METRICS:start:product_name -->Ṛta Constraint Intelligence with I/O Budgeting<!-- METRICS:end:product_name --> — Architecture Overview
 
-Ṛta is a deterministic, offline-capable static analyzer for Synopsys Design Constraints (`.sdc`) and hierarchical SoC I/O timing contracts. No LLM calls are ever made inside validation, elaboration, STA import, or governance verification.
+<!-- METRICS:start:product_name -->Ṛta Constraint Intelligence with I/O Budgeting<!-- METRICS:end:product_name --> is a unified, deterministic, offline-capable static analyzer for Synopsys Design Constraints (`.sdc`) and hierarchical SoC I/O timing contracts. No LLM calls are ever made inside validation, elaboration, STA import, or governance verification.
 
 ---
 
@@ -9,7 +9,7 @@
 ```text
 rta/
 ├── engine/
-│   ├── rules/          # 118 SDC-*/CHG-* registry + core SDC checker
+│   ├── rules/          # 174 unified checks: SDC-*/CHG-* registry + IOB-* engine/diagnostic catalog + core SDC checker
 │   ├── analysis/       # Clock relations, coverage, interactions, readiness, reset/DFT/derate
 │   ├── context/        # Structural Verilog netlist context & port/pin/cell/hierarchy resolution
 │   ├── diff/           # Semantic constraint diff, finding identity & readiness regression diff
@@ -52,5 +52,5 @@ Root-level Python modules listed under `[tool.setuptools] py-modules` in [`pypro
 
 ## 4. Single Source of Truth (SSOT) for Documentation & Metrics
 
-- [`rta/evidence/manifest/RELEASE_EVIDENCE.json`](../rta/evidence/manifest/RELEASE_EVIDENCE.json) holds verified version, test count (<!-- METRICS:start:test_count_raw -->939<!-- METRICS:end:test_count_raw --> engine tests in `rta/tests/`, <!-- METRICS:start:repo_test_count_raw -->1789<!-- METRICS:end:repo_test_count_raw --> full repository total), rule count (<!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw -->), <!-- METRICS:start:golden_runner_count_raw -->9<!-- METRICS:end:golden_runner_count_raw --> golden runners, and <!-- METRICS:start:benchmark_suites_raw -->42<!-- METRICS:end:benchmark_suites_raw --> benchmark suites.
+- [`rta/evidence/manifest/RELEASE_EVIDENCE.json`](../rta/evidence/manifest/RELEASE_EVIDENCE.json) holds verified version, test count (<!-- METRICS:start:test_count_raw -->941<!-- METRICS:end:test_count_raw --> engine tests in `rta/tests/`, <!-- METRICS:start:repo_test_count_raw -->1791<!-- METRICS:end:repo_test_count_raw --> full repository total), unified check total (<!-- METRICS:start:total_checks_raw -->174<!-- METRICS:end:total_checks_raw -->: <!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> SDC/CHG rules + <!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --> IOB engine rules + <!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --> IOB diagnostic codes), <!-- METRICS:start:golden_runner_count_raw -->9<!-- METRICS:end:golden_runner_count_raw --> golden runners, and <!-- METRICS:start:benchmark_suites_raw -->42<!-- METRICS:end:benchmark_suites_raw --> benchmark suites.
 - `python rta/evidence/build_evidence.py --check`, `python scripts/docs/sync_metrics.py --check`, `python scripts/docs/gen_cli_reference.py --check`, and `python scripts/docs/gen_rules_reference.py --check` enforce live synchronization in CI.

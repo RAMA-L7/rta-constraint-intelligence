@@ -63,18 +63,24 @@ def build_cli_markdown() -> str:
     os.environ["COLUMNS"] = "100"
     try:
         from rta.cli.cli import build_parser
+        from rta.engine.rules.rules_registry import APP_VERSION, PRODUCT_NAME, get_check_counts
 
         root_parser = build_parser()
         top_subs = _subparsers_map(root_parser)
+        counts = get_check_counts()
 
         lines: list[str] = [
             AUTO_HEADER,
             "",
-            "# CLI Reference (`rta`)",
+            f"# CLI Reference (`rta` — {PRODUCT_NAME})",
             "",
             "> **DO-NOT-EDIT:** This file is auto-generated from `rta/cli/cli.py` by "
             "`scripts/docs/gen_cli_reference.py`. Run `python scripts/docs/gen_cli_reference.py` "
             "to regenerate; CI fails via `--check` if it drifts.",
+            "",
+            f"> **Version & Checks:** `v{APP_VERSION}` · **{counts['total_checks']} total checks** "
+            f"({counts['sdc_chg_rules']} SDC/CHG rules + {counts['iob_engine_rules']} IOB engine rules + "
+            f"{counts['iob_diagnostic_codes']} IOB diagnostic codes) — single source in `RELEASE_EVIDENCE.json`.",
             "",
             "## Top-Level Commands",
             "",

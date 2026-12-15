@@ -1,11 +1,12 @@
 {
   "product": "Ṛta",
+  "product_name": "Ṛta Constraint Intelligence with I/O Budgeting",
   "tagline": "Ṛta brings order to timing intent, transforming constraints into trusted engineering knowledge through deterministic precision.",
   "version": "2.0.0",
   "release_status": "RC_READY_WITH_KNOWN_LIMITATIONS",
   "license": "MIT",
   "python_requirement": ">=3.10",
-  "test_count": 939,
+  "test_count": 941,
   "test_count_scope": "rta/tests/ (core engine unit & regression suite)",
   "test_files": 30,
   "test_files_detail": {
@@ -21,7 +22,7 @@
     "test_custom_rules.py": 29,
     "test_design_context.py": 41,
     "test_design_coverage.py": 29,
-    "test_evidence.py": 21,
+    "test_evidence.py": 22,
     "test_finding_identity.py": 30,
     "test_generator.py": 31,
     "test_linter.py": 17,
@@ -32,7 +33,7 @@
     "test_regressions.py": 26,
     "test_remediation_regressions.py": 43,
     "test_reporter.py": 26,
-    "test_rules_registry.py": 20,
+    "test_rules_registry.py": 21,
     "test_sdc_preprocess.py": 78,
     "test_snapshot_v2.py": 17,
     "test_support_boundary.py": 27,
@@ -41,12 +42,22 @@
     "test_wildcard_analyzer.py": 26
   },
   "repo_test_counts": {
-    "engine_rta_tests": 939,
+    "engine_rta_tests": 941,
     "v2_and_integration_tests": 820,
     "evidence_benchmark_tests": 30,
-    "total": 1789
+    "total": 1791
   },
   "rule_count": 118,
+  "iob_engine_rule_count": 35,
+  "iob_diagnostic_code_count": 21,
+  "iob_total_count": 56,
+  "total_checks": 174,
+  "checks_breakdown": {
+    "sdc_chg_rules": 118,
+    "iob_engine_rules": 35,
+    "iob_diagnostic_codes": 21,
+    "total": 174
+  },
   "golden_runners": [
     "run_golden",
     "run_golden_semantic",

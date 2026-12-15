@@ -4,10 +4,9 @@
 
 ---
 
-## Scope & Architecture Separation
+## Scope within Ṛta Constraint Intelligence with I/O Budgeting
 
-`rta check` validates **block-level SDC files** against the **<!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> registered `SDC-*`/`CHG-*` rules** in `rta/engine/rules/rules_registry.py`.  
-`rta budget` extends Ṛta to **SoC hierarchical block boundaries** across **60 `IOB-*` diagnostic/contract codes**:
+As one unified toolkit, `rta check` validates **block-level SDC files** against <!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> `SDC-*`/`CHG-*` rules, and `rta budget` verifies **SoC hierarchical block boundaries** across **<!-- METRICS:start:iob_total_count_raw -->56<!-- METRICS:end:iob_total_count_raw --> `IOB-*` checks** (<!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --> engine rules + <!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --> diagnostic codes) — **<!-- METRICS:start:total_checks -->174 checks<!-- METRICS:end:total_checks --> total**:
 
 - **I/O-Budget Closure (`IOB-000..007`)**: verifies driver `set_output_delay` + interconnect delay + receiver `set_input_delay` + setup/hold margin against the clock period, and flags SDC-vs-manifest drift or missing port constraints.
 - **4-Corner MMMC Matrix**: supports `functional_ss_slow` (setup), `functional_ff_fast` (hold), `scan_ss_slow` (setup), and `scan_ff_fast` (hold) via `--require-scenarios standard`, per-scenario SDC generation (`--generate-sdcs <dir> --per-scenario`), baseline snapshots (`--save-baseline` / `--baseline`), and CI gates (`--gate {BLOCKERS_ONLY,NO_REGRESSIONS,STRICT}`).

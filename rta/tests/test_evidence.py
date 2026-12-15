@@ -40,8 +40,10 @@ def _read(path: str) -> str:
 
 
 def test_manifest_has_required_keys(manifest):
-    for key in ("product", "tagline", "version", "release_status", "license",
-                "test_count", "test_files", "rule_count", "golden_runner_count",
+    for key in ("product", "product_name", "tagline", "version", "release_status", "license",
+                "test_count", "test_files", "rule_count", "iob_engine_rule_count",
+                "iob_diagnostic_code_count", "iob_total_count", "total_checks",
+                "checks_breakdown", "golden_runner_count",
                 "benchmark_suites", "phase_count", "golden_runners",
                 "test_files_detail"):
         assert key in manifest, key
@@ -53,9 +55,17 @@ def test_live_facts_match_manifest(manifest):
 
 
 def test_rule_count_matches_registry(manifest):
-    from rules_registry import get_all_rules
+    from rules_registry import get_all_rules, get_all_iob_rules, get_check_counts
+    counts = get_check_counts()
     assert len(get_all_rules()) == manifest["rule_count"]
     assert evidence.rule_count() == manifest["rule_count"]
+    assert len(get_all_iob_rules()) == manifest["iob_total_count"]
+    assert counts["iob_engine_rules"] == manifest["iob_engine_rule_count"]
+    assert counts["iob_diagnostic_codes"] == manifest["iob_diagnostic_code_count"]
+    assert counts["total_checks"] == manifest["total_checks"]
+    assert counts["total_checks"] == (
+        counts["sdc_chg_rules"] + counts["iob_engine_rules"] + counts["iob_diagnostic_codes"]
+    )
 
 
 def test_version_consistency_across_sources(manifest):
@@ -155,13 +165,28 @@ def test_readme_quotes_manifest_counts(manifest):
 
 
 def test_site_pages_quote_manifest_counts(manifest):
-    idx_text = _strip_html(_read("rta/business-site/index.html"))
+    idx_html = _read("rta/business-site/index.html")
+    idx_text = _strip_html(idx_html)
     js_text = _read("rta/business-site/assets/js/business.js")
-    assert f'data-count="{manifest["test_count"]}"' in _read("rta/business-site/index.html")
-    assert f'data-count="{manifest["rule_count"]}"' in _read("rta/business-site/index.html")
-    assert f'data-count="{manifest["benchmark_suites"]}"' in _read("rta/business-site/index.html")
-    assert f"{manifest['rule_count']} documented rules" in idx_text
+    assert f'data-count="{manifest["test_count"]}"' in idx_html
+    assert f'data-count="{manifest["total_checks"]}"' in idx_html
+    assert f'data-count="{manifest["benchmark_suites"]}"' in idx_html
+    assert str(manifest["total_checks"]) in idx_text
+    assert str(manifest["rule_count"]) in idx_text
     assert str(manifest["test_count"]) in js_text
+    assert str(manifest["total_checks"]) in js_text
+    assert "features/budget.html" in js_text
+    rules_json = json.loads(_read("rta/business-site/assets/data/rules.json"))
+    assert len(rules_json) == manifest["total_checks"]
+
+
+def test_unified_product_name_everywhere(manifest):
+    pname = manifest["product_name"]
+    assert pname == "Ṛta Constraint Intelligence with I/O Budgeting"
+    assert pname in _read("README.md")
+    assert pname in _read("pyproject.toml")
+    assert pname in _read("rta/business-site/index.html")
+    assert pname in _read("rta/business-site/assets/js/business.js")
 
 
 def test_site_release_status_matches_manifest(manifest):
@@ -194,7 +219,9 @@ def test_product_docs_and_map_quote_manifest_counts(manifest):
     r = str(manifest["rule_count"])
     assert n in arch_doc
     assert s in arch_doc
+    assert str(manifest["total_checks"]) in arch_doc
     assert f"{r} Rules" in docs_index
+    assert f"{manifest['total_checks']} checks" in docs_index
     for archived in (
         "docs/archive/rta_docs/product/HIGH_FIDELITY_PRODUCT_SPEC.md",
         "docs/archive/rta_docs/product/PRODUCT_EXPERIENCE_ARCHITECTURE.md",
@@ -219,6 +246,8 @@ def test_cli_version_matches_manifest(manifest):
     out = (proc.stdout or "") + (proc.stderr or "")
     assert proc.returncode == 0, out
     assert manifest["version"] in out
+    assert manifest["product_name"] in out
+    assert f"{manifest['total_checks']} checks" in out
 
 
 def test_all_root_shims_in_py_modules():

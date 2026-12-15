@@ -52,6 +52,7 @@ SYNCED_TARGETS = (
 
 REQUIRED_MANIFEST_KEYS = (
     "product",
+    "product_name",
     "version",
     "release_status",
     "license",
@@ -59,6 +60,10 @@ REQUIRED_MANIFEST_KEYS = (
     "test_count",
     "test_files",
     "rule_count",
+    "iob_engine_rule_count",
+    "iob_diagnostic_code_count",
+    "iob_total_count",
+    "total_checks",
     "golden_runner_count",
     "benchmark_suites",
     "phase_count",
@@ -72,6 +77,7 @@ REQUIRED_README_MARKERS = (
     "golden_runner_count",
     "benchmark_suites",
     "rule_count",
+    "total_checks_raw",
 )
 
 MARKER_RE = re.compile(
@@ -111,6 +117,10 @@ def build_renderers(manifest: dict) -> dict[str, str]:
     test_count = int(manifest["test_count"])
     test_files = int(manifest["test_files"])
     rule_count = int(manifest["rule_count"])
+    iob_engine = int(manifest["iob_engine_rule_count"])
+    iob_diag = int(manifest["iob_diagnostic_code_count"])
+    iob_total = int(manifest["iob_total_count"])
+    total_checks = int(manifest["total_checks"])
     golden = int(manifest["golden_runner_count"])
     suites = int(manifest["benchmark_suites"])
     phases = int(manifest["phase_count"])
@@ -121,6 +131,7 @@ def build_renderers(manifest: dict) -> dict[str, str]:
     ev_tests = int(repo_counts.get("evidence_benchmark_tests", 0))
 
     return {
+        "product_name": str(manifest["product_name"]),
         "version": ver,
         "version_v": f"v{ver}",
         "version_js_str": f'"{ver}"',
@@ -141,6 +152,17 @@ def build_renderers(manifest: dict) -> dict[str, str]:
         "rule_count_codes": f"{rule_count} rule codes",
         "rule_count_raw": str(rule_count),
         "rule_count_data_span": f'<span data-count="{rule_count}">0</span>',
+        "iob_engine_rule_count_raw": str(iob_engine),
+        "iob_diagnostic_code_count_raw": str(iob_diag),
+        "iob_total_count_raw": str(iob_total),
+        "total_checks": f"{total_checks} checks",
+        "total_checks_bold": f"**{total_checks} checks**",
+        "total_checks_raw": str(total_checks),
+        "total_checks_data_span": f'<span data-count="{total_checks}">0</span>',
+        "checks_breakdown": (
+            f"{rule_count} SDC/CHG rules + {iob_engine} IOB engine rules + "
+            f"{iob_diag} IOB diagnostic codes"
+        ),
         "golden_runner_count": f"**{golden} golden runners**",
         "golden_runner_count_raw": str(golden),
         "benchmark_suites": f"**{suites} benchmark suites**",
@@ -202,12 +224,16 @@ def check_unmarked_prose_metrics(text: str, manifest: dict, rel_name: str) -> li
 
     tc = int(manifest["test_count"])
     rc = int(manifest["rule_count"])
+    tchk = int(manifest["total_checks"])
+    iob_t = int(manifest["iob_total_count"])
     gc = int(manifest["golden_runner_count"])
     sc = int(manifest["benchmark_suites"])
 
     patterns = (
         ("test_count", re.compile(rf"\b{tc}\s+(?:pytest\s+tests?|tests?|/{tc})\b", re.I)),
         ("rule_count", re.compile(rf"\b{rc}\s+(?:documented\s+)?(?:rules?|semantic\s+checks?|rule\s+codes?)\b", re.I)),
+        ("total_checks", re.compile(rf"\b{tchk}\s+(?:total\s+)?(?:checks?|rules?(?:\s*&\s*checks?)?)\b", re.I)),
+        ("iob_total_count", re.compile(rf"\b{iob_t}\s+IOB\b", re.I)),
         ("golden_runner_count", re.compile(rf"\b{gc}\s+golden\s+runners?\b", re.I)),
         ("benchmark_suites", re.compile(rf"\b{sc}\s+benchmark\s+suites?\b", re.I)),
     )
@@ -343,7 +369,8 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"metrics OK: {len(targets)} file(s) synced with "
             f"{args.manifest.name} (v{manifest['version']}, "
-            f"{manifest['test_count']} tests, {manifest['rule_count']} rules, "
+            f"{manifest['test_count']} tests, {manifest['total_checks']} total checks "
+            f"[{manifest['rule_count']}+{manifest['iob_engine_rule_count']}+{manifest['iob_diagnostic_code_count']}], "
             f"{manifest['benchmark_suites']} suites)"
         )
     elif not args.check and not args.dry_run:

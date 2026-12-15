@@ -7,24 +7,21 @@ Modules (checker.py, mmc.py, etc.) still use their own inline code strings;
 this module is the single documentation source for the UI reference table.
 """
 
-from dataclasses import dataclass
 from typing import List, Dict, Optional
 
+from rta.engine.rules.rule_model import Rule
+from rta.engine.rules.iob_rules import (
+    IOB_DIAGNOSTIC_CODES,
+    IOB_ENGINE_RULES,
+    get_all_iob_rules,
+    get_iob_diagnostic_codes,
+    get_iob_engine_rules,
+    get_iob_family,
+    get_iob_rule,
+)
+
+PRODUCT_NAME = "Ṛta Constraint Intelligence with I/O Budgeting"
 APP_VERSION = "2.0.0"
-
-
-@dataclass
-class Rule:
-    """One check/rule definition."""
-    code: str           # "SDC-001", "CHG-FP-001"
-    severity: str       # "error" | "warning" | "info" | "fatal"
-    short_name: str     # short label, e.g. "Missing Clock Definition"
-    description: str    # what the check detects
-    why_matters: str    # real engineering impact
-    fix: str            # how to fix it
-    reference_url: str  # external docs (empty string if none)
-    module: str         # which module produces this code
-    added_version: str  # when this rule was introduced
 
 
 # ── All rules ──────────────────────────────────────────────────────────────────
@@ -796,10 +793,43 @@ def get_rules_by_module(module: str) -> List[Rule]:
 
 
 def get_rule(code: str) -> Optional[Rule]:
-    """Look up a single rule by code."""
-    return RULES.get(code)
+    """Look up a single rule or diagnostic code across SDC/CHG and IOB registries."""
+    key = str(code or "")
+    return RULES.get(key) or get_iob_rule(key)
 
 
 def get_rules_by_severity(severity: str) -> List[Rule]:
     """Return rules matching a severity level."""
     return [r for r in RULES.values() if r.severity == severity]
+
+
+def get_all_checks() -> List[Rule]:
+    """Return every SDC/CHG rule, IOB engine rule, and IOB diagnostic code sorted by code."""
+    all_items = list(RULES.values()) + get_all_iob_rules()
+    return sorted(all_items, key=lambda r: r.code)
+
+
+def get_check_family(code: str) -> str:
+    """Return the rule family identifier: 'sdc_chg', 'iob_engine', or 'iob_diagnostic'."""
+    key = str(code or "")
+    if key in RULES:
+        return "sdc_chg"
+    iob_fam = get_iob_family(key)
+    if iob_fam is not None:
+        return iob_fam
+    return "unknown"
+
+
+def get_check_counts() -> Dict[str, int]:
+    """Compute canonical rule/check breakdown and single headline total from live registries."""
+    sdc_chg = len(RULES)
+    iob_engine = len(IOB_ENGINE_RULES)
+    iob_diag = len(IOB_DIAGNOSTIC_CODES)
+    iob_total = iob_engine + iob_diag
+    return {
+        "sdc_chg_rules": sdc_chg,
+        "iob_engine_rules": iob_engine,
+        "iob_diagnostic_codes": iob_diag,
+        "iob_total": iob_total,
+        "total_checks": sdc_chg + iob_total,
+    }

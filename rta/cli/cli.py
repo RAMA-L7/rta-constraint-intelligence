@@ -22,7 +22,19 @@ import sys
 import os
 import textwrap
 
-from rules_registry import APP_VERSION, get_all_rules, get_rule, get_rules_by_module
+from rules_registry import (
+    APP_VERSION,
+    PRODUCT_NAME,
+    get_all_checks,
+    get_all_iob_rules,
+    get_all_rules,
+    get_check_counts,
+    get_check_family,
+    get_iob_diagnostic_codes,
+    get_iob_engine_rules,
+    get_rule,
+    get_rules_by_module,
+)
 from rta.engine.meta.release_notes import RELEASE_NOTES, latest_version
 
 
@@ -2124,7 +2136,17 @@ def cmd_rules(args):
     out = OutputWriter(args.output)
 
     if args.action == "list":
-        rules = get_all_rules()
+        family = getattr(args, "family", "all") or "all"
+        if family == "sdc":
+            rules = get_all_rules()
+        elif family == "iob":
+            rules = get_all_iob_rules()
+        elif family == "iob-engine":
+            rules = get_iob_engine_rules()
+        elif family == "iob-diagnostic":
+            rules = get_iob_diagnostic_codes()
+        else:
+            rules = get_all_checks()
 
         # Filter by module
         if args.module:
@@ -2139,40 +2161,53 @@ def cmd_rules(args):
             q = args.search.lower()
             rules = [r for r in rules if q in r.code.lower() or q in r.short_name.lower() or q in r.description.lower()]
 
+        counts = get_check_counts()
         if args.json:
             data = [
                 {"code": r.code, "severity": r.severity, "name": r.short_name,
+                 "family": get_check_family(r.code),
                  "module": r.module, "description": r.description, "added": r.added_version}
                 for r in rules
             ]
             out.json_out(data)
         else:
-            out.writeln(f"Ṛta v{APP_VERSION} — Rules Registry ({len(rules)} rules)")
-            if args.module or args.severity or args.search:
+            out.writeln(
+                f"Ṛta v{APP_VERSION} — {PRODUCT_NAME}: "
+                f"{counts['total_checks']} total checks "
+                f"({counts['sdc_chg_rules']} SDC/CHG rules + "
+                f"{counts['iob_engine_rules']} IOB engine rules + "
+                f"{counts['iob_diagnostic_codes']} IOB diagnostic codes)"
+            )
+            if family != "all" or args.module or args.severity or args.search:
                 filters = []
+                if family != "all":
+                    filters.append(f"family={family}")
                 if args.module:
                     filters.append(f"module={args.module}")
                 if args.severity:
                     filters.append(f"severity={args.severity}")
                 if args.search:
                     filters.append(f"search='{args.search}'")
-                out.writeln(f"  Filters: {', '.join(filters)}")
+                out.writeln(f"  Showing {len(rules)} of {counts['total_checks']} (Filters: {', '.join(filters)})")
             out.writeln()
-            out.writeln(f"  {'Code':<16} {'Sev':>7} {'Module':<18} {'Name'}")
-            out.writeln(f"  {'-'*16} {'-'*7} {'-'*18} {'-'*40}")
+            out.writeln(f"  {'Code':<24} {'Sev':>7} {'Family':<15} {'Module':<18} {'Name'}")
+            out.writeln(f"  {'-'*24} {'-'*7} {'-'*15} {'-'*18} {'-'*40}")
             for r in rules:
-                out.writeln(f"  {r.code:<16} {r.severity:>7} {r.module:<18} {r.short_name}")
+                fam = get_check_family(r.code)
+                out.writeln(f"  {r.code:<24} {r.severity:>7} {fam:<15} {r.module:<18} {r.short_name}")
 
     elif args.action == "show":
         code = args.code.upper()
         rule = get_rule(code)
         if not rule:
             fatal(f"rule '{code}' not found. Use 'rules list' to see available.")
+        fam = get_check_family(rule.code)
         if args.json:
             out.json_out({
                 "code": rule.code,
                 "severity": rule.severity,
                 "name": rule.short_name,
+                "family": fam,
                 "description": rule.description,
                 "why_matters": rule.why_matters,
                 "fix": rule.fix,
@@ -2182,6 +2217,7 @@ def cmd_rules(args):
             })
         else:
             out.writeln(f"  Code:       {rule.code}")
+            out.writeln(f"  Family:     {fam}")
             out.writeln(f"  Severity:   {rule.severity}")
             out.writeln(f"  Name:       {rule.short_name}")
             out.writeln(f"  Module:     {rule.module}")
@@ -2362,7 +2398,7 @@ def cmd_whats_new(args):
     if not args.all:
         versions = versions[:3]
     for i, v in enumerate(versions):
-        header = f"Ṛta v{v} — what changed"
+        header = f"{PRODUCT_NAME} (Ṛta v{v}) — what changed"
         if i == 0:
             header += "  (latest)"
         print(header)
@@ -2674,9 +2710,10 @@ def build_parser() -> argparse.ArgumentParser:
     # the rebrand). Help text follows the invoked name when run as `rta`.
     _invoked = os.path.basename(sys.argv[0]).replace(".exe", "")
     prog = _invoked if _invoked == "rta" else "rta"
+    counts = get_check_counts()
     parser = argparse.ArgumentParser(
         prog=prog,
-        description="Ṛta — deterministic SDC constraint verification toolkit",
+        description=f"{PRODUCT_NAME} — deterministic SDC constraint & SoC I/O-budget verification toolkit",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=textwrap.dedent("""\
             Examples:
@@ -2692,7 +2729,17 @@ def build_parser() -> argparse.ArgumentParser:
               rta rules show SDC-060
         """),
     )
-    parser.add_argument("--version", action="version", version=f"Ṛta v{APP_VERSION}")
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=(
+            f"Ṛta v{APP_VERSION} — {PRODUCT_NAME} "
+            f"({counts['total_checks']} checks: "
+            f"{counts['sdc_chg_rules']} SDC/CHG rules + "
+            f"{counts['iob_engine_rules']} IOB engine rules + "
+            f"{counts['iob_diagnostic_codes']} IOB diagnostic codes)"
+        ),
+    )
 
     sub = parser.add_subparsers(dest="command", help="Available commands")
 
@@ -2884,10 +2931,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     # ── rules ──
-    p_rules = sub.add_parser("rules", help="Look up rule codes from the Rules Registry", description="Search, list, and inspect all SDC-NNN, CHG-XXX-NNN rule codes with descriptions and engineering context.")
-    p_rules.add_argument("action", choices=["list", "show"], help="list: all rules; show: single rule details")
-    p_rules.add_argument("code", nargs="?", default="", help="Rule code, e.g. SDC-060 (for show)")
-    p_rules.add_argument("--module", "-m", default="", help="Filter by module: checker, mmc, clock_relations, constraint_diff, design_context, design_coverage")
+    p_rules = sub.add_parser("rules", help="Look up rule and diagnostic codes from the unified catalog", description="Search, list, and inspect all SDC-NNN, CHG-XXX-NNN, and IOB-* rule/diagnostic codes with descriptions and engineering context.")
+    p_rules.add_argument("action", choices=["list", "show"], help="list: all rules & diagnostics; show: single rule details")
+    p_rules.add_argument("code", nargs="?", default="", help="Rule code, e.g. SDC-060 or IOB-001 (for show)")
+    p_rules.add_argument("--family", choices=["all", "sdc", "iob", "iob-engine", "iob-diagnostic"], default="all", help="Filter by family: all, sdc, iob, iob-engine, iob-diagnostic")
+    p_rules.add_argument("--module", "-m", default="", help="Filter by module: checker, mmc, clock_relations, constraint_diff, design_context, design_coverage, io_budget, netlist_validation, cdc_validation, rtl_netlist, rtl_crosscheck, governance, sta_adapters, sta_feedback")
     p_rules.add_argument("--severity", "-s", default="", help="Filter by severity: error, warning, info, fatal")
     p_rules.add_argument("--search", default="", help="Search text in code, name, description")
     p_rules.add_argument("--json", action="store_true", help="Output JSON")

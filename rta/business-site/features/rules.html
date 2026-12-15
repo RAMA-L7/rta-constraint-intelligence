@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Rules Reference | Ṛta</title>
-  <meta name="description" content="Every Ṛta rule documented and searchable: deterministic SDC and diff rules with severity, why it matters, and how to fix. Filter by code, keyword, severity or module.">
+  <title>Unified Rules &amp; Checks Reference | Ṛta Constraint Intelligence with I/O Budgeting</title>
+  <meta name="description" content="Every Ṛta rule and diagnostic documented and searchable: SDC/CHG rules plus IOB engine rules and diagnostic codes with severity, why it matters, and how to fix.">
   <link rel="icon" href="../assets/img/rta-favicon.png">
   <link rel="apple-touch-icon" href="../assets/img/rta-apple-touch.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -43,6 +43,7 @@
     .filter-chip.active[data-sev="fatal"], .filter-chip.active[data-sev="error"] { background: var(--error); }
     .filter-chip.active[data-sev="warning"] { background: var(--warning); color: #1a1203; }
     .filter-chip.active[data-sev="info"] { background: var(--info); color: #04121F; }
+    .filter-chip.active[data-fam] { background: rgba(168,85,247,0.18); color: #e9d5ff; border-color: rgba(168,85,247,0.45); }
     .filter-chip.active[data-mod] { background: rgba(56,189,248,0.14); color: var(--accent); border-color: rgba(56,189,248,0.4); }
 
     .rule-card {
@@ -94,22 +95,22 @@
 <section class="hero" style="padding-top:140px;padding-bottom:var(--sp-6)" aria-label="Rules Reference overview">
   <div class="container">
     <div class="section-head" style="margin-bottom:var(--sp-5)">
-      <p class="eyebrow">Tool · Rules Reference</p>
-      <h1 class="display-hero glow-hero" style="font-size:clamp(2.2rem,4.5vw,3.4rem)">Every rule, documented and searchable</h1>
-      <p class="lede" style="margin-top:20px">In plain words: every finding Ṛta can report is a rule. This is the complete catalog: <span id="rule-total" class="mono" style="color:var(--accent)"><!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> rules</span> across validation, clock analysis, coverage, interactions, readiness and diff. Search by code or keyword, filter by severity or module, and open any rule for the full story: what it checks, why it matters, and how to fix it.</p>
+      <p class="eyebrow">Tool · Unified Rules &amp; Checks Reference (<!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v -->)</p>
+      <h1 class="display-hero glow-hero" style="font-size:clamp(2.2rem,4.5vw,3.4rem)">Every rule and diagnostic, documented and searchable</h1>
+      <p class="lede" style="margin-top:20px">Complete catalog for Ṛta Constraint Intelligence with I/O Budgeting: <span id="rule-total" class="mono" style="color:var(--accent)"><!-- METRICS:start:total_checks_raw -->174<!-- METRICS:end:total_checks_raw --> total checks</span> (<!-- METRICS:start:checks_breakdown -->118 SDC/CHG rules + 35 IOB engine rules + 21 IOB diagnostic codes<!-- METRICS:end:checks_breakdown -->). Search by code or keyword, filter by family, severity, or module, and open any entry for why it matters and how to fix it.</p>
     </div>
     <div class="rules-toolbar">
       <div class="rules-search">
-        <input id="rules-query" type="search" placeholder="Search by code, name or keyword (e.g. clock, reset, derate, SDC-008, false path)...">
+        <input id="rules-query" type="search" placeholder="Search by code, name or keyword (e.g. clock, reset, IOB-001, IOB-CDC-003, SDC-008)...">
         <span class="rules-count" id="rules-count"></span>
       </div>
-      <div class="rules-filters">
+      <div class="rules-filters" data-fam-group>
+        <span style="font-family:var(--font-mono);font-size:0.74rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-muted)">Family</span>
+        <button class="filter-chip active" data-fam="all">All</button>
+      </div>
+      <div class="rules-filters" data-sev-group>
         <span style="font-family:var(--font-mono);font-size:0.74rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-muted)">Severity</span>
         <button class="filter-chip active" data-sev="all">All</button>
-        <button class="filter-chip" data-sev="fatal">fatal (6)</button>
-        <button class="filter-chip" data-sev="error">error (15)</button>
-        <button class="filter-chip" data-sev="warning">warning (52)</button>
-        <button class="filter-chip" data-sev="info">info (45)</button>
       </div>
       <div class="rules-filters" data-mod-group>
         <span style="font-family:var(--font-mono);font-size:0.74rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-muted)">Module</span>
@@ -139,6 +140,8 @@
   var rules = [];
   var sevLabels = { fatal: "fatal", error: "error", warning: "warning", info: "info" };
 
+  var famLabels = { sdc_chg: "SDC / CHG Rules", iob_engine: "IOB Engine Rules", iob_diagnostic: "IOB Diagnostics", iob: "All IOB (Engine + Diag)" };
+
   function esc(s) {
     return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
@@ -147,13 +150,15 @@
 
   function renderCard(r) {
     var sev = r.severity || "info";
-    return '<div class="rule-card" data-code="' + esc(r.code) + '" data-sev="' + esc(sev) + '" data-mod="' + esc(r.module) + '">'
+    var fam = r.family || "sdc_chg";
+    return '<div class="rule-card" data-code="' + esc(r.code) + '" data-sev="' + esc(sev) + '" data-mod="' + esc(r.module) + '" data-fam="' + esc(fam) + '">'
       + '<div class="rule-head">'
       +   '<span class="rule-code sev-' + esc(sev) + '">' + esc(r.code) + '</span>'
       +   '<span class="rule-name">' + esc(r.name) + '</span>'
       + '</div>'
       + '<div class="rule-meta">'
       +   '<span><span class="sev-dot" style="background:var(--' + (sev === "fatal" ? "error" : sev) + ')"></span>' + esc(sevLabels[sev] || sev) + '</span>'
+      +   '<span>' + esc(famLabels[fam] || fam) + '</span>'
       +   '<span>' + esc(r.module) + '</span>'
       +   '<span>since v' + esc(r.added_version) + '</span>'
       + '</div>'
@@ -168,8 +173,10 @@
 
   function applyFilters() {
     var q = (document.getElementById("rules-query").value || "").toLowerCase().trim();
+    var famEl = document.querySelector(".filter-chip.active[data-fam]");
     var sevEl = document.querySelector(".filter-chip.active[data-sev]");
     var modEl = document.querySelector(".filter-chip.active[data-mod]");
+    var fam = famEl ? famEl.dataset.fam : "all";
     var sev = sevEl ? sevEl.dataset.sev : "all";
     var mod = modEl ? modEl.dataset.mod : "all";
     var shown = 0;
@@ -177,19 +184,21 @@
       var hay = (card.textContent || "").toLowerCase();
       var ok = true;
       if (q && hay.indexOf(q) === -1) ok = false;
+      if (ok && fam === "iob" && card.dataset.fam.indexOf("iob") !== 0) ok = false;
+      else if (ok && fam !== "all" && fam !== "iob" && card.dataset.fam !== fam) ok = false;
       if (ok && sev !== "all" && card.dataset.sev !== sev) ok = false;
       if (ok && mod !== "all" && card.dataset.mod !== mod) ok = false;
       card.classList.toggle("hidden", !ok);
       if (ok) shown++;
     });
-    document.getElementById("rules-count").textContent = shown + " / " + rules.length + " rules";
+    document.getElementById("rules-count").textContent = shown + " / " + rules.length + " checks";
     document.getElementById("rules-empty").classList.toggle("show", shown === 0);
   }
 
   function initFilters() {
     document.querySelectorAll(".filter-chip").forEach(function (chip) {
       chip.addEventListener("click", function () {
-        var group = chip.dataset.sev ? "[data-sev]" : "[data-mod]";
+        var group = chip.dataset.fam ? "[data-fam]" : (chip.dataset.sev ? "[data-sev]" : "[data-mod]");
         document.querySelectorAll(".filter-chip" + group).forEach(function (c) { c.classList.remove("active"); });
         chip.classList.add("active");
         applyFilters();
@@ -199,6 +208,7 @@
     document.getElementById("rules-clear").addEventListener("click", function () {
       document.getElementById("rules-query").value = "";
       document.querySelectorAll(".filter-chip.active").forEach(function (c) { c.classList.remove("active"); });
+      document.querySelector('[data-fam="all"]').classList.add("active");
       document.querySelector('[data-sev="all"]').classList.add("active");
       document.querySelector('[data-mod="all"]').classList.add("active");
       applyFilters();
@@ -221,15 +231,44 @@
     .then(function (data) {
       rules = data;
       document.getElementById("rules-list").innerHTML = rules.map(renderCard).join("");
-      document.getElementById("rule-total").textContent = rules.length + " rules";
-      // populate module chips dynamically
+      document.getElementById("rule-total").textContent = rules.length + " total checks";
+      var fams = {};
+      var sevs = {};
       var mods = {};
-      rules.forEach(function (r) { mods[r.module] = (mods[r.module] || 0) + 1; });
+      rules.forEach(function (r) {
+        var f = r.family || "sdc_chg";
+        fams[f] = (fams[f] || 0) + 1;
+        sevs[r.severity] = (sevs[r.severity] || 0) + 1;
+        mods[r.module] = (mods[r.module] || 0) + 1;
+      });
+      var iobSum = (fams.iob_engine || 0) + (fams.iob_diagnostic || 0);
+      var famWrap = document.querySelector(".rules-filters[data-fam-group]");
+      var famOrder = ["sdc_chg", "iob_engine", "iob_diagnostic"];
+      var famChips = famOrder.filter(function (k) { return fams[k]; }).map(function (k) {
+        return '<button class="filter-chip" data-fam="' + esc(k) + '">' + esc(famLabels[k] || k) + ' (' + fams[k] + ')</button>';
+      });
+      if (iobSum) famChips.push('<button class="filter-chip" data-fam="iob">' + esc(famLabels.iob) + ' (' + iobSum + ')</button>');
+      famWrap.insertAdjacentHTML("beforeend", famChips.join(""));
+
+      var sevWrap = document.querySelector(".rules-filters[data-sev-group]");
+      ["fatal", "error", "warning", "info"].forEach(function (s) {
+        if (sevs[s]) sevWrap.insertAdjacentHTML("beforeend", '<button class="filter-chip" data-sev="' + s + '">' + s + ' (' + sevs[s] + ')</button>');
+      });
+
       var wrap = document.querySelector(".rules-filters[data-mod-group]");
       var chips = Object.keys(mods).sort().map(function (m) {
         return '<button class="filter-chip" data-mod="' + esc(m) + '">' + esc(m) + ' (' + mods[m] + ')</button>';
       }).join("");
       wrap.insertAdjacentHTML("beforeend", chips);
+      var hashFam = (window.location.hash || "").replace("#", "");
+      if (hashFam === "iob" || hashFam === "iob-engine" || hashFam === "iob-diagnostic" || hashFam === "sdc_chg") {
+        var mapped = hashFam.replace("-", "_");
+        var targetChip = document.querySelector('.filter-chip[data-fam="' + mapped + '"]');
+        if (targetChip) {
+          document.querySelectorAll(".filter-chip[data-fam]").forEach(function (c) { c.classList.remove("active"); });
+          targetChip.classList.add("active");
+        }
+      }
       initFilters();
       initToggle();
       applyFilters();
