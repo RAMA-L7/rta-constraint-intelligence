@@ -1,6 +1,6 @@
 # Getting Started with Ṛta
 
-This guide walks through installing Ṛta <!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v -->, running your first block-level SDC check, and executing the v2.0 hierarchical SoC I/O-budget and governance workflow.
+This guide walks through installing Ṛta <!-- METRICS:start:version_v -->v2.0.1<!-- METRICS:end:version_v -->, running your first block-level SDC check, and executing the v2.0 hierarchical SoC I/O-budget and governance workflow.
 
 ---
 

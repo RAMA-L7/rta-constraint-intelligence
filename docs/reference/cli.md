@@ -4,7 +4,7 @@
 
 > **DO-NOT-EDIT:** This file is auto-generated from `rta/cli/cli.py` by `scripts/docs/gen_cli_reference.py`. Run `python scripts/docs/gen_cli_reference.py` to regenerate; CI fails via `--check` if it drifts.
 
-> **Version & Checks:** `v2.0.0` · **174 total checks** (118 SDC/CHG rules + 35 IOB engine rules + 21 IOB diagnostic codes) — single source in `RELEASE_EVIDENCE.json`.
+> **Version & Checks:** `v2.0.1` · **174 total checks** (118 SDC/CHG rules + 35 IOB engine rules + 21 IOB diagnostic codes) — single source in `RELEASE_EVIDENCE.json`.
 
 ## Top-Level Commands
 
