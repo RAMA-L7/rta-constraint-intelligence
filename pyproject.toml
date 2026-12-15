@@ -74,6 +74,7 @@ include = ["rta*", "legacy*"]
 
 [tool.setuptools.package-data]
 "*" = ["*.yaml", "*.sdc", "*.tcl", ".pre-commit-config.yaml"]
+"rta.examples.budget_demo" = ["*.json", "*.md", "rtl/*.sv", "sdcs/*.sdc"]
 
 [tool.setuptools.data-files]
 ".pre-commit-hooks" = [".pre-commit-hooks/sdc-check.sh"]

@@ -44,7 +44,11 @@ See [Feature 15: Five-Minute Workflow](features/README-15-five-minute-workflow.m
 Validate block-to-block boundary timing contracts across 4 MMMC scenarios (`functional_ss_slow`, `functional_ff_fast`, `scan_ss_slow`, `scan_ff_fast`), SystemVerilog RTL wiring, CDC crossing types, STA report imports, and SHA-256 / Ed25519 governance:
 
 ```bash
-# 1. Validate closure, MMMC matrix, and generate standalone HTML + SARIF reports
+# Bundled wheel-included quick example (works anywhere after pip install):
+python -c "import rta.examples.budget_demo as d; print(d.__path__[0])"
+rta budget --manifest rta/examples/budget_demo/io_budget.json --rtl-fileset rta/examples/budget_demo/rtl_fileset.json --require-scenarios standard
+
+# 1. Validate Croc closure, MMMC matrix, and generate standalone HTML + SARIF reports
 rta budget report \
   --manifest benchmarks/croc_budget/croc_io_budget.json \
   --require-scenarios standard \

@@ -805,7 +805,7 @@ def parse_sta_report_detailed(path: str | Path, *, tool: str = "auto") -> ParseD
             f"reason='unsupported STA tool (expected one of {', '.join(VALID_STA_TOOLS)})'"
         )
     try:
-        raw = p.read_text(encoding="utf-8")
+        raw = p.read_text(encoding="utf-8-sig")
     except OSError as exc:
         raise StaAdapterError(
             f"[IOB-STA-FILE] file='{path}' line=0 tool='{req_tool}' scenario='-' interface='-' port='-' "

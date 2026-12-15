@@ -14,9 +14,9 @@ Emitted by `cmd_check` (`rta/cli/cli.py`):
 |---|---|---|---|
 | `version` | `string` | Yes | Engine `APP_VERSION` (`"2.0.0"`) |
 | `file` | `string` | Yes | Input SDC file path |
-| `errors` | `array<object>` | Yes | Finding objects `{code, msg, line, line2, context}` |
-| `warnings` | `array<object>` | Yes | Warning objects `{code, msg, line, line2, context}` |
-| `info` | `array<object>` | Yes | Advisory items `{code, msg, line}` |
+| `errors` | `array<object>` | Yes | Finding objects `{id, code, msg, line, line2, context}` (`id` matches SARIF `rta/findingId/v1`) |
+| `warnings` | `array<object>` | Yes | Warning objects `{id, code, msg, line, line2, context}` |
+| `info` | `array<object>` | Yes | Advisory items `{id, code, msg, line}` |
 | `stats` | `object` | Yes | Parsed SDC object counts (`Clocks`, etc.) |
 | `summary` | `object` | Yes | Counts `{errors, warnings, info, clocks, custom_rules_total?, custom_rules_failed?}` |
 | `analysis_scope` | `object` | Yes | Scope classification and trust disclosures |
@@ -85,11 +85,28 @@ Emitted by `rta budget import-sta` and consumed by `rta budget update-from-sta` 
 
 ---
 
-## 5. Single Source of Truth (`RELEASE_EVIDENCE.json`)
+## 5. RTL Fileset Manifest (`rtl_fileset.json`)
+
+Validated by `load_rtl_fileset()` (`rta/engine/budget/rtl_netlist.py`) and consumed by `rta budget init-from-rtl`, `rta budget --rtl-fileset`, and `rta budget cross-check-rtl`:
+
+| Field | Required | Description |
+|---|---|---|
+| `top_module` / `top` | Yes | Design top module name (`top_module` or `top` accepted interchangeably) |
+| `source_files` | Yes | Non-empty ordered list of SystemVerilog/Verilog source paths relative to `root_dir` |
+| `root_dir` | No | Base directory relative to the manifest location (default `"."`) |
+| `include_dirs` | No | List of `include` search directories relative to `root_dir` |
+| `macros` | No | Preprocessor macro definitions `{NAME: VALUE}` |
+| `parameters` | No | Top-level parameter overrides `{PARAM: VALUE}` |
+| `generate_strategy` | No | Optional metadata for generate-block elaboration |
+| `schema_version`, `chip`, `flist`, `pad_top_module` | No | Optional metadata (`benchmarks/croc_budget/croc_rtl_fileset.json`, `rta/examples/budget_demo/rtl_fileset.json`) |
+
+---
+
+## 6. Single Source of Truth (`RELEASE_EVIDENCE.json`)
 
 Maintained at [`rta/evidence/manifest/RELEASE_EVIDENCE.json`](../../rta/evidence/manifest/RELEASE_EVIDENCE.json) by `python rta/evidence/build_evidence.py` and verified via `--check`:
 
 - `product`, `product_name`, `tagline`, `version`, `release_status`, `license`, `python_requirement`
 - `test_count` (<!-- METRICS:start:test_count_raw -->941<!-- METRICS:end:test_count_raw --> engine tests in `rta/tests/`), `test_count_scope`, `test_files` (<!-- METRICS:start:test_files_raw -->30<!-- METRICS:end:test_files_raw -->), `test_files_detail`
-- `repo_test_counts` (`engine_rta_tests`, `v2_and_integration_tests`, `evidence_benchmark_tests`, `total` = <!-- METRICS:start:repo_test_count_raw -->1791<!-- METRICS:end:repo_test_count_raw -->)
+- `repo_test_counts` (`engine_rta_tests`, `v2_and_integration_tests`, `evidence_benchmark_tests`, `total` = <!-- METRICS:start:repo_test_count_raw -->1802<!-- METRICS:end:repo_test_count_raw -->)
 - `total_checks` (<!-- METRICS:start:total_checks_raw -->174<!-- METRICS:end:total_checks_raw --> = <!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> `SDC-*`/`CHG-*` + <!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --> `IOB-*` engine rules + <!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --> `IOB-*` diagnostic codes), `checks_breakdown`, `rule_count`, `iob_engine_rule_count`, `iob_diagnostic_code_count`, `iob_total_count`, `golden_runners[]`, `golden_runner_count` (<!-- METRICS:start:golden_runner_count_raw -->9<!-- METRICS:end:golden_runner_count_raw -->), `benchmark_suites` (<!-- METRICS:start:benchmark_suites_raw -->42<!-- METRICS:end:benchmark_suites_raw -->), `phase_count` (<!-- METRICS:start:phase_count -->15<!-- METRICS:end:phase_count -->), `evidence_updated` (<!-- METRICS:start:evidence_updated -->2026-12-15<!-- METRICS:end:evidence_updated -->).

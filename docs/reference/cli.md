@@ -10,7 +10,7 @@
 
 | Command | Description | Nested Subcommands / Actions |
 |---|---|---|
-| [`check`](#rta-check) | Parse and validate an SDC file, reporting errors, warnings, and best-practice suggestions. | — |
+| [`check`](#rta-check) | Parse and validate an SDC file, reporting errors, warnings, and best-practice suggestions. Exit codes: 0=no errors (warnings/info allowed), 1=blocker errors or --gate failed, 2=invalid input, 3=engine failure. | — |
 | [`generate`](#rta-generate) | Generate a complete synthesis-ready SDC file from CLI parameters. | — |
 | [`diff`](#rta-diff) | Detect hidden changes between SDC versions with semantic constraint comparison, TCL variable resolution, and wildcard drift detection. | — |
 | [`corners`](#rta-corners) | Manage and inspect predefined PVT timing corner collections. | — |
@@ -18,7 +18,7 @@
 | [`analyze`](#rta-analyze) | Deep analysis of SDC content such as clock relation inference and mismatch detection. | — |
 | [`rules`](#rta-rules) | Search, list, and inspect all SDC-NNN, CHG-XXX-NNN, and IOB-* rule/diagnostic codes with descriptions and engineering context. | — |
 | [`whats-new`](#rta-whats-new) | Print the release notes for the latest versions of Ṛta, plus an upgrade hint if you are behind. | — |
-| [`web`](#rta-web) | Print how to launch the Ṛta tool (the retired workspace web UI is no longer started by this command). | — |
+| [`web`](#rta-web) | Print how to use the Ṛta CLI and HTML report workflows (the workspace web UI has been retired). | — |
 | [`coverage`](#rta-coverage) | Measure which constraint categories are covered vs. missing in an SDC file — gap analysis for signoff readiness. | — |
 | [`report`](#rta-report) | Generate professional HTML signoff reports from checker, diff, or analysis results. | `check`, `diff`, `clock-relations`, `coverage` |
 | [`lint`](#rta-lint) | Reorganize and clean up SDC constraint files — consistent section ordering, spacing, and formatting. | — |
@@ -47,7 +47,7 @@ positional arguments:
     rules                   Look up rule and diagnostic codes from the unified
                             catalog
     whats-new               Show what changed in recent releases
-    web                     Point to the Streamlit tool UI
+    web                     Notice that the workspace web UI has been retired
     coverage                Analyze constraint coverage
     report                  Generate HTML signoff reports
     lint                    Lint / reformat SDC file
@@ -82,7 +82,7 @@ usage: rta check [-h] [--json] [--junit] [--output OUTPUT] [--verbose]
                  [--gate-policy FILE]
                  file
 
-Parse and validate an SDC file, reporting errors, warnings, and best-practice suggestions.
+Parse and validate an SDC file, reporting errors, warnings, and best-practice suggestions. Exit codes: 0=no errors (warnings/info allowed), 1=blocker errors or --gate failed, 2=invalid input, 3=engine failure.
 
 positional arguments:
   file                      Path to .sdc file
@@ -428,7 +428,7 @@ options:
 ```text
 usage: rta web [-h]
 
-Print how to launch the Ṛta tool (the retired workspace web UI is no longer started by this command).
+Print how to use the Ṛta CLI and HTML report workflows (the workspace web UI has been retired).
 
 options:
   -h, --help  show this help message and exit
@@ -553,7 +553,10 @@ options:
 ### `rta report coverage`
 
 ```text
-usage: rta report coverage [-h] [--output OUTPUT] file
+usage: rta report coverage [-h] [--output OUTPUT]
+                           [--netlist NETLIST | --netlist-manifest JSON]
+                           [--top TOP]
+                           file
 
 positional arguments:
   file                      SDC file to analyze
@@ -562,6 +565,13 @@ options:
   -h, --help                show this help message and exit
   --output OUTPUT, -o OUTPUT
                             Output HTML file
+  --netlist NETLIST, -n NETLIST
+                            Optional Verilog netlist — include design-aware port
+                            coverage (SDC-064..066)
+  --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
+                            inventory) for design-aware analysis
+  --top TOP                 Top module name (required if netlist has multiple
+                            candidates)
 ```
 
 ## `rta lint`
@@ -585,7 +595,7 @@ options:
 ## `rta convert`
 
 ```text
-usage: rta convert [-h] [--format {json,yaml}] [--output OUTPUT] file
+usage: rta convert [-h] [--format {json,yaml}] [--json] [--output OUTPUT] file
 
 Parse an SDC file and output structured JSON or YAML for tool integration.
 
@@ -596,6 +606,7 @@ options:
   -h, --help                show this help message and exit
   --format {json,yaml}, -f {json,yaml}
                             Output format (default: json)
+  --json                    Output JSON (alias for --format json)
   --output OUTPUT, -o OUTPUT
                             Write output to file instead of stdout
 ```

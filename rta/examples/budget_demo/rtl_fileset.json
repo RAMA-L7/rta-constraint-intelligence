@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "chip": "demo_soc",
+  "top": "top_soc",
+  "root_dir": ".",
+  "source_files": [
+    "rtl/blk_tx.sv",
+    "rtl/blk_rx.sv",
+    "rtl/top_soc.sv"
+  ],
+  "include_dirs": [
+    "rtl"
+  ],
+  "macros": {},
+  "parameters": {}
+}

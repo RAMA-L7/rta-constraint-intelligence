@@ -328,8 +328,8 @@
 <span class="c-cmd">rta check</span> design.sdc --json &gt; result.json
 <span class="c-cmd">rta report</span> check design.sdc -o report.html
 
-<span class="c-dim"># exit codes: 0 pass · 1 findings · 2 invalid · 3 engine</span>
-<span class="c-cmd">echo</span> $?  <span class="c-dim"># → 1 (findings found)</span>
+<span class="c-dim"># exit codes: 0 clean/warnings · 1 errors/gate-fail · 2 invalid · 3 engine</span>
+<span class="c-cmd">echo</span> $?  <span class="c-dim"># → 1 (gate failed: new findings found)</span>
         </code>
       </div>
     </div>

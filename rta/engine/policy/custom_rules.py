@@ -78,7 +78,7 @@ def load_ruleset(yaml_path: str) -> CustomRuleset:
             "PyYAML is required for custom rules. Install with: pip install pyyaml"
         )
 
-    with open(yaml_path, "r", encoding="utf-8") as f:
+    with open(yaml_path, "r", encoding="utf-8-sig") as f:
         data = yaml.safe_load(f)
 
     if not data or "rules" not in data:

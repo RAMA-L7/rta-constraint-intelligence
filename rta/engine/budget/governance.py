@@ -103,7 +103,7 @@ def compute_proposal_hash(proposal: Dict[str, Any]) -> str:
 def _parse_manifest_raw(path: str) -> Dict[str, Any]:
     p = Path(path)
     try:
-        raw = p.read_text(encoding="utf-8")
+        raw = p.read_text(encoding="utf-8-sig")
     except OSError as exc:
         raise GovernanceError(f"[IOB-FILE-MISSING] cannot read budget manifest '{path}': {exc}") from exc
     except UnicodeDecodeError as exc:
@@ -1627,7 +1627,7 @@ def generate_governance_keypair_files(
         cfg_p = Path(update_key_config)
         if cfg_p.is_file():
             try:
-                cfg = json.loads(cfg_p.read_text(encoding="utf-8"))
+                cfg = json.loads(cfg_p.read_text(encoding="utf-8-sig"))
             except (OSError, json.JSONDecodeError) as exc:
                 raise GovernanceError(f"cannot parse key config '{update_key_config}': {exc}") from exc
         else:
@@ -1704,7 +1704,7 @@ def _resolve_key_config(
 
     if cfg_path is not None and cfg_path.is_file():
         try:
-            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError) as exc:
             raise GovernanceError(f"[IOB-GOV-KEY] malformed key config '{cfg_path}': {exc}") from exc
         if not isinstance(cfg, dict):

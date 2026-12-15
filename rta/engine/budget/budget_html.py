@@ -341,8 +341,20 @@ def render_budget_html(
     for res in report.results:
         by_pair[(res.interface, res.scenario)] = res
 
-    all_findings = [f for r in report.results for f in r.findings]
-    active_errors = [f for f in all_findings if not f.waived]
+    scenario_findings = [f for r in report.results for f in r.findings]
+    all_findings = list(getattr(report, "findings", None) or scenario_findings)
+    if not all_findings and scenario_findings:
+        all_findings = scenario_findings
+    active_errors = [
+        f
+        for f in all_findings
+        if not f.waived and str(getattr(f, "severity", "error")).lower() in ("error", "fatal")
+    ]
+    active_warnings_list = [
+        f
+        for f in all_findings
+        if not f.waived and str(getattr(f, "severity", "")).lower() == "warning"
+    ]
     waived_findings = [f for f in all_findings if f.waived]
 
     missing_findings = [f for f in active_errors if f.is_missing]
@@ -356,7 +368,7 @@ def render_budget_html(
             if sc_name not in defined_sc:
                 missing_cells.append((iface.name, sc_name, "scenario omitted from interface"))
 
-    warning_count = 0
+    warning_count = len(active_warnings_list)
     if waiver_report is not None:
         warning_count += getattr(waiver_report, "expired_count", 0) + getattr(waiver_report, "stale_count", 0)
     warning_count += len(missing_cells)
@@ -530,7 +542,7 @@ def render_budget_html(
 
     # 6. Budget Coverage (missing budgets by interface, scenario, and check type)
     cov_rows: List[str] = []
-    for f in missing_findings:
+    for f in [x for x in scenario_findings if not x.waived and x.is_missing]:
         if f.code == "IOB-007":
             side = "Missing scenario entry"
         elif f.code == "IOB-001":

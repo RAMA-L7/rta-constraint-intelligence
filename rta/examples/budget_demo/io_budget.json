@@ -1,0 +1,64 @@
+{
+  "chip": "demo_soc",
+  "blocks": {
+    "blk_tx": "sdcs/blk_tx.sdc",
+    "blk_rx": "sdcs/blk_rx.sdc"
+  },
+  "scenarios": {
+    "functional_ss_slow": { "mode": "functional", "corner": "ss_slow", "check": "setup" },
+    "functional_ff_fast": { "mode": "functional", "corner": "ff_fast", "check": "hold" },
+    "scan_ss_slow":       { "mode": "scan",       "corner": "ss_slow", "check": "setup" },
+    "scan_ff_fast":       { "mode": "scan",       "corner": "ff_fast", "check": "hold" }
+  },
+  "interfaces": [
+    {
+      "name": "tx_to_rx_data",
+      "driver_block": "blk_tx",
+      "receiver_block": "blk_rx",
+      "clock": "clk_sys",
+      "period_ns": 10.0,
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "mode": "functional",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "tx_data_o[*]", "output_delay_max_ns": 4.0 },
+          "receiver": { "port": "rx_data_i[*]", "input_delay_max_ns": 4.5 },
+          "interconnect_delay_ns": 0.4,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "functional_ff_fast",
+          "mode": "functional",
+          "corner": "ff_fast",
+          "check": "hold",
+          "driver": { "port": "tx_data_o[*]", "output_delay_min_ns": 0.4 },
+          "receiver": { "port": "rx_data_i[*]", "input_delay_min_ns": 0.35 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        },
+        {
+          "scenario": "scan_ss_slow",
+          "mode": "scan",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "tx_data_o[*]", "output_delay_max_ns": 4.0 },
+          "receiver": { "port": "rx_data_i[*]", "input_delay_max_ns": 4.5 },
+          "interconnect_delay_ns": 0.4,
+          "setup_margin_ns": 0.5
+        },
+        {
+          "scenario": "scan_ff_fast",
+          "mode": "scan",
+          "corner": "ff_fast",
+          "check": "hold",
+          "driver": { "port": "tx_data_o[*]", "output_delay_min_ns": 0.4 },
+          "receiver": { "port": "rx_data_i[*]", "input_delay_min_ns": 0.35 },
+          "interconnect_delay_ns": 0.15,
+          "hold_margin_ns": 0.2
+        }
+      ]
+    }
+  ]
+}

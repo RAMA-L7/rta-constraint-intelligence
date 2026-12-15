@@ -348,7 +348,7 @@ def _load_block_sdc_text(
         return ""
     if path not in cache:
         p = Path(path)
-        cache[path] = p.read_text(encoding="utf-8") if p.is_file() else ""
+        cache[path] = p.read_text(encoding="utf-8-sig") if p.is_file() else ""
     return cache[path]
 
 

@@ -55,7 +55,7 @@ rta check samples/real_design_full.sdc     # run from the repo root
 | `rta lint` | Reorganize + clean up SDC formatting | House style |
 | `rta convert` | SDC → JSON/YAML structured output | Tool integration |
 | `rta batch` | Run check/lint/report over a directory of SDCs | Regression runs |
-| `rta web` | Launch the Streamlit web workspace | Interactive use |
+| `rta web` | Print retired web UI CLI migration notice | Migration note |
 
 Run `rta <command> --help` for the exact flags of any command. (The legacy name `rta` was dropped in the rebrand — the command is `rta`.)
 
@@ -419,33 +419,17 @@ table plus per-file exit behavior.
 
 ---
 
-## 14. `rta web` — pointing to the tool UI
+## 14. `rta web` — retired web UI notice
 
-`rta web` now prints how to launch the product tool instead of starting a
-server. The earlier workspace surface (port 8501) has been retired as the
-product UI to avoid two competing tool interfaces:
+`rta web` is retired and prints how to run the deterministic CLI and self-contained HTML reports (`legacy/streamlit/app.py` remains unmaintained for archival reference only):
 
 ```bash
 rta web
 # Ṛta — the workspace web UI at :8501 has been retired.
-# The product tool is the Streamlit UI. Launch it with:
-#     streamlit run legacy/streamlit/app.py
+# Use the deterministic CLI and self-contained HTML reports instead:
+#     rta check design.sdc --format sarif -o results.sarif
+#     rta budget report --manifest io_budget.json --format html -o budget_report.html
 ```
-
-### The Streamlit app (12 tabs) — `legacy/streamlit/app.py`
-
-The full 12-tab interactive workspace (Checker, Generator, Linter, Converter,
-Corner Mgr, MMC SDC, Diff, Clock, Coverage, Interactions, Readiness, Rules)
-is the Streamlit app and the product tool. It requires the `web` extra:
-
-```bash
-pip install "rta-constraint-intelligence[web]"
-streamlit run legacy/streamlit/app.py     # from the repo root → http://localhost:8502
-```
-
-A **live hosted instance** of the Streamlit app is also available at the URL
-provided separately — no install needed to try it. Both UIs run the same
-deterministic engine as the CLI.
 
 ---
 
@@ -524,10 +508,10 @@ report  rta report {check|diff|clock-relations|coverage} ... -o out.html   # che
 lint    rta lint f.sdc [--check|--fix|-o out.sdc]
 convert rta convert f.sdc [-f json|yaml] [-o out]
 batch   rta batch {check|lint|report} <dir>
-web     rta web           # needs [web] extra
+web     rta web           # retired notice -> points to CLI / HTML reports
 ```
 
-**Exit codes:** `0` pass · `1` check errors / lint not clean / gate blocked · `2` gate error.
+**Exit codes:** `0` clean or warnings-only (without a failing `--gate`) · `1` blocker errors / `lint --check` fail / budget or governance violation / gate blocked · `2` invalid input or schema error · `3` internal engine error.
 
 ---
 

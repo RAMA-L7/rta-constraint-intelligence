@@ -19,6 +19,15 @@ As one unified toolkit, `rta check` validates **block-level SDC files** against 
 
 ## Core Workflows
 
+### 0. Bundled Self-Contained Example (Included in Wheel)
+
+Every `rta-constraint-intelligence` wheel bundles `rta/examples/budget_demo/` (`io_budget.json`, `rtl_fileset.json` using `"top"`, 2-block SystemVerilog RTL, and matching block SDCs) so you can verify `rta budget` without cloning the repository:
+
+```bash
+rta budget --manifest rta/examples/budget_demo/io_budget.json --rtl-fileset rta/examples/budget_demo/rtl_fileset.json --require-scenarios standard
+rta budget init-from-rtl --rtl-fileset rta/examples/budget_demo/rtl_fileset.json --out draft_budget.json
+```
+
 ### 1. Validate Budgets, Generate SDCs & Emit Reports
 
 ```bash

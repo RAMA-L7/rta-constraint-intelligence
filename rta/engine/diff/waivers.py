@@ -210,7 +210,7 @@ def validate_waiver_data(data: Any) -> List[WaiverEntry]:
 def load_waivers(path: str) -> List[WaiverEntry]:
     """Read and strictly validate a JSON/YAML waiver file from ``path``."""
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, "r", encoding="utf-8-sig") as fh:
             raw = fh.read()
     except OSError as exc:
         raise WaiverError(f"cannot read waiver file '{path}': {exc}") from exc
