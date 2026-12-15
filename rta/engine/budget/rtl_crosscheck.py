@@ -852,7 +852,7 @@ def _run_external_tool(
             if candidate_json.is_file():
                 meta_info["output_files"].append(candidate_json.name)
                 try:
-                    data = json.loads(candidate_json.read_text(encoding="utf-8"))
+                    data = json.loads(candidate_json.read_text(encoding="utf-8-sig"))
                     if isinstance(data, dict):
                         summary = _parse_json_ast(data, fileset.top_module, tool_name, tool_ver)
                         summary.unsupported_constructs.extend(diags)
@@ -866,8 +866,8 @@ def _run_external_tool(
         if tree_files:
             meta_info["output_files"].extend([p.name for p in tree_files] + [p.name for p in meta_files])
             try:
-                tree_data = json.loads(tree_files[0].read_text(encoding="utf-8"))
-                meta_data = json.loads(meta_files[0].read_text(encoding="utf-8")) if meta_files else None
+                tree_data = json.loads(tree_files[0].read_text(encoding="utf-8-sig"))
+                meta_data = json.loads(meta_files[0].read_text(encoding="utf-8-sig")) if meta_files else None
                 summary = _parse_verilator_json_tree(
                     tree_data, meta_data, fileset.top_module, tool_ver
                 )

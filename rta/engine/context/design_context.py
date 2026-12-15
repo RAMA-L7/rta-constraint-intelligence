@@ -356,7 +356,7 @@ def load_netlist_manifest(path: str) -> DesignContext:
     if not path:
         raise NetlistManifestError("manifest path must be non-empty")
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8-sig") as f:
             raw = f.read()
     except OSError as e:
         raise NetlistManifestError(f"cannot read manifest '{path}': {e}") from e

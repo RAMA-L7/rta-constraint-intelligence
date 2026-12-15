@@ -730,7 +730,24 @@ def handle_request(req: dict) -> dict | None:
     return _error(req_id, -32601, f"method not found: {method}")
 
 
-def serve() -> int:
+def serve(argv=None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        prog="rta-mcp",
+        description=(
+            "Ṛta Constraint Intelligence with I/O Budgeting — Model Context Protocol (MCP) "
+            "stdio server (JSON-RPC 2.0 over stdin/stdout)."
+        ),
+        epilog="Environment: set RTA_MCP_ALLOW_MUTATIONS=1 to enable write tools (default read-only).",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"rta-mcp {SERVER_VERSION}",
+    )
+    parser.parse_args(argv)
+
     print(f"Ṛta MCP server v{SERVER_VERSION} starting on stdio",
           file=sys.stderr)
     for line in sys.stdin:

@@ -204,7 +204,7 @@ def parse_public_key_spec(spec: str | Path) -> Tuple[bytes, str]:
     p = Path(raw_str)
     key_id = ""
     if p.is_file():
-        txt = p.read_text(encoding="utf-8").strip()
+        txt = p.read_text(encoding="utf-8-sig").strip()
         if txt.startswith("{"):
             try:
                 obj = json.loads(txt)
@@ -223,7 +223,7 @@ def parse_private_key_file(path: str | Path) -> Tuple[bytes, bytes, str]:
     """Load ``(seed_32, public_key_32, key_id)`` from a private key JSON or PEM/key file."""
     p = Path(path)
     try:
-        txt = p.read_text(encoding="utf-8").strip()
+        txt = p.read_text(encoding="utf-8-sig").strip()
     except OSError as exc:
         raise Ed25519Error(f"cannot read Ed25519 signing key '{path}': {exc}") from exc
 

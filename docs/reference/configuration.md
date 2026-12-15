@@ -67,7 +67,7 @@ Used by `rta budget keygen`, `approve --signing-key`, and `verify-governance` (`
 
 - **`rta check --baseline base.json --gate <POLICY>`**: `BLOCKERS_ONLY`, `NO_READINESS_REGRESSION`, `STRICT`, or `CUSTOM` (requires `--gate-policy <JSON/YAML>`). See [`docs/features/README-14-ci-gate.md`](../features/README-14-ci-gate.md) and [`.github/actions/rta-gate/action.yml`](../../.github/actions/rta-gate/action.yml).
 - **`rta budget --baseline base.json --gate <POLICY>`**: `BLOCKERS_ONLY`, `NO_REGRESSIONS`, or `STRICT`.
-- **Exit code contract:** `0` = pass, `1` = findings / gate violation, `2` = invalid input / schema / stale baseline, `3` = internal engine error.
+- **Exit code contract:** `0` = clean or warnings-only (without a failing `--gate`), `1` = blocker errors / gate violation / budget or governance failure, `2` = invalid input / schema / stale baseline, `3` = internal engine error.
 
 ---
 

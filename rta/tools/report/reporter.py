@@ -774,7 +774,7 @@ _COV_CSS = """
 """
 
 
-def generate_coverage_report(result, filename: str) -> str:
+def generate_coverage_report(result, filename: str, design_cov=None, design_note: str = "") -> str:
     """Generate an HTML report from a CoverageResult."""
     # Coverage-specific CSS is passed through _page as extra_css so the
     # coverage bars/status classes are actually styled (Phase 14 audit fix:
@@ -835,9 +835,46 @@ def generate_coverage_report(result, filename: str) -> str:
 {_table(["Category", "Constraint", "Detail"], missing_items)}
 </div>"""
 
+    design_section = ""
+    if design_cov is not None:
+        ds = design_cov.summary() if hasattr(design_cov, "summary") else {}
+        d_rows = ""
+        for bucket_name, label in (("inputs", "Input Ports"), ("outputs", "Output Ports")):
+            b = ds.get(bucket_name) or {}
+            d_rows += (
+                f"<tr><td>{esc(label)}</td><td>{b.get('total', 0)}</td>"
+                f"<td>{b.get('constrained', 0)}</td><td>{b.get('unconstrained', 0)}</td>"
+                f"<td>{b.get('partial', 0)}</td><td>{b.get('exempt', 0)}</td></tr>\n"
+            )
+        cb = ds.get("clocks") or {}
+        d_rows += (
+            f"<tr><td>Clock Ports</td><td>{cb.get('defined', 0)}</td>"
+            f"<td>{cb.get('structurally_resolved', 0)}</td><td>{max(0, cb.get('defined', 0) - cb.get('structurally_resolved', 0))}</td>"
+            f"<td>0</td><td>0</td></tr>\n"
+        )
+        unc_in = [p.name for p in getattr(design_cov, "inputs", []) if getattr(p, "status", "") == "UNCONSTRAINED"]
+        unc_out = [p.name for p in getattr(design_cov, "outputs", []) if getattr(p, "status", "") == "UNCONSTRAINED"]
+        unc_parts = []
+        if unc_in:
+            unc_parts.append(f"Unconstrained inputs: <code>{esc(', '.join(unc_in[:20]))}</code>")
+        if unc_out:
+            unc_parts.append(f"Unconstrained outputs: <code>{esc(', '.join(unc_out[:20]))}</code>")
+        unc_html = (
+            f"<p style='color:#92400e;font-size:12px;margin-top:8px'>{' &nbsp;|&nbsp; '.join(unc_parts)}</p>"
+            if unc_parts else ""
+        )
+        hdr_note = f"<p style='color:#4b5563;font-size:12px'>{esc(design_note)}</p>" if design_note else ""
+        design_section = f"""<div class="section">
+<div class="section-title">Design-Aware Port Coverage</div>
+{hdr_note}
+{_table(["Direction", "Total", "Constrained / Resolved", "Unconstrained / Unresolved", "Partial", "Exempt"], d_rows)}
+{unc_html}
+</div>"""
+
     body = f"""{metrics}
 <div class="cov-score-big {score_cls}">{result.score:.1f}%</div>
 <div class="cov-score-label">Constraint Coverage — {result.total_present} of {result.total_items} items present</div>
+{design_section}
 {cat_cards}
 {missing_section}"""
 

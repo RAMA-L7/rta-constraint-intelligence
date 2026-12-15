@@ -6,8 +6,8 @@
 
 | Exit Code | Meaning | Typical Cause |
 |---:|---|---|
-| `0` | Clean / Gate Passed | Zero blocking violations or policy gate succeeded |
-| `1` | Findings / Gate Failed / Discontinued Surface | Rule errors found without permissive gate, budget violation, governance failure (`verify-governance`), or retired command (`rta web`) |
+| `0` | Clean / Gate Passed / Warnings-Only | Zero blocking errors on `rta check` (warnings/info alone exit `0` unless `--gate` rejects them), or policy gate succeeded |
+| `1` | Blocker Errors / Gate Failed / Discontinued Surface | Error-severity SDC findings (`ERROR`), `rta lint --check` failure, budget/governance violation (`rta budget`, `verify-governance`), CI `--gate` failure, or retired command (`rta web`) |
 | `2` | Invalid Input / Schema / Missing Tool / Strict Unmapped | Bad SDC syntax on fail-closed command (`rta diff` without `--linked-v1`), missing file (`IOB-FILE-MISSING`, `IOB-SDC-MISSING`, `IOB-RTL-001`), `--strict` STA failure (`IOB-STA-STRICT`), or missing external tool (`IOB-XCHK-UNAVAIL`) |
 | `3` | Internal Engine Failure | Unhandled runtime error (never silently masked as `PASS`) |
 

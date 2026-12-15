@@ -60,16 +60,16 @@ def load_rtl_fileset(path: str | Path, *, top_override: str = "") -> RtlFileset:
     if not mpath.is_file():
         raise RtlFilesetError(f"RTL fileset manifest not found: '{mpath}'")
     try:
-        raw = json.loads(mpath.read_text(encoding="utf-8"))
+        raw = json.loads(mpath.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         raise RtlFilesetError(f"cannot parse RTL fileset manifest '{mpath}': {exc}") from exc
 
     if not isinstance(raw, dict):
         raise RtlFilesetError(f"RTL fileset '{mpath}' must be a JSON object")
 
-    top_module = (top_override or str(raw.get("top_module", "") or "")).strip()
+    top_module = (top_override or str(raw.get("top_module", "") or raw.get("top", "") or "")).strip()
     if not top_module:
-        raise RtlFilesetError(f"RTL fileset '{mpath}' is missing 'top_module'")
+        raise RtlFilesetError(f"RTL fileset '{mpath}' is missing 'top_module' (or 'top')")
 
     root_raw = str(raw.get("root_dir", ".") or ".")
     root_dir = (mpath.parent / root_raw).resolve()

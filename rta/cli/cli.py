@@ -101,7 +101,7 @@ def _load_policy_file(path: str) -> dict:
     """Load + validate a declarative CUSTOM policy file. Fails safely (exit 2)."""
     from policy_engine import load_policy
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8-sig") as f:
             raw = f.read()
     except Exception as e:
         fatal(f"cannot read policy '{path}': {e}", code=2)
@@ -137,7 +137,7 @@ def _read_baseline(path: str) -> dict:
     """Load + validate a readiness baseline snapshot. Fails safely (exit 2)."""
     from readiness_diff import load_snapshot
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8-sig") as f:
             raw = f.read()
     except Exception as e:
         fatal(f"cannot read baseline '{path}': {e}", code=2)
@@ -349,18 +349,24 @@ def cmd_check(args):
         out.json_out(sarif_doc)
 
     elif args.json:
+        from rta.engine.diff.waivers import compute_finding_id
+        _ctx_mode = "DESIGN_AWARE" if context is not None else "SDC_ONLY"
+        _logical = getattr(result, "logical", None)
         data = {
             "version": APP_VERSION,
             "file": args.file.name,
-            "errors": [{"code": i.code, "msg": i.msg, "line": i.line,
+            "errors": [{"id": compute_finding_id(i, logical=_logical, context_mode=_ctx_mode),
+                         "code": i.code, "msg": i.msg, "line": i.line,
                          "line2": i.line2,
                          "context": getattr(i, "context", None)}
                         for i in result.errors],
-            "warnings": [{"code": i.code, "msg": i.msg, "line": i.line,
+            "warnings": [{"id": compute_finding_id(i, logical=_logical, context_mode=_ctx_mode),
+                           "code": i.code, "msg": i.msg, "line": i.line,
                            "line2": i.line2,
                            "context": getattr(i, "context", None)}
                           for i in result.warnings],
-            "info": [{"code": i.code, "msg": i.msg, "line": i.line} for i in result.info],
+            "info": [{"id": compute_finding_id(i, logical=_logical, context_mode=_ctx_mode),
+                      "code": i.code, "msg": i.msg, "line": i.line} for i in result.info],
             "stats": result.stats,
             "summary": {
                 "errors": len(result.errors),
@@ -637,11 +643,21 @@ def cmd_generate(args):
     # None` was always True — that emitted a broken `set_operating_conditions
     # -max ` (empty value) whenever no operating condition was supplied. Only
     # enable the operating-conditions section when a real name was given.
+    min_period = min((c.period for c in clocks if c.period and c.period > 0), default=5.0)
+    in_max = min(1.2, round(min_period * 0.25, 3))
+    in_min = min(0.4, round(min_period * 0.08, 3))
+    out_max = min(1.5, round(min_period * 0.30, 3))
+    out_min = min(0.5, round(min_period * 0.10, 3))
+
     p = SDCParams(
         design_name=args.design,
         sdc_version=args.sdc_version,
         clocks=clocks,
         add_units=True,
+        in_delay_max=in_max,
+        in_delay_min=in_min,
+        out_delay_max=out_max,
+        out_delay_min=out_min,
         add_oper_cond=bool(args.operating_condition),
         oper_cond_name=args.operating_condition or "",
         add_derate=args.derate,
@@ -752,7 +768,7 @@ def _load_linked_files(paths: list[str]):
     files = {}
     for path in paths:
         try:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, "r", encoding="utf-8-sig") as f:
                 files[os.path.basename(path)] = f.read()
         except Exception as e:
             print(f"Warning: cannot load linked file '{path}': {e}", file=sys.stderr)
@@ -841,7 +857,7 @@ def cmd_budget(args):
         seed_data = None
         if seed_path:
             try:
-                seed_data = _json.loads(Path(seed_path).read_text(encoding="utf-8"))
+                seed_data = _json.loads(Path(seed_path).read_text(encoding="utf-8-sig"))
             except (OSError, _json.JSONDecodeError) as e:
                 fatal(f"budget init-from-rtl: cannot read seed '{seed_path}': {e}", code=2)
         try:
@@ -2417,20 +2433,15 @@ def cmd_whats_new(args):
 
 
 def cmd_web(args):
-    """Launch the Ṛta tool in your browser.
-
-    The product tool is the Streamlit UI (``legacy/streamlit/app.py``). The
-    earlier static workspace (``rta/workspace/webui/`` served by
-    ``rta/api/api_server.py``) has been retired as the product surface; this
-    command no longer starts it, to avoid two competing tool UIs.
-    """
+    """Print CLI migration notice for the retired workspace web UI."""
     import sys
 
     sys.exit(
         "Ṛta — the workspace web UI at :8501 has been retired.\n"
-        "The product tool is the Streamlit UI. Launch it with:\n\n"
-        "    streamlit run legacy/streamlit/app.py\n\n"
-        "(or simply visit the deployed app from the business site)."
+        "Use the deterministic CLI and self-contained HTML reports instead:\n\n"
+        "    rta check design.sdc --format sarif -o results.sarif\n"
+        "    rta budget report --manifest io_budget.json --format html -o budget_report.html\n\n"
+        "(legacy/streamlit/app.py remains unmaintained for archival reference only)."
     )
 
 
@@ -2519,7 +2530,17 @@ def cmd_report(args):
             args.cov_file.close()
 
         result = parse_sdc_coverage(text, args.cov_file.name)
-        html = generate_coverage_report(result, args.cov_file.name)
+        ctx, design_note = _load_design_context(args)
+        design_cov = None
+        if ctx is not None:
+            from design_coverage import analyze_coverage as analyze_design_coverage
+            design_cov = analyze_design_coverage(text, ctx)
+        html = generate_coverage_report(
+            result,
+            args.cov_file.name,
+            design_cov=design_cov,
+            design_note=design_note,
+        )
         _write_report(html, args.output)
 
     else:
@@ -2637,7 +2658,9 @@ def cmd_convert(args):
         fatal(f"cannot convert '{args.file.name}': input is not valid SDC "
               f"(lexical syntax error — see diagnostics)", code=2)
 
-    if args.format == "yaml":
+    use_json = bool(getattr(args, "json", False))
+    fmt = "json" if use_json else args.format
+    if fmt == "yaml":
         output = sdc_to_yaml(text, args.file.name)
     else:
         output = sdc_to_json(text, args.file.name)
@@ -2688,7 +2711,7 @@ def _add_netlist_args(subparser: argparse.ArgumentParser, netlist_help: str) -> 
     group = subparser.add_mutually_exclusive_group()
     group.add_argument(
         "--netlist", "-n",
-        type=argparse.FileType("r", encoding="utf-8"),
+        type=argparse.FileType("r", encoding="utf-8-sig"),
         default=None,
         help=netlist_help,
     )
@@ -2744,8 +2767,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", help="Available commands")
 
     # ── check ──
-    p_check = sub.add_parser("check", help="Validate an SDC file", description="Parse and validate an SDC file, reporting errors, warnings, and best-practice suggestions.")
-    p_check.add_argument("file", type=argparse.FileType("r", encoding="utf-8"), help="Path to .sdc file")
+    p_check = sub.add_parser("check", help="Validate an SDC file", description="Parse and validate an SDC file, reporting errors, warnings, and best-practice suggestions. Exit codes: 0=no errors (warnings/info allowed), 1=blocker errors or --gate failed, 2=invalid input, 3=engine failure.")
+    p_check.add_argument("file", type=argparse.FileType("r", encoding="utf-8-sig"), help="Path to .sdc file")
     p_check.add_argument("--json", action="store_true", help="Output JSON")
     p_check.add_argument("--junit", action="store_true", help="Output JUnit XML (for CI)")
     p_check.add_argument("--output", "-o", default="", help="Write output to file instead of stdout")
@@ -2786,8 +2809,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     # ── diff ──
     p_diff = sub.add_parser("diff", help="Compare two SDC files (semantic diff)", description="Detect hidden changes between SDC versions with semantic constraint comparison, TCL variable resolution, and wildcard drift detection.")
-    p_diff.add_argument("v1", type=argparse.FileType("r", encoding="utf-8"), help="First (older) SDC file")
-    p_diff.add_argument("v2", type=argparse.FileType("r", encoding="utf-8"), help="Second (newer) SDC file")
+    p_diff.add_argument("v1", type=argparse.FileType("r", encoding="utf-8-sig"), help="First (older) SDC file")
+    p_diff.add_argument("v2", type=argparse.FileType("r", encoding="utf-8-sig"), help="Second (newer) SDC file")
     p_diff.add_argument("--linked-v1", action="append", default=[], metavar="FILE", help="TCL file with V1 variable definitions (repeatable)")
     p_diff.add_argument("--linked-v2", action="append", default=[], metavar="FILE", help="TCL file with V2 variable definitions (repeatable)")
     p_diff.add_argument("--json", action="store_true", help="Output JSON")
@@ -2921,7 +2944,7 @@ def build_parser() -> argparse.ArgumentParser:
     # ── analyze ──
     p_analyze = sub.add_parser("analyze", help="Analyze clock relations / constraints", description="Deep analysis of SDC content such as clock relation inference and mismatch detection.")
     p_analyze.add_argument("analysis_type", choices=["clock-relations", "all"], help="Type of analysis: clock-relations, or all (full E2E run)")
-    p_analyze.add_argument("file", type=argparse.FileType("r", encoding="utf-8"), help="SDC file to analyze")
+    p_analyze.add_argument("file", type=argparse.FileType("r", encoding="utf-8-sig"), help="SDC file to analyze")
     p_analyze.add_argument("--json", action="store_true", help="Output JSON")
     p_analyze.add_argument("--output", "-o", default="", help="Write output to file")
     p_analyze.add_argument("--verbose", "-v", action="store_true", help="Show all clock pairs and definitions")
@@ -2946,12 +2969,12 @@ def build_parser() -> argparse.ArgumentParser:
         description="Print the release notes for the latest versions of Ṛta, plus an upgrade hint if you are behind.")
     p_whats_new.add_argument("--all", action="store_true",
         help="Show the full changelog instead of the default 3 most recent releases")
-    sub.add_parser("web", help="Point to the Streamlit tool UI",
-                   description="Print how to launch the Ṛta tool (the retired workspace web UI is no longer started by this command).")
+    sub.add_parser("web", help="Notice that the workspace web UI has been retired",
+                   description="Print how to use the Ṛta CLI and HTML report workflows (the workspace web UI has been retired).")
 
     # ── coverage ──
     p_cov = sub.add_parser("coverage", help="Analyze constraint coverage", description="Measure which constraint categories are covered vs. missing in an SDC file — gap analysis for signoff readiness.")
-    p_cov.add_argument("file", type=argparse.FileType("r", encoding="utf-8"), help="SDC file to analyze")
+    p_cov.add_argument("file", type=argparse.FileType("r", encoding="utf-8-sig"), help="SDC file to analyze")
     p_cov.add_argument("--json", action="store_true", help="Output JSON")
     p_cov.add_argument("--missing-only", action="store_true", help="Show only missing items")
     p_cov.add_argument("--output", "-o", default="", help="Write output to file")
@@ -2966,7 +2989,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # report check
     p_rcheck = rsub.add_parser("check", help="SDC quality report")
-    p_rcheck.add_argument("file", type=argparse.FileType("r", encoding="utf-8"), help="SDC file to report on")
+    p_rcheck.add_argument("file", type=argparse.FileType("r", encoding="utf-8-sig"), help="SDC file to report on")
     p_rcheck.add_argument("--verbose", "-v", action="store_true", help="Include info-level items in report")
     p_rcheck.add_argument("--output", "-o", default="", help="Output HTML file")
     p_rcheck.add_argument("--baseline", default="", metavar="JSON",
@@ -2982,8 +3005,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     # report diff
     p_rdiff = rsub.add_parser("diff", help="SDC change impact report")
-    p_rdiff.add_argument("v1", type=argparse.FileType("r", encoding="utf-8"), help="First (older) SDC file")
-    p_rdiff.add_argument("v2", type=argparse.FileType("r", encoding="utf-8"), help="Second (newer) SDC file")
+    p_rdiff.add_argument("v1", type=argparse.FileType("r", encoding="utf-8-sig"), help="First (older) SDC file")
+    p_rdiff.add_argument("v2", type=argparse.FileType("r", encoding="utf-8-sig"), help="Second (newer) SDC file")
     p_rdiff.add_argument("--v1-name", default="", help="Label for V1 (default: filename)")
     p_rdiff.add_argument("--v2-name", default="", help="Label for V2 (default: filename)")
     p_rdiff.add_argument("--linked-v1", action="append", default=[], metavar="FILE", help="TCL file with V1 variable definitions (repeatable)")
@@ -2992,13 +3015,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     # report clock-relations
     p_rcr = rsub.add_parser("clock-relations", help="Clock relations analysis report")
-    p_rcr.add_argument("cr_file", metavar="file", type=argparse.FileType("r", encoding="utf-8"), help="SDC file to analyze")
+    p_rcr.add_argument("cr_file", metavar="file", type=argparse.FileType("r", encoding="utf-8-sig"), help="SDC file to analyze")
     p_rcr.add_argument("--output", "-o", default="", help="Output HTML file")
 
     # report coverage
     p_rcov = rsub.add_parser("coverage", help="Constraint coverage analysis report")
-    p_rcov.add_argument("cov_file", metavar="file", type=argparse.FileType("r", encoding="utf-8"), help="SDC file to analyze")
+    p_rcov.add_argument("cov_file", metavar="file", type=argparse.FileType("r", encoding="utf-8-sig"), help="SDC file to analyze")
     p_rcov.add_argument("--output", "-o", default="", help="Output HTML file")
+    _add_netlist_args(
+        p_rcov,
+        "Optional Verilog netlist — include design-aware port coverage (SDC-064..066)",
+    )
 
     # ── lint ──
     p_lint = sub.add_parser("lint", help="Lint / reformat SDC file",
@@ -3011,8 +3038,9 @@ def build_parser() -> argparse.ArgumentParser:
     # ── convert ──
     p_conv = sub.add_parser("convert", help="Convert SDC to JSON/YAML",
                             description="Parse an SDC file and output structured JSON or YAML for tool integration.")
-    p_conv.add_argument("file", type=argparse.FileType("r", encoding="utf-8"), help="SDC file path")
+    p_conv.add_argument("file", type=argparse.FileType("r", encoding="utf-8-sig"), help="SDC file path")
     p_conv.add_argument("--format", "-f", default="json", choices=["json", "yaml"], help="Output format (default: json)")
+    p_conv.add_argument("--json", action="store_true", help="Output JSON (alias for --format json)")
     p_conv.add_argument("--output", "-o", default="", help="Write output to file instead of stdout")
 
     # ── batch ──

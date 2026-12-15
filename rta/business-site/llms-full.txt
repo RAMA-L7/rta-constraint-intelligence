@@ -53,6 +53,7 @@
 - **Real-RTL Connectivity & Cross-Check:** Elaborates SystemVerilog filesets (`init-from-rtl`, `--rtl-fileset`), diffs modeled manifests (`--compare-manifest`), and compares against optional external `surelog` or `verilator` (`cross-check-rtl`, supporting Verilator `< 5.046` `--xml-only` and `>= 5.046` `--json-only`).
 - **STA Timing Report Adapters:** Parses PrimeTime, Tempus, and OpenSTA timing reports via `rta budget import-sta` (`--strict` fails exit 2 on any unmapped path or parse warning), computing utilization/margins and generating non-destructive proposals (`rta budget update-from-sta`).
 - **Tamper-Evident Governance & Ed25519 Signing:** Tracks owners (`owner set/show`), immutable SHA-256 `content_hash` + `revision_history` hash chains, optional RFC 8032 Ed25519 approval signatures (`keygen`, `approve --signing-key --confirm`), explicit rejections (`reject`), diffs (`history`, `export-changes`), and Git `--base-ref` CI PR gates (`verify-governance`).
+- **Exit-Code Contract:** `0` = clean or warnings-only (without a failing `--gate`), `1` = blocker errors / `--gate` failure / budget or governance violation / `lint --check` failure, `2` = invalid input / schema / `--strict` unmapped path / missing external cross-check tool, `3` = internal engine error.
 
 ---
 
@@ -61,9 +62,9 @@
 - Product: `Ṛta Constraint Intelligence with I/O Budgeting` (`Ṛta`)
 - Version: `2.0.0`
 - Core Engine Tests (`rta/tests/`): `941` across `30` test files
-- v2 & Integration Tests (`tests/`): `820`
+- v2 & Integration Tests (`tests/`): `831`
 - Evidence Benchmark Tests (`rta/evidence/`): `30`
-- Total Repository Tests: `1791`
+- Total Repository Tests: `1802`
 - Unified Checks Total: `174` (`sdc_chg_rules=118`, `iob_engine_rules=35`, `iob_diagnostic_codes=21`, `iob_total=56`)
 - Golden Runners: `9` (run_golden, run_golden_semantic, run_reference_designs, run_netlist_aware, run_design_coverage, run_constraint_interactions, run_readiness, run_readiness_diff, run_production_hardening)
 - Benchmark Suites: `42`
