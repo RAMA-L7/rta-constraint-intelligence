@@ -16,8 +16,68 @@ import sync_metrics  # noqa: E402
 
 
 def test_repo_synced_docs_in_sync():
-    """All tracked docs/websites in SYNCED_TARGETS must match RELEASE_EVIDENCE.json."""
+    """All tracked docs/websites in SYNCED_TARGETS and discovery assets must match RELEASE_EVIDENCE.json."""
+    import re
+    import urllib.robotparser
+    import xml.etree.ElementTree as ET
+    import site_discovery
+
     assert sync_metrics.main(["--check"]) == 0
+    manifest = json.loads(sync_metrics.MANIFEST_PATH.read_text(encoding="utf-8"))
+    site_dir = ROOT / "rta" / "business-site"
+
+    # 1. Validate llms.txt & llms-full.txt metrics and canonical sections
+    llms = (site_dir / "llms.txt").read_text(encoding="utf-8")
+    llms_full = (site_dir / "llms-full.txt").read_text(encoding="utf-8")
+    assert llms.startswith(f"# {manifest['product_name']}\n")
+    for token in (
+        str(manifest["total_checks"]),
+        str(manifest["rule_count"]),
+        str(manifest["iob_engine_rule_count"]),
+        str(manifest["iob_diagnostic_code_count"]),
+        manifest["version"],
+    ):
+        assert token in llms
+        assert token in llms_full
+    for sub in ("report", "cdc", "init-from-rtl", "update-from-sta", "approve", "reject",
+                "owner", "history", "export-changes", "verify-governance", "keygen",
+                "cross-check-rtl", "import-sta"):
+        assert f"`rta budget {sub}`" in llms_full
+
+    # 2. Validate sitemap.xml syntax and full public HTML coverage
+    sm_root = ET.fromstring((site_dir / "sitemap.xml").read_text(encoding="utf-8"))
+    ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    locs = {el.text for el in sm_root.findall("sm:url/sm:loc", ns)}
+    expected_locs = {site_discovery._canonical_url(p) for p in site_discovery.iter_site_html_pages()}
+    assert locs == expected_locs
+
+    # 3. Validate robots.txt bots, Sitemap, and robotparser parsing
+    robots_txt = (site_dir / "robots.txt").read_text(encoding="utf-8")
+    assert "llms.txt" in robots_txt
+    assert f"Sitemap: {site_discovery.BASE_URL}/sitemap.xml" in robots_txt
+    rp = urllib.robotparser.RobotFileParser()
+    rp.parse(robots_txt.splitlines())
+    for bot in ("OAI-SearchBot", "GPTBot", "PerplexityBot", "ClaudeBot", "Googlebot", "Google-Extended"):
+        assert f"User-agent: {bot}" in robots_txt
+        assert rp.can_fetch(bot, f"{site_discovery.BASE_URL}/features/budget.html")
+
+    # 4. Validate Schema.org JSON-LD and <link rel="llms"> across all 18 HTML pages
+    ld_re = re.compile(r'<script type="application/ld\+json">\s*(.*?)\s*</script>', re.S)
+    for page in site_discovery.iter_site_html_pages():
+        html = page.read_text(encoding="utf-8")
+        assert '<link rel="llms"' in html, page.name
+        m = ld_re.search(html)
+        assert m, f"missing JSON-LD in {page}"
+        ld = json.loads(m.group(1))
+        assert ld["@context"] == "https://schema.org"
+        by_type = {node["@type"]: node for node in ld["@graph"]}
+        app = by_type["SoftwareApplication"]
+        assert app["name"] == manifest["product_name"]
+        assert app["applicationCategory"] == "DeveloperApplication"
+        assert app["operatingSystem"] == "Any"
+        assert app["softwareVersion"] == manifest["version"]
+        assert app["offers"]["price"] == "0"
+        assert "SoftwareSourceCode" in by_type
 
 
 def test_generated_cli_and_rules_references_up_to_date():

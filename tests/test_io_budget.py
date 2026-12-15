@@ -6,6 +6,22 @@ from pathlib import Path
 
 import pytest
 
+
+def _probe_tcl() -> bool:
+    """Return True if tkinter.Tcl() initializes and evaluates Tcl cleanly."""
+    try:
+        import tkinter
+        return tkinter.Tcl().eval("expr {1 + 1}") == "2"
+    except Exception:
+        return False
+
+
+_TCL_OK = _probe_tcl()
+requires_tcl = pytest.mark.skipif(
+    not _TCL_OK,
+    reason="Tcl interpreter unavailable on this runner",
+)
+
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -363,6 +379,7 @@ class TestSchemaValidationAndGeneration:
         assert rt_data["passed"] is True
         assert rt_data["summary"]["passed_checks"] == 20
 
+    @requires_tcl
     def test_extract_io_delays_supports_tcl_variables_and_wildcards(self):
         sdc = (
             "set TCK 10.0\n"

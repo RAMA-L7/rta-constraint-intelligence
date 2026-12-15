@@ -22,7 +22,24 @@ from sdc_preprocess import (
 from support_boundary import analyze_scope
 
 
+def _probe_tcl() -> bool:
+    """Return True if tkinter.Tcl() initializes and evaluates Tcl cleanly."""
+    try:
+        import tkinter
+        return tkinter.Tcl().eval("expr {1 + 1}") == "2"
+    except Exception:
+        return False
+
+
+_TCL_OK = _probe_tcl()
+requires_tcl = pytest.mark.skipif(
+    not _TCL_OK,
+    reason="Tcl interpreter unavailable on this runner",
+)
+
+
 class TestSetAndExprMath:
+    @requires_tcl
     def test_set_and_braced_expr_expansion(self):
         sdc = (
             "set sdc_version 2.2\n"
@@ -38,6 +55,7 @@ class TestSetAndExprMath:
         assert "set_input_delay -clock sys_clk -max 2.0 [get_ports data_in]" in texts
         assert collect_diagnostics(cmds) == []
 
+    @requires_tcl
     def test_preprocess_sdc_auto_triggers_on_braced_expr(self):
         sdc = (
             "set p 8.0\n"
@@ -62,6 +80,7 @@ class TestSetAndExprMath:
 
 
 class TestForeachAndIfBranching:
+    @requires_tcl
     def test_foreach_clock_and_port_loops(self):
         sdc = (
             "set clks {clk_a clk_b}\n"
@@ -85,6 +104,7 @@ class TestForeachAndIfBranching:
         ]
         assert collect_diagnostics(cmds) == []
 
+    @requires_tcl
     def test_if_else_mode_branching(self):
         template = (
             "set mode {mode}\n"
@@ -108,6 +128,7 @@ class TestForeachAndIfBranching:
             "set_case_analysis 1 [get_ports scan_en]",
         ]
 
+    @requires_tcl
     def test_query_stubs_and_multiword_args_preserved(self):
         sdc = (
             "foreach grp {{clk_a clk_b}} {\n"
@@ -143,6 +164,7 @@ class TestForeachAndIfBranching:
 
 
 class TestLineNumbersAndFindingIdentity:
+    @requires_tcl
     def test_physical_line_numbers_preserved_across_loops_branches_and_continuations(self):
         sdc = (
             "# line 1 comment\n"
@@ -167,6 +189,7 @@ class TestLineNumbersAndFindingIdentity:
         assert (cmds[2].start_line, cmds[2].end_line) == (9, 9)
         assert (cmds[3].start_line, cmds[3].end_line) == (14, 14)
 
+    @requires_tcl
     def test_finding_identity_and_raw_comment_paths_intact(self):
         sdc = (
             "# corner: ss_0p81v_125c\n"
@@ -198,6 +221,7 @@ class TestLineNumbersAndFindingIdentity:
 
 
 class TestSandboxingAndFallback:
+    @requires_tcl
     @pytest.mark.parametrize("unsafe_cmd", [
         "exec python --version",
         "open {TARGET_PATH} w",
@@ -223,6 +247,7 @@ class TestSandboxingAndFallback:
         assert scope.tcl_execution_required >= 1
         assert scope.status in ("TCL_EXECUTION_REQUIRED", "UNSUPPORTED")
 
+    @requires_tcl
     def test_tcl_error_syntax_and_unknown_var_fallback(self):
         sdc = (
             "if {1} {\n"
@@ -236,6 +261,7 @@ class TestSandboxingAndFallback:
         scope = analyze_scope(sdc)
         assert scope.status == "TCL_EXECUTION_REQUIRED"
 
+    @requires_tcl
     def test_infinite_loop_terminated_by_command_limit(self):
         sdc = (
             "while {1} {\n"
@@ -264,6 +290,7 @@ class TestSandboxingAndFallback:
         assert any("Tcl safe-eval unavailable" in d for d in diags)
         assert any("create_clock -name clk -period 5.0 [get_ports clk]" in c.text for c in cmds)
 
+    @requires_tcl
     def test_support_boundary_clears_expanded_tcl_without_false_positive(self):
         sdc = (
             "set p 5.0\n"

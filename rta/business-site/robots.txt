@@ -1,0 +1,25 @@
+# AI & LLM Discovery Index: https://rama-l7.github.io/rta-constraint-intelligence/llms.txt
+# AI & LLM Full Dossier:    https://rama-l7.github.io/rta-constraint-intelligence/llms-full.txt
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: *
+Allow: /
+
+Sitemap: https://rama-l7.github.io/rta-constraint-intelligence/sitemap.xml

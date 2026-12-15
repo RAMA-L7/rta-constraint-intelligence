@@ -365,9 +365,61 @@ def main(argv: list[str] | None = None) -> int:
                 target.write_text(updated, encoding="utf-8")
                 print(f"updated {target} from {args.manifest.name}")
 
+    discovery_count = 0
+    if not args.files:
+        scripts_docs_dir = str(Path(__file__).resolve().parent)
+        if scripts_docs_dir not in sys.path:
+            sys.path.insert(0, scripts_docs_dir)
+        import site_discovery
+
+        discovery_files = {
+            site_discovery.SITE_DIR / "llms.txt": site_discovery.build_llms_txt(manifest),
+            site_discovery.SITE_DIR / "llms-full.txt": site_discovery.build_llms_full_txt(manifest),
+            site_discovery.SITE_DIR / "sitemap.xml": site_discovery.build_sitemap_xml(manifest),
+            site_discovery.SITE_DIR / "robots.txt": site_discovery.build_robots_txt(),
+        }
+        for page in site_discovery.iter_site_html_pages():
+            orig_html = page.read_text(encoding="utf-8")
+            discovery_files[page] = site_discovery.sync_html_discovery_head(orig_html, page, manifest)
+
+        discovery_count = len(discovery_files)
+        for dpath, expected_text in discovery_files.items():
+            rel_d = dpath.resolve().relative_to(ROOT.resolve()).as_posix()
+            cur_text = dpath.read_text(encoding="utf-8") if dpath.is_file() else None
+            if cur_text == expected_text:
+                continue
+            if args.check:
+                if cur_text is None:
+                    print(f"MISSING discovery artifact: {rel_d}", file=sys.stderr)
+                else:
+                    diff = "".join(
+                        difflib.unified_diff(
+                            cur_text.splitlines(keepends=True),
+                            expected_text.splitlines(keepends=True),
+                            fromfile=f"{rel_d} (current)",
+                            tofile=f"{rel_d} (expected)",
+                        )
+                    )
+                    print(f"{rel_d}: discovery/JSON-LD drift detected:\n{diff}", file=sys.stderr)
+                exit_code = 1
+            elif args.dry_run:
+                sys.stdout.writelines(
+                    difflib.unified_diff(
+                        (cur_text or "").splitlines(keepends=True),
+                        expected_text.splitlines(keepends=True),
+                        fromfile=str(dpath),
+                        tofile=f"{dpath} (synced)",
+                    )
+                )
+            else:
+                dpath.parent.mkdir(parents=True, exist_ok=True)
+                dpath.write_text(expected_text, encoding="utf-8")
+                print(f"updated discovery asset {dpath}")
+
     if args.check and exit_code == 0:
+        disc_note = f" + {discovery_count} discovery asset(s)" if discovery_count else ""
         print(
-            f"metrics OK: {len(targets)} file(s) synced with "
+            f"metrics OK: {len(targets)} file(s){disc_note} synced with "
             f"{args.manifest.name} (v{manifest['version']}, "
             f"{manifest['test_count']} tests, {manifest['total_checks']} total checks "
             f"[{manifest['rule_count']}+{manifest['iob_engine_rule_count']}+{manifest['iob_diagnostic_code_count']}], "
