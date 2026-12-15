@@ -14,7 +14,12 @@ if str(ROOT) not in sys.path:
 
 from checker import check_sdc
 from constraint_diff import analyze_constraint_changes
-from design_context import parse_verilog, load_netlist_manifest
+from design_context import (
+    DesignContext,
+    parse_verilog,
+    load_netlist_manifest,
+    validate_design_references,
+)
 from mmc import check_sdc_multi
 from rules_registry import get_rule
 from rta.engine.budget.governance import (
@@ -449,7 +454,35 @@ class TestUntriggeredChgDiffRules:
         ):
             assert expected in codes, f"Missing {expected} in {sorted(codes)}"
 
-    def test_registry_entries_for_key_isolated_codes(self) -> None:
-        # SDC-058 is parser-side; CHG-FP-002 / CHG-WC-001 / CHG-WC-002 require key-matched set_false_path pairs
-        for code in ("SDC-058", "CHG-FP-002", "CHG-WC-001", "CHG-WC-002"):
-            assert get_rule(code) is not None, f"Missing registry metadata for {code}"
+    def test_false_path_pairing_emits_fp_002_wc_001_wc_002(self) -> None:
+        v1 = (
+            "set_false_path -from [get_ports p*] -to [get_pins u/D]\n"
+            "set_false_path -from [get_ports *] -to [get_pins u/Q]\n"
+            "set_false_path -from [get_ports a] -to [get_ports b]\n"
+            "set_false_path -from [get_ports unrel_1] -to [get_ports unrel_2]\n"
+        )
+        v2 = (
+            "set_false_path -from [get_ports *] -to [get_pins u/D]\n"  # CHG-WC-001 (broadened)
+            "set_false_path -from [get_ports q*] -to [get_pins u/Q]\n"  # CHG-WC-002 (narrowed)
+            "set_false_path -from [get_ports a] -to [get_ports b] -through [get_pins u/Z]\n"  # CHG-FP-002
+            "set_false_path -from [get_ports unrel_3] -to [get_ports unrel_4]\n"  # stays CHG-FP-001 + CHG-FP-003
+        )
+        res = analyze_constraint_changes(v1, v2)
+        codes = {c.rule.rule_id for c in res.changes}
+        for expected in ("CHG-FP-002", "CHG-WC-001", "CHG-WC-002", "CHG-FP-001", "CHG-FP-003"):
+            assert expected in codes, f"Missing {expected} in {sorted(codes)}"
+
+    def test_sdc_058_emits_on_ambiguous_or_missing_top_module(self) -> None:
+        multi = parse_verilog("module top_a(input clk); endmodule\nmodule top_b(input clk); endmodule\n")
+        assert multi.context is None
+        assert any("[SDC-058]" in e for e in multi.errors)
+
+        missing = parse_verilog("module top_a(input clk); endmodule\n", top="nope")
+        assert missing.context is None
+        assert any("[SDC-058]" in e for e in missing.errors)
+
+        findings = validate_design_references(
+            "create_clock -name clk -period 10.0 [get_ports clk]\n",
+            DesignContext(top_module=""),
+        )
+        assert any(f.code == "SDC-058" for f in findings)

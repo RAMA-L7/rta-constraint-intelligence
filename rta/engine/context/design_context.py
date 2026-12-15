@@ -692,7 +692,7 @@ def parse_verilog(text: str, top: str = "") -> ParseOutcome:
         return out
     if top:
         if top not in modules:
-            out.errors.append(f"requested top module '{top}' not found in netlist "
+            out.errors.append(f"[SDC-058] requested top module '{top}' not found in netlist "
                               f"(modules: {', '.join(order) or 'none'})")
             return out
         chosen = top
@@ -700,7 +700,7 @@ def parse_verilog(text: str, top: str = "") -> ParseOutcome:
         chosen = tops[0]
     else:
         out.top_candidates = tops
-        out.errors.append("multiple candidate top modules ("
+        out.errors.append("[SDC-058] multiple candidate top modules ("
                           + ", ".join(tops)
                           + ") — specify --top explicitly")
         return out
@@ -1148,7 +1148,7 @@ def validate_design_references(text: str, ctx: DesignContext) -> List[RefFinding
       SDC-055 — explicit design object not found (error)
       SDC-056 — wildcard collection matched nothing (warning)
       SDC-057 — invalid hierarchy reference (error)
-      SDC-058 — top module issue is reported by the parser, not here
+      SDC-058 — top module ambiguity/missing (error, also tagged by parse_verilog)
       SDC-059 — data-pattern port left unconstrained (warning, conservative)
 
     Any expression outside the supported resolver subset is silently left
@@ -1157,6 +1157,15 @@ def validate_design_references(text: str, ctx: DesignContext) -> List[RefFinding
     from sdc_preprocess import preprocess_sdc
 
     findings: List[RefFinding] = []
+    if not (ctx.top_module or "").strip():
+        findings.append(RefFinding(
+            "error",
+            "SDC-058",
+            "top module is ambiguous or unresolved — specify --top explicitly.",
+            line=1,
+        ))
+        return findings
+
     logical = preprocess_sdc(text)
 
     for cmd in logical:
