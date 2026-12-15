@@ -27,6 +27,7 @@ MANIFEST_PATH = EVIDENCE_DIR / "manifest" / "RELEASE_EVIDENCE.json"
 
 # Static product facts (brand surface; technical identifiers stay ASCII).
 PRODUCT = "Ṛta"
+PRODUCT_NAME = "Ṛta Constraint Intelligence with I/O Budgeting"
 TAGLINE = "Ṛta brings order to timing intent, transforming constraints into trusted engineering knowledge through deterministic precision."
 LICENSE = "MIT"
 RELEASE_STATUS = "RC_READY_WITH_KNOWN_LIMITATIONS"
@@ -55,9 +56,15 @@ def version() -> str:
 
 
 def rule_count() -> int:
-    """Live count of registered SDC rules."""
+    """Live count of registered SDC/CHG rules."""
     from rules_registry import get_all_rules
     return len(get_all_rules())
+
+
+def check_counts() -> dict[str, int]:
+    """Live breakdown of SDC/CHG rules, IOB engine rules, IOB diagnostics, and total_checks."""
+    from rules_registry import get_check_counts
+    return get_check_counts()
 
 
 def golden_runner_files() -> list[str]:
@@ -105,13 +112,25 @@ def verify() -> list[str]:
     """
     man = load_manifest()
     issues: list[str] = []
+    counts = check_counts()
     checks = [
         ("product", PRODUCT, man.get("product")),
+        ("product_name", PRODUCT_NAME, man.get("product_name")),
         ("tagline", TAGLINE, man.get("tagline")),
         ("version", version(), man.get("version")),
         ("release_status", RELEASE_STATUS, man.get("release_status")),
         ("license", LICENSE, man.get("license")),
-        ("rule_count", rule_count(), man.get("rule_count")),
+        ("rule_count", counts["sdc_chg_rules"], man.get("rule_count")),
+        ("iob_engine_rule_count", counts["iob_engine_rules"], man.get("iob_engine_rule_count")),
+        ("iob_diagnostic_code_count", counts["iob_diagnostic_codes"], man.get("iob_diagnostic_code_count")),
+        ("iob_total_count", counts["iob_total"], man.get("iob_total_count")),
+        ("total_checks", counts["total_checks"], man.get("total_checks")),
+        ("checks_breakdown", {
+            "sdc_chg_rules": counts["sdc_chg_rules"],
+            "iob_engine_rules": counts["iob_engine_rules"],
+            "iob_diagnostic_codes": counts["iob_diagnostic_codes"],
+            "total": counts["total_checks"],
+        }, man.get("checks_breakdown")),
         ("benchmark_suites", len(benchmark_suite_files()),
          man.get("benchmark_suites")),
         ("test_files", len(test_files()), man.get("test_files")),

@@ -52,7 +52,8 @@ def test_sync_rewrites_drifted_markers(tmp_path):
         "Testing <!-- METRICS:start:test_count -->**1 pytest tests**<!-- METRICS:end:test_count -->\n"
         "<!-- METRICS:start:golden_runner_count -->**1 golden runners**<!-- METRICS:end:golden_runner_count -->\n"
         "<!-- METRICS:start:benchmark_suites -->**1 benchmark suites**<!-- METRICS:end:benchmark_suites -->\n"
-        "<!-- METRICS:start:rule_count -->1 Rules<!-- METRICS:end:rule_count -->\n",
+        "<!-- METRICS:start:rule_count -->1 Rules<!-- METRICS:end:rule_count -->\n"
+        "<!-- METRICS:start:total_checks_raw -->1<!-- METRICS:end:total_checks_raw -->\n",
         encoding="utf-8",
     )
 
@@ -65,6 +66,7 @@ def test_sync_rewrites_drifted_markers(tmp_path):
     assert f"**{manifest['golden_runner_count']} golden runners**" in synced
     assert f"**{manifest['benchmark_suites']} benchmark suites**" in synced
     assert f"{manifest['rule_count']} Rules" in synced
+    assert f"<!-- METRICS:start:total_checks_raw -->{manifest['total_checks']}<!-- METRICS:end:total_checks_raw -->" in synced
 
 
 def test_unmarked_prose_metric_fails_check(tmp_path):

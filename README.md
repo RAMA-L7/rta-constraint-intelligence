@@ -1,4 +1,4 @@
-# Ṛta
+# <!-- METRICS:start:product_name -->Ṛta Constraint Intelligence with I/O Budgeting<!-- METRICS:end:product_name -->
 
 > **Ṛta brings order to timing intent, transforming constraints into trusted engineering knowledge through deterministic precision.**
 
@@ -23,11 +23,11 @@
 
 ---
 
-**Ṛta** is a zero-LLM, deterministic pre-STA constraint quality layer for block-level **SDC** validation (`rta check`) and hierarchical SoC I/O-budget, MMMC, RTL/CDC, and governance verification (`rta budget`).
+**<!-- METRICS:start:product_name -->Ṛta Constraint Intelligence with I/O Budgeting<!-- METRICS:end:product_name -->** is one unified, zero-LLM, deterministic pre-STA constraint intelligence engine combining block-level **SDC** validation (`rta check`) with hierarchical SoC I/O-budget, 4-corner MMMC, real-RTL/CDC, STA feedback, and governance verification (`rta budget`).
 
-> **Scope & Honesty:** **READY ≠ STA signoff. Coverage ≠ correctness. Budget, CDC, Governance, and CI PASS ≠ timing closure or formal CDC signoff.** Ṛta validates SDC file intent, structural references, and contract provenance before PrimeTime/Tempus/OpenSTA — never instead of them.
+> **Scope & Honesty:** **READY ≠ STA signoff. Coverage ≠ correctness. Budget, CDC, Governance, and CI PASS ≠ timing closure or formal CDC signoff.** Ṛta validates SDC file intent, hierarchical boundary contracts, structural references, and change provenance before PrimeTime/Tempus/OpenSTA — never instead of them.
 
-Backed by <!-- METRICS:start:test_count -->**939 pytest tests**<!-- METRICS:end:test_count --> in the core engine (`rta/tests/`, <!-- METRICS:start:repo_test_count_raw -->1789<!-- METRICS:end:repo_test_count_raw --> collected repository-wide), <!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count --> (`SDC-*`/`CHG-*`), <!-- METRICS:start:golden_runner_count -->**9 golden runners**<!-- METRICS:end:golden_runner_count -->, and <!-- METRICS:start:benchmark_suites -->**42 benchmark suites**<!-- METRICS:end:benchmark_suites --> — synced from [`RELEASE_EVIDENCE.json`](rta/evidence/manifest/RELEASE_EVIDENCE.json).
+Backed by <!-- METRICS:start:test_count -->**941 pytest tests**<!-- METRICS:end:test_count --> in the core engine (`rta/tests/`, <!-- METRICS:start:repo_test_count_raw -->1791<!-- METRICS:end:repo_test_count_raw --> collected repository-wide), **<!-- METRICS:start:total_checks_raw -->174<!-- METRICS:end:total_checks_raw --> total checks** (<!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count --> `SDC-*`/`CHG-*` + <!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --> IOB engine rules + <!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --> IOB diagnostic codes), <!-- METRICS:start:golden_runner_count -->**9 golden runners**<!-- METRICS:end:golden_runner_count -->, and <!-- METRICS:start:benchmark_suites -->**42 benchmark suites**<!-- METRICS:end:benchmark_suites --> — synced from [`RELEASE_EVIDENCE.json`](rta/evidence/manifest/RELEASE_EVIDENCE.json).
 
 ---
 
@@ -68,7 +68,7 @@ See [**Ṛta in 5 Minutes**](docs/features/README-15-five-minute-workflow.md) or
 | 5 | **Multi-Corner Manager (MMC)** | `rta corners` | [README-05-mmc](docs/features/README-05-mmc.md) |
 | 6 | **Constraint Coverage & Netlist Context** | `rta coverage`, `--netlist` | [README-06-coverage](docs/features/README-06-coverage.md) |
 | 7 | **Custom Rules Policy Engine** | `rta check --custom-rules` | [README-07-custom-rules](docs/features/README-07-custom-rules.md) |
-| 8 | **Rules Registry** (<!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> `SDC-*`/`CHG-*` codes) | `rta rules` | [README-08-rules-registry](docs/features/README-08-rules-registry.md) |
+| 8 | **Unified Rules & Checks Catalog** (<!-- METRICS:start:total_checks_raw -->174<!-- METRICS:end:total_checks_raw -->: <!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> `SDC-*`/`CHG-*` + <!-- METRICS:start:iob_total_count_raw -->56<!-- METRICS:end:iob_total_count_raw --> `IOB-*`) | `rta rules` | [README-08-rules-registry](docs/features/README-08-rules-registry.md) |
 | 9 | **Self-Contained HTML Signoff Reports** | `rta report` | [README-09-reports](docs/features/README-09-reports.md) |
 | 10 | **Workspace & Retired Streamlit UI** | `rta/workspace/`, `rta web` | [README-10-web-ui](docs/features/README-10-web-ui.md) |
 | 11 | **Linter, Converter & Batch Runner** | `rta lint`, `convert`, `batch` | [README-11-cli-user-guide](docs/features/README-11-cli-user-guide.md) |

@@ -23,9 +23,14 @@
 
   /* ── Live product facts (keep in sync with rta/evidence/manifest) ─────── */
   var FACTS = {
+    productName: "Ṛta Constraint Intelligence with I/O Budgeting",
     version: /* METRICS:start:version_js_str */"2.0.0"/* METRICS:end:version_js_str */,
+    totalChecks: /* METRICS:start:total_checks_raw */174/* METRICS:end:total_checks_raw */,
     rules: /* METRICS:start:rule_count_raw */118/* METRICS:end:rule_count_raw */,
-    tests: /* METRICS:start:test_count_raw */939/* METRICS:end:test_count_raw */,
+    iobEngine: /* METRICS:start:iob_engine_rule_count_raw */35/* METRICS:end:iob_engine_rule_count_raw */,
+    iobDiagnostics: /* METRICS:start:iob_diagnostic_code_count_raw */21/* METRICS:end:iob_diagnostic_code_count_raw */,
+    iobTotal: /* METRICS:start:iob_total_count_raw */56/* METRICS:end:iob_total_count_raw */,
+    tests: /* METRICS:start:test_count_raw */941/* METRICS:end:test_count_raw */,
     suites: /* METRICS:start:benchmark_suites_raw */42/* METRICS:end:benchmark_suites_raw */,
     runners: /* METRICS:start:golden_runner_count_raw */9/* METRICS:end:golden_runner_count_raw */,
     app: "https://github.com/RAMA-L7/rta-constraint-intelligence/releases/latest",
@@ -39,6 +44,7 @@
     ["Why Ṛta", "index.html#why"],
     ["Listen", "index.html#audio"],
     ["Install", "index.html#install"],
+    ["I/O Budget", "features/budget.html"],
     ["Rules", "features/rules.html"],
   ];
   var FOOTER_GROUPS = [
@@ -119,8 +125,8 @@
       +   cols
       + "</div>"
       + '<div class="footer-bottom">'
-      +   '<span>Ṛta v' + FACTS.version + ' · MIT License</span>'
-      +   '<span>Validates SDC constraint quality, not an STA timing signoff tool.</span>'
+      +   '<span>' + FACTS.productName + ' v' + FACTS.version + ' · MIT License</span>'
+      +   '<span>Validates SDC &amp; I/O-budget constraint quality, not an STA timing signoff tool.</span>'
       + "</div></div></div>";
   }
 

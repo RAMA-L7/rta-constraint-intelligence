@@ -1,6 +1,6 @@
-# Ṛta Documentation Index
+# <!-- METRICS:start:product_name -->Ṛta Constraint Intelligence with I/O Budgeting<!-- METRICS:end:product_name --> — Documentation Index
 
-> **Release:** <!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v --> · **Rules:** <!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count --> + `60` `IOB-*` budget/CDC/governance diagnostics · **SSOT:** [`rta/evidence/manifest/RELEASE_EVIDENCE.json`](../rta/evidence/manifest/RELEASE_EVIDENCE.json)
+> **Release:** <!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v --> · **Checks:** <!-- METRICS:start:total_checks -->174 checks<!-- METRICS:end:total_checks --> (<!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count --> `SDC-*`/`CHG-*` + <!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --> IOB engine rules + <!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --> IOB diagnostic codes) · **SSOT:** [`rta/evidence/manifest/RELEASE_EVIDENCE.json`](../rta/evidence/manifest/RELEASE_EVIDENCE.json)
 
 ---
 
@@ -20,7 +20,7 @@
 | Document | Contents |
 |---|---|
 | [CLI Reference](reference/cli.md) | Auto-generated `--help` specification for all 14 top-level commands and `rta budget` actions |
-| [Rules Reference](reference/rules.md) | Auto-generated catalog of <!-- METRICS:start:rule_count_codes -->118 rule codes<!-- METRICS:end:rule_count_codes --> (`SDC-*` / `CHG-*`) |
+| [Rules Reference](reference/rules.md) | Auto-generated catalog of <!-- METRICS:start:total_checks -->174 checks<!-- METRICS:end:total_checks --> (<!-- METRICS:start:checks_breakdown -->118 SDC/CHG rules + 35 IOB engine rules + 21 IOB diagnostic codes<!-- METRICS:end:checks_breakdown -->) |
 | [Configuration Reference](reference/configuration.md) | Waivers, baseline policies, netlist contexts, MMMC corners, and governance keys |
 | [JSON & Report Schemas](reference/json-schema.md) | Machine-readable output schemas (`check`, `sarif`, `budget`, `import-sta`, `RELEASE_EVIDENCE.json`) |
 

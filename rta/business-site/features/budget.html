@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Hierarchical SoC I/O Budget (rta budget) | Ṛta</title>
+  <title>Hierarchical SoC I/O Budget (rta budget) | Ṛta Constraint Intelligence with I/O Budgeting</title>
   <meta name="description" content="Deterministic hierarchical SoC I/O budgeting across MMMC corners, real SystemVerilog RTL connectivity, type-aware CDC, PrimeTime/Tempus/OpenSTA feedback, and tamper-evident SHA-256 + Ed25519 governance.">
   <link rel="icon" href="../assets/img/rta-favicon.png">
   <link rel="apple-touch-icon" href="../assets/img/rta-apple-touch.png">
@@ -11,6 +11,38 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../assets/css/business.css">
+  <style>
+    .iob-toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:var(--sp-4); }
+    .iob-toolbar input {
+      flex:1; min-width:220px; background:var(--bg-deep); border:1px solid var(--border-strong);
+      border-radius:var(--radius-m); color:var(--text-primary); padding:10px 14px; font-family:var(--font-body);
+    }
+    .iob-chip {
+      font-family:var(--font-mono); font-size:0.76rem; padding:7px 14px; border-radius:999px;
+      border:1px solid var(--border-strong); background:rgba(148,163,184,0.06); color:var(--text-secondary); cursor:pointer;
+    }
+    .iob-chip.active { background:var(--grad-cta); color:#04121F; border-color:transparent; font-weight:600; }
+    .iob-card {
+      border:1px solid var(--border); border-radius:var(--radius-m);
+      background:linear-gradient(180deg, var(--surface-2), var(--surface-1));
+      padding:var(--sp-4); margin-bottom:var(--sp-3);
+    }
+    .iob-card.hidden { display:none; }
+    .iob-head { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    .iob-code {
+      font-family:var(--font-mono); font-weight:600; font-size:0.88rem; padding:5px 10px;
+      border-radius:var(--radius-s); border:1px solid rgba(248,113,113,0.35);
+      background:rgba(248,113,113,0.07); color:var(--error);
+    }
+    .iob-code.sev-warning { color:var(--warning); border-color:rgba(251,191,36,0.35); background:rgba(251,191,36,0.07); }
+    .iob-detail { display:none; margin-top:12px; gap:12px; grid-template-columns:1fr 1fr; }
+    .iob-card.open .iob-detail { display:grid; }
+    .iob-box { border:1px solid var(--border); border-radius:var(--radius-s); padding:12px; background:var(--bg-deep); }
+    .iob-box h5 { margin:0 0 6px; font-family:var(--font-mono); font-size:0.7rem; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted); }
+    .iob-box p { margin:0; color:var(--text-secondary); font-size:0.86rem; line-height:1.6; }
+    .iob-toggle { margin-top:8px; background:none; border:none; color:var(--accent); font-family:var(--font-mono); font-size:0.75rem; cursor:pointer; padding:2px 0; }
+    @media (max-width:700px) { .iob-detail { grid-template-columns:1fr; } }
+  </style>
 </head>
 <body>
 
@@ -20,7 +52,7 @@
 <section class="hero" style="padding-top:140px;padding-bottom:var(--sp-7)" aria-label="Hierarchical SoC I/O Budget overview">
   <div class="container">
     <div class="section-head" style="margin-bottom:var(--sp-6)">
-      <p class="eyebrow">Feature · v2.0.0 Hierarchical I/O Budget</p>
+      <p class="eyebrow">Feature · <!-- METRICS:start:version_v -->v2.0.0<!-- METRICS:end:version_v --> Hierarchical I/O Budget</p>
       <h1 class="display-hero glow-hero" style="font-size:clamp(2.2rem,4.5vw,3.4rem)">Close block boundaries before full-chip STA</h1>
       <p class="lede" style="margin-top:20px">Define SoC driver/receiver timing contracts once, validate block SDCs across 4-corner MMMC scenarios, verify structural wiring against real SystemVerilog RTL, check type-aware CDC rules, import PrimeTime/Tempus/OpenSTA timing reports, and enforce signed budget governance in CI.</p>
     </div>
@@ -30,7 +62,7 @@
 <section class="section" aria-label="Core capabilities">
   <div class="container">
     <div class="section-head">
-      <p class="eyebrow">60 IOB-* diagnostics</p>
+      <p class="eyebrow"><!-- METRICS:start:iob_total_count_raw -->56<!-- METRICS:end:iob_total_count_raw --> IOB-* checks (<!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --> engine rules + <!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --> diagnostics) · Part of <!-- METRICS:start:total_checks_raw -->174<!-- METRICS:end:total_checks_raw --> unified checks</p>
       <h2 class="display-2 glow">One deterministic pipeline for SoC boundaries</h2>
       <p class="lede" style="margin-top:16px">Every check is rule-based and offline-capable with zero LLM inference in the validation or approval path.</p>
     </div>
@@ -89,14 +121,96 @@
     <div style="margin-top:20px" class="callout callout--info"><span class="co-icon">!</span><span><b>Signoff boundary:</b> Budget, CDC, and governance PASS verdicts validate constraint contracts and change integrity — they do not replace vendor STA or CDC signoff.</span></div>
     <div class="hero-ctas" style="justify-content:center;margin-top:28px">
       <a class="btn btn--primary btn--lg" href="../index.html#install">Install via pip <span class="mono">→</span></a>
-      <a class="btn btn--outline btn--lg" href="https://github.com/RAMA-L7/rta-constraint-intelligence/blob/main/docs/features/README-19-budget.md" target="_blank" rel="noopener">Read Budget Docs <span class="mono">↗</span></a>
+      <a class="btn btn--outline btn--lg" href="rules.html#iob">Browse All Rules &amp; Checks</a>
+      <a class="btn btn--ghost btn--lg" href="https://github.com/RAMA-L7/rta-constraint-intelligence/blob/main/docs/features/README-19-budget.md" target="_blank" rel="noopener">Read Budget Docs <span class="mono">↗</span></a>
       <a class="btn btn--ghost btn--lg" href="../index.html#features">All features</a>
     </div>
+  </div>
+</section>
+
+<section class="section" id="iob-rules" aria-label="IOB Engine Rules and Diagnostic Codes">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">Driven by assets/data/rules.json</p>
+      <h2 class="display-2 glow">IOB Engine Rules &amp; Diagnostic Codes</h2>
+      <p class="lede" style="margin-top:14px">Every <!-- METRICS:start:iob_total_count_raw -->56<!-- METRICS:end:iob_total_count_raw --> hierarchical I/O-budget check (<!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --> numbered engine rules + <!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --> named diagnostic codes) loaded from the same data file as <a href="rules.html#iob" style="color:var(--accent)">the unified rules catalog</a>.</p>
+    </div>
+    <div class="iob-toolbar">
+      <input id="iob-query" type="search" placeholder="Filter IOB codes (e.g. IOB-001, CDC, GOV, STA, RTL)...">
+      <button class="iob-chip active" data-iob-fam="all">All IOB (<span id="iob-all-n"><!-- METRICS:start:iob_total_count_raw -->56<!-- METRICS:end:iob_total_count_raw --></span>)</button>
+      <button class="iob-chip" data-iob-fam="iob_engine">IOB Engine Rules (<span id="iob-eng-n"><!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --></span>)</button>
+      <button class="iob-chip" data-iob-fam="iob_diagnostic">IOB Diagnostics (<span id="iob-diag-n"><!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --></span>)</button>
+      <span id="iob-shown" class="mono" style="font-size:0.8rem;color:var(--text-secondary)"></span>
+    </div>
+    <div id="iob-rules-list"></div>
   </div>
 </section>
 
 <footer id="site-footer"></footer>
 
 <script src="../assets/js/business.js"></script>
+<script>
+(function () {
+  "use strict";
+  var iobRules = [];
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function renderIobCard(r) {
+    var famLabel = r.family === "iob_engine" ? "IOB Engine Rule" : "IOB Diagnostic";
+    return '<div class="iob-card" data-fam="' + esc(r.family) + '">'
+      + '<div class="iob-head">'
+      +   '<span class="iob-code sev-' + esc(r.severity) + '">' + esc(r.code) + '</span>'
+      +   '<strong style="font-family:var(--font-display)">' + esc(r.name) + '</strong>'
+      +   '<span class="mono" style="font-size:0.75rem;color:var(--text-muted);margin-left:auto">' + esc(famLabel) + ' · ' + esc(r.module) + ' · ' + esc(r.severity) + '</span>'
+      + '</div>'
+      + '<p style="margin:10px 0 0;color:var(--text-secondary);font-size:0.9rem">' + esc(r.description) + '</p>'
+      + '<div class="iob-detail">'
+      +   '<div class="iob-box"><h5>Why it matters</h5><p>' + esc(r.why_matters) + '</p></div>'
+      +   '<div class="iob-box"><h5>How to fix</h5><p>' + esc(r.fix) + '</p></div>'
+      + '</div>'
+      + '<button class="iob-toggle" aria-expanded="false">Show details</button>'
+      + '</div>';
+  }
+  function filterIob() {
+    var q = (document.getElementById("iob-query").value || "").toLowerCase().trim();
+    var act = document.querySelector(".iob-chip.active[data-iob-fam]");
+    var fam = act ? act.dataset.iobFam : "all";
+    var shown = 0;
+    document.querySelectorAll("#iob-rules-list .iob-card").forEach(function (c) {
+      var ok = (!q || (c.textContent || "").toLowerCase().indexOf(q) !== -1) && (fam === "all" || c.dataset.fam === fam);
+      c.classList.toggle("hidden", !ok);
+      if (ok) shown++;
+    });
+    document.getElementById("iob-shown").textContent = shown + " / " + iobRules.length + " checks";
+  }
+  fetch("../assets/data/rules.json")
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      iobRules = data.filter(function (x) { return x.family === "iob_engine" || x.family === "iob_diagnostic"; });
+      document.getElementById("iob-all-n").textContent = iobRules.length;
+      document.getElementById("iob-eng-n").textContent = iobRules.filter(function (x) { return x.family === "iob_engine"; }).length;
+      document.getElementById("iob-diag-n").textContent = iobRules.filter(function (x) { return x.family === "iob_diagnostic"; }).length;
+      document.getElementById("iob-rules-list").innerHTML = iobRules.map(renderIobCard).join("");
+      document.getElementById("iob-rules-list").addEventListener("click", function (e) {
+        var btn = e.target.closest(".iob-toggle");
+        if (!btn) return;
+        var card = btn.closest(".iob-card");
+        var open = card.classList.toggle("open");
+        btn.textContent = open ? "Hide details" : "Show details";
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      document.querySelectorAll(".iob-chip[data-iob-fam]").forEach(function (chip) {
+        chip.addEventListener("click", function () {
+          document.querySelectorAll(".iob-chip[data-iob-fam]").forEach(function (c) { c.classList.remove("active"); });
+          chip.classList.add("active");
+          filterIob();
+        });
+      });
+      document.getElementById("iob-query").addEventListener("input", filterIob);
+      filterIob();
+    });
+})();
+</script>
 </body>
 </html>
