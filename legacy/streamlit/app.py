@@ -56,7 +56,139 @@ st.set_page_config(
 
 # ── Ṛta Theme ─────────────────────────────────────────────────────────────────────
 from ui.components import inject_css, render_header, render_sidebar
+st.session_state.setdefault("force_dark", True)
 inject_css()
+
+# ── Pro console overrides ───────────────────────────────────────────────────────
+# Additive CSS layered on top of the shared theme; the engine and ui/components
+# are untouched. Keeps the dark palette, tightens density and restyles the shell.
+RTA_PRO_CSS = """
+<style>
+:root, [data-theme="dark"] {
+  --rta-bg:#0b0e14; --rta-panel:#11151d; --rta-border:#222b3a;
+  --rta-border-strong:#2c384c; --rta-ink:#d7dee9; --rta-ink-dim:#9aa7bd;
+  --rta-muted:#8a96ac; --rta-accent:#38bdf8;
+  --rta-accent-soft:rgba(56,189,248,.10);
+  --rta-focus-ring:0 0 0 3px rgba(56,189,248,.25);
+  --rta-radius:6px; --rta-radius-sm:4px;
+}
+html, body, .stApp { background:#0b0e14 !important; color:#d7dee9 !important; }
+[data-testid="stHeader"] { background:transparent !important; }
+#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"],
+[data-testid="stStatusWidget"] { display:none !important; }
+.block-container { padding:.6rem 1rem 2rem !important; max-width:1500px !important; }
+[data-testid="stVerticalBlock"] { gap:.5rem !important; }
+
+/* header */
+.sdc-header { padding:6px 0 8px !important; border-bottom:1px solid #222b3a !important; background:transparent !important; }
+.sdc-header h1 { font-size:21px !important; letter-spacing:.2px; }
+.sdc-brand .rta-eyebrow { font-size:10.5px !important; letter-spacing:.14em !important; color:#8a96ac !important; }
+.sdc-version-badge { font-size:10px !important; padding:1px 6px !important; }
+.sdc-tagline { font-size:12px !important; color:#8a96ac !important; margin-top:2px !important; }
+.sdc-nav a { font-size:11.5px !important; padding:3px 8px !important; }
+
+/* tabs: compact, wrap, grouped feel */
+.stTabs [role="tablist"] {
+  gap:2px !important; padding:4px 4px !important; flex-wrap:wrap !important;
+  overflow:visible !important; background:#0e1219 !important;
+  border:1px solid #222b3a !important; border-radius:6px !important;
+}
+.stTabs [data-testid="stTab"] {
+  height:auto !important; min-height:0 !important; padding:3px 8px !important; font-size:11.5px !important;
+  line-height:1.2 !important; border-radius:4px !important; border:1px solid transparent !important; color:#9aa7bd !important;
+  cursor:pointer !important;
+}
+.stTabs [data-testid="stTab"] p { margin:0 !important; }
+.stTabs [data-testid="stTab"]:hover { background:#141a25 !important; color:#d7dee9 !important; }
+.stTabs [data-testid="stTab"][aria-selected="true"] {
+  background:#0a1c26 !important; border-color:#173a4d !important;
+  box-shadow:inset 0 -2px 0 #38bdf8 !important; color:#e6f4fb !important;
+}
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display:none !important; }
+/* Streamlit's selection indicator defaults to the theme's red and covers the
+   bottom half of the active tab, making it look red-and-black. The active tab
+   already has a border and high-contrast text, so hide the indicator. */
+.stTabs .react-aria-SelectionIndicator { display:none !important; }
+/* The hero button row starts 8px above the bottom of the lede text box on the
+   Home page, so the caption column collides with the last lede line. */
+[data-testid="stHorizontalBlock"]:has([data-testid="stCaptionContainer"]) { margin-top:10px !important; }
+/* ...and the two hero CTAs render at different heights (32px vs 44px).
+   Normalize the pair so they line up. */
+[data-testid="stHorizontalBlock"]:has([data-testid="stCaptionContainer"]) [data-testid="stColumn"] button {
+  min-height:44px !important; padding:10px 22px !important; width:100% !important;
+}
+
+/* inputs */
+[data-testid="stTextArea"] textarea, [data-testid="stTextInput"] input,
+.stTextArea textarea, .stTextInput input {
+  background:#080b10 !important; border:1px solid #2c384c !important;
+  color:#d7dee9 !important; border-radius:4px !important;
+  font-family:"Cascadia Mono",Consolas,monospace !important; font-size:12px !important;
+}
+[data-testid="stTextArea"] textarea:focus, [data-testid="stTextInput"] input:focus { border-color:#38bdf8 !important; box-shadow:none !important; }
+.stSelectbox [data-baseweb="select"] > div, .stMultiSelect [data-baseweb="select"] > div,
+.stNumberInput [data-baseweb="input"] { background:#080b10 !important; border-color:#2c384c !important; color:#d7dee9 !important; }
+
+/* buttons */
+.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button,
+button[data-testid^="stBaseButton"] {
+  border:1px solid #2c384c !important;
+  border-radius:4px !important; font-size:12px !important; padding:4px 10px !important;
+  min-height:30px !important; transition:border-color .12s ease, background .12s ease;
+}
+.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button { background:#141a25 !important; color:#d7dee9 !important; }
+/* Streamlit pins the base buttons' paint in a cascade layer, so their own
+   light surface wins. Keep their default dark text readable instead of
+   forcing light text onto it. */
+button[data-testid^="stBaseButton"] { color:#0b1220 !important; }
+.stButton > button:hover, .stDownloadButton > button:hover { border-color:#38bdf8 !important; color:#fff !important; }
+.stButton > button[kind="primary"], .stFormSubmitButton > button {
+  background:#0a2a3a !important; border-color:#1d5a78 !important; color:#bfeaff !important;
+}
+.stButton > button[kind="primary"]:hover { background:#0d3549 !important; }
+
+/* containers */
+[data-testid="stExpander"] { border:1px solid #222b3a !important; border-radius:5px !important; background:#0e1219 !important; box-shadow:none !important; }
+[data-testid="stExpander"] summary { font-size:12px !important; background:#0e1219 !important; }
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary *,
+[data-testid="stExpander"] summary [data-testid="stMarkdownContainer"] p { color:#d7dee9 !important; }
+[data-testid="stMetric"] { background:#11151d !important; border:1px solid #222b3a !important; border-radius:6px !important; padding:6px 10px !important; box-shadow:none !important; }
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] * { font-family:"Cascadia Mono",Consolas,monospace !important; font-size:18px !important; color:#e6edf6 !important; }
+[data-testid="stMetricLabel"] { font-size:10px !important; text-transform:uppercase; letter-spacing:.08em; color:#8a96ac !important; }
+[data-testid="stAlert"], [data-testid="stAlertContainer"], [data-testid^="stAlertContent"] { background:#101822 !important; border:1px solid #222b3a !important; }
+[data-testid="stAlert"] *, [data-testid="stAlertContainer"] * { color:#d7dee9 !important; }[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] *, .stCaption, small { color:#aeb9cb !important; }
+[data-testid="stFileUploader"] section { background:#0c1017 !important; border:1px dashed #2c384c !important; border-radius:5px !important; }
+[data-testid="stSidebar"] { background:#0e1219 !important; border-right:1px solid #222b3a !important; }
+/* The shared theme pins the sidebar to 236px. When Streamlit collapses it, the
+   element is only translated off-screen but still reserves layout width, which
+   pushes the whole main column right. Cancel that width only while collapsed. */
+[data-testid="stSidebar"][data-collapsed="true"] { margin-left: -236px !important; }
+[data-testid="stSidebar"] .stButton > button { text-align:left !important; justify-content:flex-start !important; }
+/* File uploader keeps Streamlit's light defaults unless overridden explicitly. */
+[data-testid="stFileUploaderDropzone"] { background:#0c1017 !important; border:1px dashed #2c384c !important; border-radius:5px !important; }
+[data-testid="stFileUploaderDropzone"] button { background:#141a25 !important; border:1px solid #2c384c !important; }
+[data-testid="stFileUploaderDropzone"] button * { color:#d7dee9 !important; }
+[data-testid="stFileUploaderDropzoneInstructions"] span { color:#8a96ac !important; }
+
+/* tables + code */
+[data-testid="stTable"] { border:1px solid #222b3a !important; border-radius:5px; overflow:hidden; }
+[data-testid="stTable"] th { background:#0e1219 !important; color:#8a96ac !important; font-size:10px !important; text-transform:uppercase; letter-spacing:.08em; }
+[data-testid="stTable"] td { color:#d7dee9 !important; font-family:"Cascadia Mono",Consolas,monospace; font-size:12px !important; }
+[data-testid="stTable"] tr:hover td { background:#141b26 !important; }
+code { font-family:"Cascadia Mono",Consolas,monospace !important; font-size:11.5px !important; }
+pre { background:#080b10 !important; border:1px solid #222b3a !important; border-radius:5px !important; }
+
+/* custom Ṛta cards inherit the dark palette */
+.metric-card, .issue-card, .home-card { border-radius:5px !important; }
+.status-banner { border-radius:5px !important; }
+.stAlert { border-radius:5px !important; }
+hr { background:#222b3a !important; }
+::-webkit-scrollbar-track { background:#0b0e14; }
+::-webkit-scrollbar-thumb { background:#2c384c; }
+::-webkit-scrollbar-thumb:hover { background:#3b4a63; }
+</style>
+"""
+st.markdown(RTA_PRO_CSS, unsafe_allow_html=True)
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────────
 render_sidebar()
@@ -193,25 +325,34 @@ elif st.session_state.app_view == "feedback":
 # ── Feature Tabs ────────────────────────────────────────────────────────────────
 # Allow catalog cards to jump to a specific tab: apply the pending tab
 # selection, then render the tabs with a key so Streamlit honors it.
+# st.tabs' widget state is the selected tab LABEL, so map the catalog's numeric
+# index to its label before assigning it.
+_TAB_LABELS = [
+    "🛡 Checker",
+    "⚙️ Generator",
+    "📝 Linter",
+    "🔄 Converter",
+    "🔲 Corner Mgr",
+    "📦 MMC SDC",
+    "🔍 Diff",
+    "🕐 Clock",
+    "📊 Coverage",
+    "🔗 Interactions",
+    "✅ Readiness",
+    "📋 Rules",
+    "💰 Budget",
+    "📈 Benchmarks",
+]
 if "_jump_tab" in st.session_state:
-    st.session_state["feature_tabs"] = st.session_state.pop("_jump_tab")
+    _jump = st.session_state.pop("_jump_tab")
+    st.session_state["feature_tabs"] = (
+        _TAB_LABELS[_jump] if isinstance(_jump, int) and 0 <= _jump < len(_TAB_LABELS) else _jump
+    )
 
-tab_checker, tab_generator, tab_linter, tab_converter, tab_mmc_mgr, tab_mmc_gen, tab_analyzer, tab_clock_rel, tab_coverage, tab_interactions, tab_readiness, tab_rules_ref = st.tabs(
-    [
-        "🛡 Checker",
-        "⚙️ Generator",
-        "📝 Linter",
-        "🔄 Converter",
-        "🔲 Corner Mgr",
-        "📦 MMC SDC",
-        "🔍 Diff",
-        "🕐 Clock",
-        "📊 Coverage",
-        "🔗 Interactions",
-        "✅ Readiness",
-        "📋 Rules",
-    ],
+tab_checker, tab_generator, tab_linter, tab_converter, tab_mmc_mgr, tab_mmc_gen, tab_analyzer, tab_clock_rel, tab_coverage, tab_interactions, tab_readiness, tab_rules_ref, tab_budget, tab_benchmarks = st.tabs(
+    _TAB_LABELS,
     key="feature_tabs",
+    on_change="rerun",
 )
 
 
@@ -2147,5 +2288,187 @@ with tab_converter:
 with tab_rules_ref:
     from ui.tab_rules import render as render_rules
     render_rules()
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# BUDGET TAB
+# ════════════════════════════════════════════════════════════════════════════
+with tab_budget:
+    import json as _json
+    import pathlib as _pathlib
+    import tempfile as _tempfile
+
+    from io_budget import (
+        format_budget_report, generate_budget_sdcs, load_budget_manifest,
+        validate_io_budgets,
+    )
+    from rta.engine.budget.budget_html import render_budget_html
+
+    st.subheader("I/O Budget")
+    st.caption(
+        "Validate hierarchical block-to-block and block-to-pad I/O timing budgets "
+        "across MMMC scenarios, and synthesize per-block SDC templates."
+    )
+
+    _demo_manifest = _os.path.join(_ROOT, "rta", "examples", "budget_demo", "io_budget.json")
+    _demo_fileset = _os.path.join(_ROOT, "rta", "examples", "budget_demo", "rtl_fileset.json")
+
+    _src_mode = st.radio(
+        "Manifest source", ["Bundled demo", "Upload / paste"],
+        horizontal=True, key="budget_source_mode",
+    )
+
+    _manifest_text = None
+    _manifest_name = "io_budget.json"
+    _block_files = []
+    _demo_path = None
+
+    if _src_mode == "Bundled demo":
+        if _os.path.exists(_demo_manifest):
+            st.caption(f"Using the shipped demo: `{_demo_manifest}`")
+            _demo_path = _demo_manifest
+        else:
+            st.error("Bundled demo manifest not found in this installation.")
+    else:
+        _b_left, _b_right = st.columns([1, 2])
+        with _b_left:
+            _mf = st.file_uploader(
+                "Upload io_budget.json / .yaml", type=["json", "yaml", "yml"],
+                key="budget_manifest_upload",
+            )
+            _block_files = st.file_uploader(
+                "Upload the referenced block .sdc files", type=["sdc", "tcl", "txt"],
+                accept_multiple_files=True, key="budget_block_sdcs",
+            ) or []
+        with _b_right:
+            _pasted_manifest = st.text_area(
+                "Or paste manifest JSON / YAML", height=150, key="budget_manifest_paste",
+                placeholder='{"chip": "demo_soc", "blocks": {"blk_tx": "sdcs/blk_tx.sdc"}, "interfaces": [...]}',
+            )
+        if _mf:
+            _manifest_text = _mf.read().decode("utf-8-sig", errors="replace")
+            _manifest_name = _mf.name
+        elif _pasted_manifest.strip():
+            _manifest_text = _pasted_manifest
+
+    _o1, _o2, _o3 = st.columns(3)
+    with _o1:
+        _scenario_mode = st.selectbox(
+            "Scenarios", ["all", "standard (4-corner MMMC)"], key="budget_scenario_mode"
+        )
+    with _o2:
+        _check_cdc = st.checkbox("CDC validation", value=False, key="budget_check_cdc_flag")
+    with _o3:
+        _gen_sdcs = st.checkbox("Also generate block SDCs", value=False, key="budget_gen_sdcs_flag")
+
+    if st.button("▶ Validate Budget", type="primary", key="run_budget_validation"):
+        try:
+            with _tempfile.TemporaryDirectory() as _td:
+                if _demo_path:
+                    _mpath = _demo_path
+                else:
+                    if not _manifest_text:
+                        st.info("Upload or paste a budget manifest first.")
+                        raise StopIteration
+                    try:
+                        _mdata = _json.loads(_manifest_text)
+                    except Exception:
+                        import yaml
+                        _mdata = yaml.safe_load(_manifest_text)
+                    _by_name = {}
+                    for _uf in _block_files:
+                        _by_name[_pathlib.Path(_uf.name).name] = _uf.read()
+                    for _bname, _bpath in ((_mdata or {}).get("blocks") or {}).items():
+                        _rel = _pathlib.Path(str(_bpath))
+                        _content = _by_name.get(_rel.name)
+                        if _content is None:
+                            continue
+                        _target = _pathlib.Path(_td) / _rel
+                        _target.parent.mkdir(parents=True, exist_ok=True)
+                        _target.write_bytes(_content)
+                    _mpath = _os.path.join(_td, _manifest_name)
+                    with open(_mpath, "w", encoding="utf-8") as _fh:
+                        _fh.write(_manifest_text)
+
+                _manifest = load_budget_manifest(_mpath)
+                _required = (
+                    ["functional_ss_slow", "functional_ff_fast", "scan_ss_slow", "scan_ff_fast"]
+                    if _scenario_mode.startswith("standard") else None
+                )
+                _report = validate_io_budgets(
+                    _manifest, required_scenarios=_required, check_cdc=_check_cdc
+                )
+                _sum = _report.to_dict().get("summary", {})
+                _k1, _k2, _k3, _k4 = st.columns(4)
+                _k1.metric("Scenarios passed", f"{_sum.get('passed_checks', 0)}/{_sum.get('total_checks', 0)}")
+                _k2.metric("Errors", _sum.get("active_errors", 0))
+                _k3.metric("Warnings", _sum.get("warnings", 0))
+                _k4.metric("Waived", _sum.get("waived", 0))
+                st.code(format_budget_report(_report, "text"), language="text")
+                _d1, _d2, _d3 = st.columns(3)
+                _d1.download_button(
+                    "⬇ JSON", format_budget_report(_report, "json"),
+                    file_name="budget_report.json", mime="application/json", key="dl_budget_json",
+                )
+                _d2.download_button(
+                    "⬇ CSV", format_budget_report(_report, "csv"),
+                    file_name="budget_report.csv", mime="text/csv", key="dl_budget_csv",
+                )
+                _html = render_budget_html(
+                    _manifest, _report, manifest_path=_mpath,
+                    chip=getattr(_manifest, "chip", "") or "",
+                )
+                _d3.download_button(
+                    "⬇ HTML", _html,
+                    file_name="budget_report.html", mime="text/html", key="dl_budget_html",
+                )
+                if _gen_sdcs:
+                    _outdir = _os.path.join(_td, "sdcs")
+                    _written = generate_budget_sdcs(_manifest, _outdir, per_scenario=True)
+                    st.success(f"Generated {len(_written)} block SDC artifact(s) under `sdcs/`.")
+                    st.json(_written)
+        except StopIteration:
+            pass
+        except Exception as _exc:
+            st.error(f"Budget validation failed: {_exc}")
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# BENCHMARKS TAB
+# ════════════════════════════════════════════════════════════════════════════
+with tab_benchmarks:
+    st.subheader("Benchmarks")
+    st.caption(
+        f"Real-design evidence · Ṛta v{APP_VERSION} · four unrelated open-source cores · "
+        "Windows · Python 3.12"
+    )
+    _bm = st.columns(4)
+    _bm[0].metric("Real cores", "4")
+    _bm[1].metric("Budget checks", "2592")
+    _bm[2].metric("Designs with SDC errors", "2")
+    _bm[3].metric("Tool crashes", "0")
+
+    st.markdown("##### SDC validation")
+    st.table([
+        {"Design": "dynamic_node", "Top": "dynamic_node_top_wrap", "Clock": "2.0 ns", "Errors": 692, "Warnings": 2, "Readiness": "BLOCKED"},
+        {"Design": "tpu", "Top": "tpu", "Clock": "1.0 ns", "Errors": 0, "Warnings": 4, "Readiness": "REVIEW_REQUIRED"},
+        {"Design": "tinyRocket", "Top": "RocketTile", "Clock": "1.2 ns", "Errors": 2, "Warnings": 1, "Readiness": "BLOCKED"},
+        {"Design": "jpeg", "Top": "jpeg_encoder", "Clock": "1.0 ns", "Errors": 0, "Warnings": 4, "Readiness": "REVIEW_REQUIRED"},
+    ])
+
+    st.markdown("##### I/O budget (pad-block, 4-corner MMMC)")
+    st.table([
+        {"Design": "dynamic_node", "Interfaces": 16, "Scenario checks": 64, "Result": "PASS"},
+        {"Design": "tpu", "Interfaces": 2, "Scenario checks": 8, "Result": "PASS"},
+        {"Design": "tinyRocket", "Interfaces": 624, "Scenario checks": 2496, "Result": "PASS"},
+        {"Design": "jpeg", "Interfaces": 6, "Scenario checks": 24, "Result": "PASS"},
+    ])
+
+    st.caption(
+        "dynamic_node and tinyRocket fail on real properties of their upstream SDCs "
+        "(I/O delays exceeding the 2.0 ns clock; no input/output delays), not tool failures. "
+        "Raw transcripts and the reproduction script: benchmarks/real_design_evaluation_204/."
+    )
+
 
 

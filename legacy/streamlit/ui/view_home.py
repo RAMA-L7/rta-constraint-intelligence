@@ -25,7 +25,7 @@ CATALOG = [
             "title": "SDC Validation", "code": "SD",
             "what": "Check an SDC for structural and constraint issues before STA.",
             "input": "SDC required · netlist optional",
-            "does": "Runs the deterministic rule engine — parse, TCL resolve, all 119 rules.",
+            "does": "Runs the deterministic rule engine — parse, TCL resolve, all 118 SDC/CHG rules.",
             "get": "Findings with rule codes, severity, source lines, engineering context.",
             "next": "Review clocks / coverage / conflicts / readiness.",
             "target": ("tab", "validate"),
@@ -125,6 +125,15 @@ CATALOG = [
             "target": ("tab", "corners"),
         },
         {
+            "title": "I/O Budget", "code": "IO",
+            "what": "Validate hierarchical block-to-block and block-to-pad I/O timing budgets.",
+            "input": "Budget manifest · block SDCs · optional RTL fileset",
+            "does": "Closes the 4-corner MMMC matrix, checks CDC, validates real-RTL connectivity, imports STA feedback, and verifies signed governance.",
+            "get": "Per-scenario slack table, findings, HTML/JSON/CSV/SARIF reports, and synthesized block SDCs.",
+            "next": "Generate block SDCs · Export HTML · Verify governance.",
+            "target": ("tab", "budget"),
+        },
+        {
             "title": "Test Drive", "code": "TD",
             "what": "Run a known sample through the real Ṛta pipeline.",
             "input": "Sample choice only — no upload needed",
@@ -195,10 +204,15 @@ CATALOG = [
 # ── Navigation helpers ─────────────────────────────────────────────────────────
 
 
+# Tabs added after components.TAB_INDEX was defined (order in app.py: ... Rules,
+# Budget, Benchmarks). Kept local so this view can link to them.
+_LOCAL_TAB_INDEX = {"budget": 12, "benchmarks": 13}
+
+
 def _navigate(target):
     kind, key = target
     if kind == "tab":
-        st.session_state["_jump_tab"] = TAB_INDEX[key]
+        st.session_state["_jump_tab"] = TAB_INDEX.get(key, _LOCAL_TAB_INDEX.get(key, 0))
         st.session_state["app_view"] = "features"
     elif kind == "view":
         st.session_state["app_view"] = key
@@ -222,7 +236,7 @@ def render():
     <div class="hh-eyebrow"><span class="hh-pip"></span>Ṛta Engineering Platform</div>
     <h2>Constraint intelligence for block-level design.</h2>
     <p>Validate, generate, lint, convert, and review SDC with a deterministic,
-    offline engine — 119 rules, no LLM. Know what's wrong, what's missing, and
+    offline engine — 174 checks, no LLM. Know what's wrong, what's missing, and
     what's covered before STA.</p>
 </div>
 """,
