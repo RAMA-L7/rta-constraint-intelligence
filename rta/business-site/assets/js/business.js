@@ -47,6 +47,7 @@
     ["I/O Budget", "features/budget.html"],
     ["Rules", "features/rules.html"],
     ["Benchmarks", "features/benchmarks.html"],
+    ["Launch tool", "https://rta-constraint-intelligence-294wudzqxdnhluyqk6eskp.streamlit.app/"],
   ];
   var FOOTER_GROUPS = [
     ["Capabilities", [
@@ -84,7 +85,8 @@
     var el = document.getElementById("site-header");
     if (!el) return;
     var links = NAV_LINKS.map(function (l) {
-      return '<a href="' + rel(l[1]) + '">' + l[0] + "</a>";
+      var target = l[1].indexOf("http") === 0 ? ' target="_blank" rel="noopener"' : "";
+      return '<a href="' + rel(l[1]) + '"' + target + ">" + l[0] + "</a>";
     }).join("");
     el.innerHTML =
       '<div class="nav-wrap" id="nav-wrap">'
