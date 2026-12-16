@@ -1,0 +1,181 @@
+{
+  "dynamic_node": {
+    "tool_version": "2.0.4",
+    "design": "dynamic_node",
+    "file": "constraint.sdc",
+    "exit_code": 1,
+    "summary": {
+      "errors": 692,
+      "warnings": 2,
+      "info": 21,
+      "clocks": 2
+    },
+    "readiness_overall": "BLOCKED",
+    "readiness_mode": "SDC_ONLY",
+    "analysis_scope": null,
+    "errors_by_code": {
+      "SDC-008": 361,
+      "SDC-009": 331
+    },
+    "warnings_by_code": {
+      "SDC-024": 1,
+      "SDC-030": 1
+    },
+    "info_by_code": {
+      "SDC-062": 1,
+      "SDC-100": 1,
+      "SDC-101": 1,
+      "SDC-102": 1,
+      "SDC-103": 1,
+      "SDC-104": 1,
+      "SDC-105": 1,
+      "SDC-106": 1,
+      "SDC-108": 1,
+      "SDC-109": 1,
+      "SDC-110": 1,
+      "SDC-113": 1,
+      "SDC-114": 1,
+      "SDC-115": 1,
+      "SDC-116": 1,
+      "SDC-117": 1,
+      "SDC-118": 1,
+      "SDC-121": 1,
+      "SDC-122": 1,
+      "SDC-123": 1,
+      "SDC-126": 1
+    }
+  },
+  "tpu": {
+    "tool_version": "2.0.4",
+    "design": "tpu",
+    "file": "constraint.sdc",
+    "exit_code": 0,
+    "summary": {
+      "errors": 0,
+      "warnings": 4,
+      "info": 20,
+      "clocks": 2
+    },
+    "readiness_overall": "REVIEW_REQUIRED",
+    "readiness_mode": "SDC_ONLY",
+    "analysis_scope": null,
+    "errors_by_code": {},
+    "warnings_by_code": {
+      "SDC-024": 1,
+      "SDC-028": 1,
+      "SDC-029": 1,
+      "SDC-030": 1
+    },
+    "info_by_code": {
+      "SDC-062": 1,
+      "SDC-100": 1,
+      "SDC-103": 1,
+      "SDC-104": 1,
+      "SDC-105": 1,
+      "SDC-106": 1,
+      "SDC-107": 1,
+      "SDC-108": 1,
+      "SDC-109": 1,
+      "SDC-110": 1,
+      "SDC-113": 1,
+      "SDC-114": 1,
+      "SDC-115": 1,
+      "SDC-116": 1,
+      "SDC-117": 1,
+      "SDC-118": 1,
+      "SDC-121": 1,
+      "SDC-122": 1,
+      "SDC-123": 1,
+      "SDC-126": 1
+    }
+  },
+  "tinyRocket": {
+    "tool_version": "2.0.4",
+    "design": "tinyRocket",
+    "file": "constraint.sdc",
+    "exit_code": 1,
+    "summary": {
+      "errors": 2,
+      "warnings": 1,
+      "info": 20,
+      "clocks": 1
+    },
+    "readiness_overall": "BLOCKED",
+    "readiness_mode": "SDC_ONLY",
+    "analysis_scope": null,
+    "errors_by_code": {
+      "SDC-005": 1,
+      "SDC-006": 1
+    },
+    "warnings_by_code": {
+      "SDC-030": 1
+    },
+    "info_by_code": {
+      "SDC-100": 1,
+      "SDC-101": 1,
+      "SDC-102": 1,
+      "SDC-103": 1,
+      "SDC-104": 1,
+      "SDC-105": 1,
+      "SDC-106": 1,
+      "SDC-107": 1,
+      "SDC-108": 1,
+      "SDC-109": 1,
+      "SDC-110": 1,
+      "SDC-113": 1,
+      "SDC-114": 1,
+      "SDC-115": 1,
+      "SDC-116": 1,
+      "SDC-117": 1,
+      "SDC-118": 1,
+      "SDC-121": 1,
+      "SDC-122": 1,
+      "SDC-123": 1
+    }
+  },
+  "jpeg": {
+    "tool_version": "2.0.4",
+    "design": "jpeg",
+    "file": "constraint.sdc",
+    "exit_code": 0,
+    "summary": {
+      "errors": 0,
+      "warnings": 4,
+      "info": 21,
+      "clocks": 2
+    },
+    "readiness_overall": "REVIEW_REQUIRED",
+    "readiness_mode": "SDC_ONLY",
+    "analysis_scope": null,
+    "errors_by_code": {},
+    "warnings_by_code": {
+      "SDC-024": 1,
+      "SDC-028": 1,
+      "SDC-029": 1,
+      "SDC-030": 1
+    },
+    "info_by_code": {
+      "SDC-062": 1,
+      "SDC-100": 1,
+      "SDC-101": 1,
+      "SDC-102": 1,
+      "SDC-103": 1,
+      "SDC-104": 1,
+      "SDC-105": 1,
+      "SDC-106": 1,
+      "SDC-108": 1,
+      "SDC-109": 1,
+      "SDC-110": 1,
+      "SDC-113": 1,
+      "SDC-114": 1,
+      "SDC-115": 1,
+      "SDC-116": 1,
+      "SDC-117": 1,
+      "SDC-118": 1,
+      "SDC-121": 1,
+      "SDC-122": 1,
+      "SDC-123": 1,
+      "SDC-126": 1
+    }
+  }
+}
