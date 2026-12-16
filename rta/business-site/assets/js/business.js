@@ -30,7 +30,7 @@
     iobEngine: /* METRICS:start:iob_engine_rule_count_raw */35/* METRICS:end:iob_engine_rule_count_raw */,
     iobDiagnostics: /* METRICS:start:iob_diagnostic_code_count_raw */21/* METRICS:end:iob_diagnostic_code_count_raw */,
     iobTotal: /* METRICS:start:iob_total_count_raw */56/* METRICS:end:iob_total_count_raw */,
-    tests: /* METRICS:start:test_count_raw */941/* METRICS:end:test_count_raw */,
+    tests: /* METRICS:start:test_count_raw */942/* METRICS:end:test_count_raw */,
     suites: /* METRICS:start:benchmark_suites_raw */42/* METRICS:end:benchmark_suites_raw */,
     runners: /* METRICS:start:golden_runner_count_raw */9/* METRICS:end:golden_runner_count_raw */,
     app: "https://github.com/RAMA-L7/rta-constraint-intelligence/releases/latest",
