@@ -1,6 +1,6 @@
 # <!-- METRICS:start:product_name -->Ṛta Constraint Intelligence with I/O Budgeting<!-- METRICS:end:product_name --> — Documentation Index
 
-> **Release:** <!-- METRICS:start:version_v -->v2.0.2<!-- METRICS:end:version_v --> · **Checks:** <!-- METRICS:start:total_checks -->174 checks<!-- METRICS:end:total_checks --> (<!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count --> `SDC-*`/`CHG-*` + <!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --> IOB engine rules + <!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --> IOB diagnostic codes) · **SSOT:** [`rta/evidence/manifest/RELEASE_EVIDENCE.json`](../rta/evidence/manifest/RELEASE_EVIDENCE.json)
+> **Release:** <!-- METRICS:start:version_v -->v2.0.3<!-- METRICS:end:version_v --> · **Checks:** <!-- METRICS:start:total_checks -->174 checks<!-- METRICS:end:total_checks --> (<!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count --> `SDC-*`/`CHG-*` + <!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --> IOB engine rules + <!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --> IOB diagnostic codes) · **SSOT:** [`rta/evidence/manifest/RELEASE_EVIDENCE.json`](../rta/evidence/manifest/RELEASE_EVIDENCE.json)
 
 ---
 

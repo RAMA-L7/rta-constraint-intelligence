@@ -8,6 +8,20 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "2.0.3": [
+        "Budget On-Ramp Precedence & Flat-Core Path (`init-from-rtl`): enforces "
+        "`--clock-period > --sdc > --seed > default` period precedence with conflict "
+        "warnings, retains exit 2 (`[IOB-SCHEMA]`) on flat 0-interface RTL while "
+        "shipping `flat_seed_template.json` + opt-in `--pad-block` (`pad_ring`) mode.",
+        "CLI Parity, Waivers, Schema Validation & Packaging Hygiene: unifies "
+        "Safe-Tcl `[expr ...]` evaluation across `check`/`convert`/`diff`, emits "
+        "deterministic budget finding `id`s (`rta/budgetFindingId/v1`) in text/JSON/CSV "
+        "with full `--waivers` suppression, enforces `--netlist-manifest` "
+        "`DesignContext` validation, wires sub-action `--help` for `rta budget "
+        "<action>`, ships a CDC-clean `budget_demo/` + `sample_opensta.rpt`, "
+        "analyzes `set_driving_cell -lib_cell/-pin`, emits ASCII SDC comments, and "
+        "excludes `__pycache__`/`*.pyc` from wheels.",
+    ],
     "2.0.2": [
         "Budget On-Ramp Correctness (`init-from-rtl`): flat RTL designs with zero "
         "resolved interfaces now fail closed (exit 2, `[IOB-SCHEMA]`) writing no "

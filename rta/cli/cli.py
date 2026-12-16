@@ -705,7 +705,7 @@ def cmd_diff(args):
     # from a file Tcl cannot parse is fabricated evidence. When either side is
     # lexically invalid the diff refuses to emit semantic conclusions (exit 2)
     # and names the syntax findings instead.
-    from sdc_preprocess import preprocess_sdc as _pp, collect_diagnostics as _cd
+    from sdc_preprocess import preprocess_sdc as _pp, collect_syntax_errors as _cd
     _diags = _cd(_pp(v1_text)) + _cd(_pp(v2_text))
     if _diags:
         for d in _diags:
@@ -885,6 +885,7 @@ def cmd_budget(args):
                 sdc_paths=getattr(args, "sdc", []) or [],
                 seed_path=Path(seed_path) if seed_path else None,
                 clock_periods=cli_clk_periods,
+                pad_block=bool(getattr(args, "pad_block", False)),
                 encoding=enc,
             )
         except RtlFilesetError as e:
@@ -2912,7 +2913,7 @@ def build_parser() -> argparse.ArgumentParser:
                           help="Optional positional path to JSON/YAML I/O-budget manifest (or 'set'/'show' for 'owner')")
     p_budget.add_argument("extra_pos", nargs="?", default="", help=argparse.SUPPRESS)
     p_budget.add_argument("--manifest", "-m", default="", metavar="FILE",
-                          help="Path to JSON/YAML I/O-budget manifest")
+                          help="Path to JSON/YAML I/O-budget manifest (required for import-sta and most budget sub-actions)")
     p_budget.add_argument("--feedback", default="", metavar="FILE",
                           help="Path to STA feedback JSON or raw PrimeTime/Tempus/OpenSTA timing report")
     p_budget.add_argument("--sta-report", action="append", default=[], metavar="FILE",
@@ -2971,6 +2972,8 @@ def build_parser() -> argparse.ArgumentParser:
                           help="SDC file(s) used by init-from-rtl to derive real create_clock periods (repeatable)")
     p_budget.add_argument("--clock-period", action="append", default=[], metavar="NAME=NS",
                           help="Explicit clock period override in ns for init-from-rtl, e.g. clk=0.25 (repeatable)")
+    p_budget.add_argument("--pad-block", action="store_true",
+                          help="Opt-in for flat designs: synthesize 'pad_ring' boundary pseudo-block interfaces when RTL has no internal sub-blocks")
     _add_encoding_arg(p_budget)
     p_budget.add_argument("--format", "-f", choices=["text", "json", "csv", "html", "sarif"], default="text",
                           help="Output format (default: text)")
@@ -3145,6 +3148,147 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+_BUDGET_ACTION_HELP: dict[str, dict[str, object]] = {
+    "report": {
+        "summary": "Validate I/O timing budgets and render text, json, csv, html, or sarif report.",
+        "required": ["--manifest"],
+        "options": [
+            "--manifest", "--format", "--output", "--open", "--chip", "--include-timestamp",
+            "--scenario", "--require-scenarios", "--waivers", "--check-cdc",
+            "--netlist", "--netlist-manifest", "--top", "--rtl-fileset", "--compare-manifest",
+            "--cross-check-rtl", "--tool", "--tool-bin", "--baseline", "--save-baseline",
+            "--gate", "--proposal", "--generate-sdcs", "--per-scenario", "--encoding",
+        ],
+        "example": "rta budget report --manifest io_budget.json --format html -o budget_report.html",
+    },
+    "cdc": {
+        "summary": "Run strict clock-domain and CDC-aware validation on cross-clock budget interfaces.",
+        "required": ["--manifest"],
+        "options": ["--manifest", "--format", "--output", "--rtl-fileset", "--netlist", "--top", "--encoding"],
+        "example": "rta budget cdc --manifest io_budget.json --rtl-fileset rtl_fileset.json",
+    },
+    "init-from-rtl": {
+        "summary": "Elaborate RTL fileset and generate a structural + CDC-classified I/O-budget manifest.",
+        "required": ["--rtl-fileset"],
+        "options": ["--rtl-fileset", "--top", "--sdc", "--clock-period", "--seed", "--pad-block", "--output", "--encoding"],
+        "example": "rta budget init-from-rtl --rtl-fileset rtl_fileset.json --sdc block.sdc -o io_budget.json",
+    },
+    "import-sta": {
+        "summary": "Parse PrimeTime, Tempus, or OpenSTA timing reports against a required budget manifest into STA feedback JSON.",
+        "required": ["--manifest", "--sta-report"],
+        "options": ["--manifest", "--sta-report", "--sta-tool", "--interface", "--block", "--mode", "--corner", "--strict", "--format", "--output", "--encoding"],
+        "example": "rta budget import-sta --manifest io_budget.json --sta-report opensta.rpt --strict -o sta_feedback.json",
+    },
+    "update-from-sta": {
+        "summary": "Analyze STA feedback JSON ({'records': [...]}) and propose timing budget revisions without altering approved budgets.",
+        "required": ["--manifest", "--feedback"],
+        "options": ["--manifest", "--feedback", "--format", "--output", "--encoding"],
+        "example": "rta budget update-from-sta --manifest io_budget.json --feedback sta_feedback.json -o proposed.json",
+    },
+    "approve": {
+        "summary": "Approve and apply a proposed budget revision (requires explicit --confirm and records immutable history).",
+        "required": ["--manifest", "--proposal", "--confirm", "--approver"],
+        "options": ["--manifest", "--proposal", "--confirm", "--approver", "--reason", "--signing-key", "--key-id", "--timestamp", "--output", "--encoding"],
+        "example": "rta budget approve --manifest io_budget.json --proposal proposed.json --confirm --approver sta-lead -o approved.json",
+    },
+    "reject": {
+        "summary": "Reject a proposed budget revision with an explicit --reason while keeping the original budget intact.",
+        "required": ["--manifest", "--proposal", "--reason"],
+        "options": ["--manifest", "--proposal", "--reviewer", "--reason", "--timestamp", "--output", "--encoding"],
+        "example": "rta budget reject --manifest io_budget.json --proposal proposed.json --reviewer sta-lead --reason \"margin too tight\" -o rejected.json",
+    },
+    "owner": {
+        "summary": "Show or assign budget owner and required approvers ('owner set' / 'owner show').",
+        "required": ["--manifest"],
+        "options": ["--manifest", "--owner", "--required-approvers", "--approver", "--reason", "--timestamp", "--format", "--output", "--encoding"],
+        "example": "rta budget owner set --manifest io_budget.json --owner soc-lead --required-approvers sta-lead,rtl-lead",
+    },
+    "history": {
+        "summary": "Display the tamper-evident revision history and approval audit trail of a governed budget manifest.",
+        "required": ["--manifest"],
+        "options": ["--manifest", "--format", "--output", "--encoding"],
+        "example": "rta budget history --manifest io_budget.json --format json",
+    },
+    "export-changes": {
+        "summary": "Export auditable budget change diffs (vs --against baseline or across revision history).",
+        "required": ["--manifest"],
+        "options": ["--manifest", "--against", "--from-revision", "--to-revision", "--format", "--output", "--encoding"],
+        "example": "rta budget export-changes --manifest io_budget.json --format csv -o changes.csv",
+    },
+    "verify-governance": {
+        "summary": "Verify SHA-256 content_hash, entry_hash chain, required approvals, Ed25519 signatures, and Git base-ref diffs.",
+        "required": ["--manifest"],
+        "options": ["--manifest", "--require-approvals", "--fail-on-missing-owner", "--fail-on-unapproved-change", "--base-ref", "--require-signatures", "--public-key", "--key-config", "--format", "--output", "--encoding"],
+        "example": "rta budget verify-governance --manifest io_budget.json --require-approvals --base-ref origin/main",
+    },
+    "keygen": {
+        "summary": "Generate an Ed25519 signing keypair and optionally register the public key in .rta/governance_keys.json.",
+        "required": ["--output"],
+        "options": ["--key-id", "--output", "--public-out", "--update-key-config", "--encoding"],
+        "example": "rta budget keygen --key-id sta-lead-2026 -o sta_lead.key.json --update-key-config .rta/governance_keys.json",
+    },
+    "cross-check-rtl": {
+        "summary": "Cross-check internal RTL elaboration against an optional external SystemVerilog frontend (Surelog or Verilator).",
+        "required": ["--rtl-fileset"],
+        "options": ["--rtl-fileset", "--top", "--tool", "--tool-bin", "--format", "--output", "--encoding"],
+        "example": "rta budget cross-check-rtl --rtl-fileset rtl_fileset.json --tool surelog -o rtl_crosscheck.json",
+    },
+}
+
+
+def _maybe_print_budget_subaction_help(argv: list[str] | None, parser: argparse.ArgumentParser) -> bool:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if len(raw_argv) < 3 or raw_argv[0] != "budget":
+        return False
+    if "-h" not in raw_argv and "--help" not in raw_argv:
+        return False
+    action = raw_argv[1]
+    meta = _BUDGET_ACTION_HELP.get(action)
+    if meta is None:
+        return False
+
+    budget_parser = None
+    for act in parser._actions:
+        if isinstance(act, argparse._SubParsersAction):
+            budget_parser = act.choices.get("budget")
+            break
+    if budget_parser is None:
+        return False
+
+    opt_lookup: dict[str, argparse.Action] = {}
+    for act in budget_parser._actions:
+        for opt in act.option_strings:
+            opt_lookup[opt] = act
+
+    req_flags = list(meta.get("required", []))  # type: ignore[arg-type]
+    all_flags = list(meta.get("options", []))   # type: ignore[arg-type]
+    req_set = set(req_flags)
+
+    print(f"usage: rta budget {action} [options]\n")
+    print(f"{meta['summary']}\n")
+    if req_flags:
+        print("required arguments:")
+        for flg in req_flags:
+            act = opt_lookup.get(flg)
+            if act:
+                opts = ", ".join(act.option_strings)
+                mv = f" {act.metavar}" if act.metavar else (" VALUE" if act.nargs != 0 and act.const is not True else "")
+                print(f"  {opts}{mv:<12}  [required] {act.help or ''}")
+        print()
+    print("options:")
+    print("  -h, --help            Show this sub-action help message and exit")
+    for flg in all_flags:
+        if flg in req_set:
+            continue
+        act = opt_lookup.get(flg)
+        if act:
+            opts = ", ".join(act.option_strings)
+            mv = f" {act.metavar}" if act.metavar else ""
+            print(f"  {opts}{mv:<12}  {act.help or ''}")
+    print(f"\nexample:\n  {meta['example']}")
+    return True
+
+
 def main(argv: list[str] | None = None):
     # Force UTF-8 on stdout/stderr so the Unicode brand (Ṛta) survives Windows
     # consoles and pipes with a non-UTF-8 locale (cp1252 etc.).
@@ -3155,6 +3299,8 @@ def main(argv: list[str] | None = None):
             except Exception:
                 pass
     parser = build_parser()
+    if _maybe_print_budget_subaction_help(argv, parser):
+        sys.exit(0)
     args = parser.parse_args(argv)
 
     if not args.command:

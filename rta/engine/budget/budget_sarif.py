@@ -8,8 +8,10 @@ from typing import Any, Dict, List, Optional
 
 try:
     from rules_registry import APP_VERSION
+    from io_budget import compute_budget_finding_id
 except ImportError:  # pragma: no cover
     from rta.engine.rules.rules_registry import APP_VERSION
+    from rta.engine.budget.io_budget import compute_budget_finding_id
 
 
 SARIF_SCHEMA = (
@@ -77,7 +79,7 @@ def build_budget_sarif_report(
                 "defaultConfiguration": {"level": _sarif_level(sev)},
             }
 
-        fid = _budget_fingerprint(f, manifest_uri)
+        fid = compute_budget_finding_id(f)
         props: Dict[str, Any] = {
             "interface": getattr(f, "interface", ""),
             "scenario": getattr(f, "scenario", ""),

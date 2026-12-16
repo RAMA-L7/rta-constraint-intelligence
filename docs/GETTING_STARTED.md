@@ -1,6 +1,6 @@
 # Getting Started with Ṛta
 
-This guide walks through installing Ṛta <!-- METRICS:start:version_v -->v2.0.2<!-- METRICS:end:version_v -->, running your first block-level SDC check, and executing the v2.0 hierarchical SoC I/O-budget and governance workflow.
+This guide walks through installing Ṛta <!-- METRICS:start:version_v -->v2.0.3<!-- METRICS:end:version_v -->, running your first block-level SDC check, and executing the v2.0 hierarchical SoC I/O-budget and governance workflow.
 
 ---
 
@@ -46,7 +46,10 @@ Validate block-to-block boundary timing contracts across 4 MMMC scenarios (`func
 ```bash
 # Bundled wheel-included quick example (works anywhere after pip install):
 python -c "import rta.examples.budget_demo as d; print(d.__path__[0])"
-rta budget --manifest rta/examples/budget_demo/io_budget.json --rtl-fileset rta/examples/budget_demo/rtl_fileset.json --require-scenarios standard
+rta budget --manifest rta/examples/budget_demo/io_budget.json --rtl-fileset rta/examples/budget_demo/rtl_fileset.json --require-scenarios standard --check-cdc
+
+# For flat single-module cores with zero inter-block instances:
+# copy rta/examples/budget_demo/flat_seed_template.json for --seed, or pass opt-in --pad-block
 
 # 1. Validate Croc closure, MMMC matrix, and generate standalone HTML + SARIF reports
 rta budget report \

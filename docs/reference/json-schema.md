@@ -1,6 +1,6 @@
 # JSON Schema Reference
 
-Structured JSON inputs and outputs produced or validated by Ṛta <!-- METRICS:start:version_v -->v2.0.2<!-- METRICS:end:version_v -->.
+Structured JSON inputs and outputs produced or validated by Ṛta <!-- METRICS:start:version_v -->v2.0.3<!-- METRICS:end:version_v -->.
 
 > **Scope Note:** All JSON schemas describe constraint hygiene, connectivity checks, STA feedback records, and audit provenance only — passing validation never equates to full-chip STA or CDC signoff.
 
@@ -68,7 +68,38 @@ Legacy manifests without governance fields load cleanly with `LEGACY_UNTRACKED` 
 
 ## 4. STA Timing Feedback JSON (`sta_feedback.json`)
 
-Emitted by `rta budget import-sta` and consumed by `rta budget update-from-sta` (`StaFeedbackRecord` in `rta/engine/budget/sta_feedback.py`):
+Emitted by `rta budget import-sta` (`--manifest <FILE>` required alongside `--sta-report <FILE>`) and consumed by `rta budget update-from-sta`.
+
+The JSON file uses a top-level wrapper object `{"records": [...]}` (a bare JSON array `[...]` is also accepted):
+
+```json
+{
+  "chip": "demo_soc",
+  "tool": "opensta",
+  "records": [
+    {
+      "chip": "demo_soc",
+      "scenario": "functional_ss_slow",
+      "mode": "functional",
+      "corner": "ss_slow",
+      "check_type": "setup",
+      "interface": "tx_to_rx_data",
+      "driver_block": "blk_tx",
+      "receiver_block": "blk_rx",
+      "clock": "clk_sys",
+      "port": "tx_data_o[0]",
+      "direction": "output",
+      "arrival_ns": 3.6,
+      "required_ns": 4.0,
+      "slack_ns": 0.4,
+      "worst_path": "u_tx/tx_reg -> tx_data_o[0]",
+      "source_report": "sample_opensta.rpt"
+    }
+  ]
+}
+```
+
+Each element of `records[]` matches `StaFeedbackRecord` (`rta/engine/budget/sta_feedback.py`):
 
 | Field | Type | Description |
 |---|---|---|
@@ -102,11 +133,34 @@ Validated by `load_rtl_fileset()` (`rta/engine/budget/rtl_netlist.py`) and consu
 
 ---
 
+## 5b. Netlist Inventory Manifest (`--netlist-manifest`)
+
+Validated strictly by `DesignContext.from_inventory()` (`rta/engine/context/design_context.py`) when passed to `rta check --netlist-manifest`, `rta coverage --netlist-manifest`, `rta analyze --netlist-manifest`, or `rta budget --netlist-manifest`. Distinct from `rtl_fileset.json` (which uses `"top"` + `"source_files"`): a `--netlist-manifest` file **must** provide a non-empty `"top_module"` and at least one inventory key (`"ports"`, `"instances"`, `"modules"`, `"nets"`, or `"pins"`).
+
+```json
+{
+  "top_module": "demo_soc",
+  "ports": {
+    "clk_sys": { "direction": "input", "msb": null, "lsb": null },
+    "ext_data_i": { "direction": "input", "msb": 7, "lsb": 0 }
+  },
+  "instances": {
+    "u_tx": "blk_tx",
+    "u_rx": "blk_rx"
+  },
+  "modules": {
+    "blk_tx": ["clk_i", "rst_ni", "data_in_i", "tx_data_o", "tx_valid_o"]
+  }
+}
+```
+
+---
+
 ## 6. Single Source of Truth (`RELEASE_EVIDENCE.json`)
 
 Maintained at [`rta/evidence/manifest/RELEASE_EVIDENCE.json`](../../rta/evidence/manifest/RELEASE_EVIDENCE.json) by `python rta/evidence/build_evidence.py` and verified via `--check`:
 
 - `product`, `product_name`, `tagline`, `version`, `release_status`, `license`, `python_requirement`
 - `test_count` (<!-- METRICS:start:test_count_raw -->941<!-- METRICS:end:test_count_raw --> engine tests in `rta/tests/`), `test_count_scope`, `test_files` (<!-- METRICS:start:test_files_raw -->30<!-- METRICS:end:test_files_raw -->), `test_files_detail`
-- `repo_test_counts` (`engine_rta_tests`, `v2_and_integration_tests`, `evidence_benchmark_tests`, `total` = <!-- METRICS:start:repo_test_count_raw -->1808<!-- METRICS:end:repo_test_count_raw -->)
+- `repo_test_counts` (`engine_rta_tests`, `v2_and_integration_tests`, `evidence_benchmark_tests`, `total` = <!-- METRICS:start:repo_test_count_raw -->1819<!-- METRICS:end:repo_test_count_raw -->)
 - `total_checks` (<!-- METRICS:start:total_checks_raw -->174<!-- METRICS:end:total_checks_raw --> = <!-- METRICS:start:rule_count_raw -->118<!-- METRICS:end:rule_count_raw --> `SDC-*`/`CHG-*` + <!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --> `IOB-*` engine rules + <!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --> `IOB-*` diagnostic codes), `checks_breakdown`, `rule_count`, `iob_engine_rule_count`, `iob_diagnostic_code_count`, `iob_total_count`, `golden_runners[]`, `golden_runner_count` (<!-- METRICS:start:golden_runner_count_raw -->9<!-- METRICS:end:golden_runner_count_raw -->), `benchmark_suites` (<!-- METRICS:start:benchmark_suites_raw -->42<!-- METRICS:end:benchmark_suites_raw -->), `phase_count` (<!-- METRICS:start:phase_count -->15<!-- METRICS:end:phase_count -->), `evidence_updated` (<!-- METRICS:start:evidence_updated -->2026-12-16<!-- METRICS:end:evidence_updated -->).

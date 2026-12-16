@@ -9,7 +9,7 @@ from typing import List, Dict
 
 from sdc_preprocess import (
     preprocess_sdc, find_line, parse_collection, collect_diagnostics,
-    extract_flag_numbers, NUM_PATTERN,
+    collect_syntax_errors, extract_flag_numbers, NUM_PATTERN,
 )
 from support_boundary import analyze_scope
 
@@ -351,8 +351,8 @@ def check_sdc(text: str, context=None) -> CheckResult:
     # bracket/brace, dangling continuation) are hard errors — Tcl itself would
     # refuse to evaluate the file, so no analysis conclusion may be drawn from
     # the debris. SDC-000 is reported once per diagnostic with the line info.
-    _syn = [d for d in collect_diagnostics(logical)
-            if 'unclosed' in d or 'unterminated' in d or 'dangling backslash' in d]
+    _syn = [d for d in collect_syntax_errors(logical)
+            if 'could not be evaluated' not in d and 'unsafe command' not in d]
     for d in _syn:
         issues.append(Issue("error", "SDC-000",
             f'SDC syntax error (Tcl cannot evaluate this file): {d}'))

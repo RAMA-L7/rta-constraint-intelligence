@@ -1,6 +1,6 @@
 # Ṛta CLI — Engineer's Guide to Every Feature
 
-> **Version:** <!-- METRICS:start:version -->2.0.2<!-- METRICS:end:version --> · **Command:** `rta` · **Platform:** Linux / macOS / Windows (Python ≥ 3.10)
+> **Version:** <!-- METRICS:start:version -->2.0.3<!-- METRICS:end:version --> · **Command:** `rta` · **Platform:** Linux / macOS / Windows (Python ≥ 3.10)
 
 This guide walks through **every feature** of Ṛta's command-line interface (see `README.md` for `v2.0.0` `rta budget` subcommands). The examples below are real command output, not pseudocode.
 

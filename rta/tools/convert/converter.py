@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass, field, asdict
 from typing import List, Dict, Optional, Any
 
-from sdc_preprocess import preprocess_sdc, parse_collection, NUM_PATTERN, collect_diagnostics
+from sdc_preprocess import preprocess_sdc, parse_collection, NUM_PATTERN, collect_syntax_errors
 
 
 # ── Parsed SDC structure ────────────────────────────────────────────────────────
@@ -118,7 +118,7 @@ def parse_sdc(text: str, filename: str = "") -> ParsedSDC:
     # dangling backslash) are carried through on the result — a converter that
     # silently serializes a file Tcl cannot parse fabricates structure.
     _pre = preprocess_sdc(text)
-    result.diagnostics = collect_diagnostics(_pre)
+    result.diagnostics = collect_syntax_errors(_pre)
     text = '\n'.join(c.text for c in _pre)
     lines = text.splitlines()
 

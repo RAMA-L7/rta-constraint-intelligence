@@ -370,7 +370,7 @@ def validate_budget_cdc(
     # Auto-enable strict CDC validation when manifest explicitly configures CDC sections
     has_explicit_cdc_cfg = bool(
         manifest.cdc_validation
-        or manifest.clock_domains
+        or len(manifest.clock_domains) >= 2
         or manifest.clock_groups
         or manifest.resets
         or manifest.scan_config

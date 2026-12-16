@@ -1,6 +1,6 @@
 # Ṛta Constraint Intelligence with I/O Budgeting
 
-> Ṛta Constraint Intelligence with I/O Budgeting (2.0.2) is a zero-LLM, offline-capable, deterministic pre-STA constraint intelligence engine combining block-level SDC validation (`rta check`) with hierarchical SoC I/O budgeting, 4-corner MMMC closure, real-RTL/netlist connectivity, type-aware CDC hygiene, PrimeTime/Tempus/OpenSTA timing report import, and tamper-evident SHA-256 + Ed25519 governance (`rta budget`).
+> Ṛta Constraint Intelligence with I/O Budgeting (2.0.3) is a zero-LLM, offline-capable, deterministic pre-STA constraint intelligence engine combining block-level SDC validation (`rta check`) with hierarchical SoC I/O budgeting, 4-corner MMMC closure, real-RTL/netlist connectivity, type-aware CDC hygiene, PrimeTime/Tempus/OpenSTA timing report import, and tamper-evident SHA-256 + Ed25519 governance (`rta budget`).
 
 ## Overview
 
@@ -11,7 +11,7 @@
 ## Install & Quickstart
 
 - Requirements: Python `>=3.10` and `pyyaml>=6.0` (MIT License).
-- Install: `pip install rta-constraint-intelligence==2.0.2`
+- Install: `pip install rta-constraint-intelligence==2.0.3`
 - Verify install & unified total: `rta --version` and `rta rules list`
 - Validate block SDC: `rta check design.sdc --netlist top.v --top top --format sarif` (exits `0` on clean/warnings-only unless errors exist or `--gate` triggers)
 - Validate SoC I/O budgets: `rta budget report --manifest croc_io_budget.json --require-scenarios standard --format html -o budget.html`
@@ -19,9 +19,9 @@
 
 ## Verification Metrics
 
-- Version: `v2.0.2` (`RC_READY_WITH_KNOWN_LIMITATIONS`, verified `2026-12-16`)
+- Version: `v2.0.3` (`RC_READY_WITH_KNOWN_LIMITATIONS`, verified `2026-12-16`)
 - Total Unified Checks: `174` (`118` SDC/CHG rules + `35` IOB engine rules + `21` IOB diagnostic codes)
-- Automated Tests: `1808` repository-wide (`941` core engine tests across `30` files)
+- Automated Tests: `1819` repository-wide (`941` core engine tests across `30` files)
 - Evidence Runners & Suites: `9` golden runners, `42` benchmark suites
 
 ## Key Pages
@@ -35,6 +35,6 @@
 ## Repo & PyPI Links
 
 - [GitHub Repository](https://github.com/RAMA-L7/rta-constraint-intelligence): Source code, issue tracker, CI workflows, and PULP Croc end-to-end benchmarks.
-- [PyPI Package](https://pypi.org/project/rta-constraint-intelligence/): Official Python wheel and source distribution (`rta-constraint-intelligence==2.0.2`).
+- [PyPI Package](https://pypi.org/project/rta-constraint-intelligence/): Official Python wheel and source distribution (`rta-constraint-intelligence==2.0.3`).
 - [Release Evidence SSOT](https://github.com/RAMA-L7/rta-constraint-intelligence/blob/main/rta/evidence/manifest/RELEASE_EVIDENCE.json): Machine-readable manifest backing all metrics.
 - [XML Sitemap](https://rama-l7.github.io/rta-constraint-intelligence/sitemap.xml): Complete index of public site pages.
