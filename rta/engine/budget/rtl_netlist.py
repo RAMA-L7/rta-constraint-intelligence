@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from rta.engine.context.design_context import DesignContext, DesignInstance, DesignPort
+from rta.engine.preprocess.sdc_preprocess import preprocess_sdc
+from rta.engine.preprocess.text_io import InputEncodingError, read_text_auto
 
 
 class RtlFilesetError(ValueError):
@@ -54,14 +56,19 @@ class RtlContextInfo:
 
 # ── Fileset manifest loader ──────────────────────────────────────────────────
 
-def load_rtl_fileset(path: str | Path, *, top_override: str = "") -> RtlFileset:
+def load_rtl_fileset(
+    path: str | Path,
+    *,
+    top_override: str = "",
+    encoding: str = "auto",
+) -> RtlFileset:
     """Load and validate an RTL fileset JSON manifest."""
     mpath = Path(path)
     if not mpath.is_file():
         raise RtlFilesetError(f"RTL fileset manifest not found: '{mpath}'")
     try:
-        raw = json.loads(mpath.read_text(encoding="utf-8-sig"))
-    except (OSError, json.JSONDecodeError) as exc:
+        raw = json.loads(read_text_auto(mpath, encoding=encoding))
+    except (OSError, InputEncodingError, json.JSONDecodeError) as exc:
         raise RtlFilesetError(f"cannot parse RTL fileset manifest '{mpath}': {exc}") from exc
 
     if not isinstance(raw, dict):
@@ -1302,6 +1309,8 @@ class _UnionFind:
 
 def elaborate_rtl_fileset(
     fileset: RtlFileset,
+    *,
+    encoding: str = "auto",
 ) -> Tuple[DesignContext, RtlContextInfo]:
     """Parse all SV files in ``fileset`` and elaborate hierarchy from ``fileset.top_module``."""
     base_env: Dict[str, Any] = {}
@@ -1310,7 +1319,10 @@ def elaborate_rtl_fileset(
 
     all_chunks: List[str] = []
     for fpath in fileset.source_files:
-        raw = fpath.read_text(encoding="utf-8", errors="replace")
+        try:
+            raw = read_text_auto(fpath, encoding=encoding)
+        except (OSError, InputEncodingError) as exc:
+            raise RtlFilesetError(f"cannot read RTL source '{fpath}': {exc}") from exc
         all_chunks.append(_preprocess_sv(raw, defines))
 
     combined = "\n".join(all_chunks)
@@ -1551,18 +1563,80 @@ def _clock_name_for_port(port_name: str) -> Tuple[str, float]:
     return "clk_sys", 10.0
 
 
+def _strip_tcl_braces(tok: str) -> str:
+    t = tok.strip()
+    if len(t) >= 2 and ((t[0] == "{" and t[-1] == "}") or (t[0] == '"' and t[-1] == '"')):
+        return t[1:-1].strip()
+    return t
+
+
+def _extract_sdc_clock_specs(
+    sdc_paths: Sequence[Path],
+    *,
+    encoding: str = "auto",
+) -> Tuple[Dict[str, Tuple[str, float]], Dict[str, Tuple[str, float]], List[Tuple[str, float, Tuple[str, ...]]]]:
+    """Parse supplied SDCs (with Safe-Tcl variable resolution) to extract real create_clock periods."""
+    by_port: Dict[str, Tuple[str, float]] = {}
+    by_name: Dict[str, Tuple[str, float]] = {}
+    all_clocks: List[Tuple[str, float, Tuple[str, ...]]] = []
+
+    seen: Set[Path] = set()
+    for sp in sdc_paths:
+        resolved = sp.resolve()
+        if resolved in seen or not resolved.is_file():
+            continue
+        seen.add(resolved)
+        try:
+            text = read_text_auto(resolved, encoding=encoding)
+        except (OSError, InputEncodingError) as exc:
+            raise RtlFilesetError(f"cannot read SDC '{resolved}': {exc}") from exc
+        logical = preprocess_sdc(text)
+        expanded = "\n".join(c.text for c in logical)
+        for m in re.finditer(r'\bcreate_clock\b([^\n;]*)', expanded):
+            body = m.group(1)
+            per_m = re.search(r'-period\s+\{?\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)\s*\}?', body)
+            if not per_m:
+                continue
+            period_ns = float(per_m.group(1))
+            if period_ns <= 0:
+                continue
+            name_m = re.search(r'-name\s+(\{[^}]+\}|"[^"]+"|\S+)', body)
+            clk_name = _strip_tcl_braces(name_m.group(1)) if name_m else ""
+            ports: List[str] = []
+            for pm in re.finditer(r'\[(?:get_ports|get_pins|all_inputs)\s*([^\]]*)\]', body):
+                raw_ports = pm.group(1).strip().strip("{}")
+                for tok in re.split(r'\s+', raw_ports):
+                    tok_c = _strip_tcl_braces(tok)
+                    if tok_c and not tok_c.startswith("-"):
+                        ports.append(tok_c.split("/")[-1])
+            if not clk_name and ports:
+                clk_name = ports[0]
+            if clk_name:
+                by_name[clk_name] = (clk_name, period_ns)
+            for p_name in ports:
+                by_port[p_name] = (clk_name or p_name, period_ns)
+            all_clocks.append((clk_name, period_ns, tuple(ports)))
+    return by_port, by_name, all_clocks
+
+
 def _four_scenario_contract(
     drv_port: str,
     rcv_port: str,
     period_ns: float,
     drv_width: Optional[int],
 ) -> List[Dict[str, Any]]:
-    setup_drv = round(period_ns * 0.36, 2)
-    setup_rcv = round(period_ns * 0.40, 2)
-    ic_setup = round(period_ns * 0.06, 2)
-    margin_setup = round(period_ns * 0.05, 2)
-    scan_drv = round(period_ns * 0.40, 2)
-    scan_rcv = round(period_ns * 0.42, 2)
+    setup_drv = round(period_ns * 0.36, 4)
+    setup_rcv = round(period_ns * 0.40, 4)
+    ic_setup = round(period_ns * 0.06, 4)
+    margin_setup = round(period_ns * 0.05, 4)
+    scan_drv = round(period_ns * 0.40, 4)
+    scan_rcv = round(period_ns * 0.42, 4)
+    hold_drv = round(min(0.4, period_ns * 0.12), 4)
+    hold_rcv = round(min(0.35, period_ns * 0.10), 4)
+    ic_hold = round(min(0.15, period_ns * 0.05), 4)
+    hold_margin = round(min(0.2, period_ns * 0.06), 4)
+    scan_hold_drv = round(min(0.3, period_ns * 0.10), 4)
+    scan_hold_rcv = round(min(0.25, period_ns * 0.08), 4)
     return [
         {
             "scenario": "functional_ss_slow",
@@ -1579,10 +1653,10 @@ def _four_scenario_contract(
             "mode": "functional",
             "corner": "ff_fast",
             "check": "hold",
-            "driver": {"port": drv_port, "output_delay_min_ns": 0.4},
-            "receiver": {"port": rcv_port, "input_delay_min_ns": 0.35},
-            "interconnect_delay_ns": 0.15,
-            "hold_margin_ns": 0.2,
+            "driver": {"port": drv_port, "output_delay_min_ns": hold_drv},
+            "receiver": {"port": rcv_port, "input_delay_min_ns": hold_rcv},
+            "interconnect_delay_ns": ic_hold,
+            "hold_margin_ns": hold_margin,
         },
         {
             "scenario": "scan_ss_slow",
@@ -1599,10 +1673,10 @@ def _four_scenario_contract(
             "mode": "scan",
             "corner": "ff_fast",
             "check": "hold",
-            "driver": {"port": drv_port, "output_delay_min_ns": 0.3},
-            "receiver": {"port": rcv_port, "input_delay_min_ns": 0.25},
-            "interconnect_delay_ns": 0.15,
-            "hold_margin_ns": 0.2,
+            "driver": {"port": drv_port, "output_delay_min_ns": scan_hold_drv},
+            "receiver": {"port": rcv_port, "input_delay_min_ns": scan_hold_rcv},
+            "interconnect_delay_ns": ic_hold,
+            "hold_margin_ns": hold_margin,
         },
     ]
 
@@ -1611,18 +1685,135 @@ def generate_budget_manifest_from_rtl(
     fileset: RtlFileset,
     *,
     seed_manifest: Optional[Dict[str, Any]] = None,
+    sdc_paths: Sequence[str | Path] = (),
+    seed_path: Optional[Path] = None,
+    clock_periods: Optional[Dict[str, float]] = None,
+    encoding: str = "auto",
 ) -> Tuple[Dict[str, Any], DesignContext, RtlContextInfo]:
     """Elaborate real RTL and synthesize a structural + CDC-classified I/O-budget manifest."""
-    ctx, info = elaborate_rtl_fileset(fileset)
+    ctx, info = elaborate_rtl_fileset(fileset, encoding=encoding)
+
+    candidate_sdcs: List[Path] = [Path(p) for p in sdc_paths]
+    seed_base_dir = seed_path.parent if seed_path is not None else Path(".")
+    if seed_manifest:
+        raw_blocks = seed_manifest.get("blocks")
+        if isinstance(raw_blocks, dict):
+            for bp in raw_blocks.values():
+                if isinstance(bp, str) and bp.strip():
+                    candidate_sdcs.append(seed_base_dir / bp.strip())
+        raw_scenarios = seed_manifest.get("scenarios")
+        if isinstance(raw_scenarios, dict):
+            for sc_obj in raw_scenarios.values():
+                if isinstance(sc_obj, dict) and isinstance(sc_obj.get("blocks"), dict):
+                    for bp in sc_obj["blocks"].values():
+                        if isinstance(bp, str) and bp.strip():
+                            candidate_sdcs.append(seed_base_dir / bp.strip())
+
+    sdc_by_port, sdc_by_name, sdc_all = _extract_sdc_clock_specs(candidate_sdcs, encoding=encoding)
+
+    seed_clocks_by_name: Dict[str, Tuple[float, str]] = {}
+    if seed_manifest:
+        if isinstance(seed_manifest.get("clocks"), dict):
+            for ck, cv in seed_manifest["clocks"].items():
+                if isinstance(cv, dict) and isinstance(cv.get("period_ns"), (int, float)):
+                    seed_clocks_by_name[str(ck)] = (float(cv["period_ns"]), str(cv.get("port", "") or ""))
+                elif isinstance(cv, (int, float)):
+                    seed_clocks_by_name[str(ck)] = (float(cv), "")
+        if isinstance(seed_manifest.get("interfaces"), list):
+            for sif in seed_manifest["interfaces"]:
+                if isinstance(sif, dict) and sif.get("clock") and isinstance(sif.get("period_ns"), (int, float)):
+                    seed_clocks_by_name.setdefault(str(sif["clock"]), (float(sif["period_ns"]), ""))
+
+    cli_clocks = {str(k): float(v) for k, v in (clock_periods or {}).items()}
 
     clocks: Dict[str, Dict[str, Any]] = {}
-    for pname, dp in sorted(ctx.ports.items()):
-        low = pname.lower()
-        if dp.direction == "input" and ("clk" in low or "tck" in low):
-            cname, cper = _clock_name_for_port(pname)
-            clocks[cname] = {"period_ns": cper, "port": pname}
+    defaulted_clocks: List[str] = []
+    manifest_warnings: List[str] = []
+
+    rtl_clock_ports = [
+        (pname, dp)
+        for pname, dp in sorted(ctx.ports.items())
+        if dp.direction == "input" and ("clk" in pname.lower() or "tck" in pname.lower())
+    ]
+
+    for pname, _dp in rtl_clock_ports:
+        cname, fallback_per = _clock_name_for_port(pname)
+        resolved_per: Optional[float] = None
+        source = ""
+
+        # 1. Explicit CLI --clock-period override (matches port name or canonical clock name)
+        if pname in cli_clocks:
+            resolved_per = cli_clocks[pname]
+            source = "cli"
+        elif cname in cli_clocks:
+            resolved_per = cli_clocks[cname]
+            source = "cli"
+        # 2. SDC create_clock -period (including Tcl variable resolution)
+        elif pname in sdc_by_port:
+            sdc_cname, resolved_per = sdc_by_port[pname]
+            if sdc_cname and sdc_cname not in clocks and (
+                cname not in seed_clocks_by_name or sdc_cname in seed_clocks_by_name
+            ):
+                cname = sdc_cname
+            source = "sdc"
+        elif cname in sdc_by_name:
+            _, resolved_per = sdc_by_name[cname]
+            source = "sdc"
+        elif len(sdc_all) == 1 and len(rtl_clock_ports) == 1:
+            sdc_cname, resolved_per, _ = sdc_all[0]
+            if sdc_cname and sdc_cname not in clocks and (
+                cname not in seed_clocks_by_name or sdc_cname in seed_clocks_by_name
+            ):
+                cname = sdc_cname
+            source = "sdc"
+        # 3. Seed manifest explicit clock periods
+        elif cname in seed_clocks_by_name:
+            resolved_per = seed_clocks_by_name[cname][0]
+            source = "seed"
+        else:
+            for sck, (sc_per, sc_port) in seed_clocks_by_name.items():
+                if sc_port == pname:
+                    cname = sck
+                    resolved_per = sc_per
+                    source = "seed"
+                    break
+
+        if resolved_per is None:
+            resolved_per = fallback_per
+            source = "default_unverified"
+            defaulted_clocks.append(cname)
+            manifest_warnings.append(
+                f"Clock '{cname}' (port '{pname}') defaulted to {resolved_per} ns because no "
+                f"--sdc, --clock-period, or seed clock period was provided."
+            )
+
+        clocks[cname] = {"period_ns": resolved_per, "port": pname, "period_source": source}
+
+    # Include any SDC clocks not matched by RTL port heuristic (e.g. non-*clk* port names or virtual clocks)
+    for sdc_cname, sdc_per, sdc_ports in sdc_all:
+        if sdc_cname and sdc_cname not in clocks and not any(
+            c.get("port") in sdc_ports for c in clocks.values()
+        ):
+            clocks[sdc_cname] = {
+                "period_ns": sdc_per,
+                "port": sdc_ports[0] if sdc_ports else "",
+                "period_source": "sdc",
+            }
+
     if not clocks:
-        clocks["clk_sys"] = {"period_ns": 10.0, "port": "clk_i"}
+        if len(cli_clocks) == 1:
+            ck, cp = next(iter(cli_clocks.items()))
+            clocks[ck] = {"period_ns": cp, "port": "clk_i", "period_source": "cli"}
+        elif seed_clocks_by_name:
+            ck, (cp, cport) = next(iter(seed_clocks_by_name.items()))
+            clocks[ck] = {"period_ns": cp, "port": cport or "clk_i", "period_source": "seed"}
+        else:
+            clocks["clk_sys"] = {"period_ns": 10.0, "port": "clk_i", "period_source": "default_unverified"}
+            defaulted_clocks.append("clk_sys")
+            manifest_warnings.append(
+                "No RTL clock ports discovered and no --sdc / --clock-period / seed clock provided; "
+                "defaulted 'clk_sys' to 10.0 ns (unverified)."
+            )
 
     clock_groups: List[Dict[str, Any]] = []
     if len(clocks) >= 2:
@@ -1688,6 +1879,11 @@ def generate_budget_manifest_from_rtl(
             entry = dict(sif)
             blocks.setdefault(str(entry["driver_block"]), f"{entry['driver_block']}.sdc")
             blocks.setdefault(str(entry["receiver_block"]), f"{entry['receiver_block']}.sdc")
+            clk_ref = str(entry.get("clock", "") or "")
+            if clk_ref in clocks and clocks[clk_ref].get("period_source") == "sdc":
+                entry["period_ns"] = clocks[clk_ref]["period_ns"]
+            elif "period_ns" not in entry and clk_ref in clocks:
+                entry["period_ns"] = clocks[clk_ref]["period_ns"]
             interfaces.append(entry)
     else:
         # Auto-discover inter-block & top-level boundary connections from elaborated RTL nets
@@ -1711,8 +1907,10 @@ def generate_budget_manifest_from_rtl(
                     if dp is not None and dp.direction == "output":
                         drv_port = f"{leaf}[*]" if dp.is_bus() else leaf
                         rcv_port = f"{n}[*]" if dp.is_bus() else n
-                        clk_n = "clk_jtg" if "jtag" in n.lower() else "clk_sys"
-                        per_n = clocks.get(clk_n, {"period_ns": 10.0})["period_ns"]
+                        clk_n = "clk_jtg" if ("jtag" in n.lower() and "clk_jtg" in clocks) else (
+                            "clk_sys" if "clk_sys" in clocks else next(iter(clocks))
+                        )
+                        per_n = clocks[clk_n]["period_ns"]
                         if_nm = f"{bname}_to_{top_label}_{leaf}"
                         if "txd" in leaf.lower():
                             if_nm = "uart_to_pad"
@@ -1759,12 +1957,14 @@ def generate_budget_manifest_from_rtl(
                         if if_nm in seen_names:
                             continue
                         seen_names.add(if_nm)
+                        if_clk = "clk_sys" if "clk_sys" in clocks else next(iter(clocks))
+                        if_per = clocks[if_clk]["period_ns"]
                         interfaces.append({
                             "name": if_nm,
                             "driver_block": bname,
                             "receiver_block": rb,
-                            "clock": "clk_sys",
-                            "period_ns": 10.0,
+                            "clock": if_clk,
+                            "period_ns": if_per,
                             "clock_relationship": "synchronous",
                             "crossing_type": "data",
                             "protocol": "valid_ready",
@@ -1772,8 +1972,16 @@ def generate_budget_manifest_from_rtl(
                             "data_width": 32,
                             "owner": "rtl-auto",
                             "rationale": f"Discovered from elaborated RTL net '{n}' ({pin_p} -> {peer_pin})",
-                            "scenarios": _four_scenario_contract(leaf, peer_leaf, 10.0, 32),
+                            "scenarios": _four_scenario_contract(leaf, peer_leaf, if_per, 32),
                         })
+
+    if not interfaces:
+        raise RtlFilesetError(
+            f"[IOB-SCHEMA] RTL auto-discovery found no block-to-pad or block-to-block interfaces "
+            f"in top module '{ctx.top_module}' (flat design or no inter-block hierarchy resolved); "
+            f"supply interfaces explicitly via --seed <manifest.json> "
+            f"(see rta/examples/budget_demo/io_budget.json)"
+        )
 
     payload: Dict[str, Any] = {
         "chip": fileset.chip or ctx.top_module,
@@ -1791,5 +1999,9 @@ def generate_budget_manifest_from_rtl(
         },
         "interfaces": interfaces,
     }
+    if defaulted_clocks:
+        payload["defaulted_clock_periods"] = True
+        payload["defaulted_clocks"] = defaulted_clocks
+        payload["warnings"] = manifest_warnings
     return payload, ctx, info
 

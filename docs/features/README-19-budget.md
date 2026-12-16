@@ -45,8 +45,9 @@ rta budget --manifest croc_io_budget.json --baseline budget_baseline.json --gate
 ### 2. Real-RTL Netlist, CDC & External Cross-Check
 
 ```bash
-# Generate initial budget manifest from SystemVerilog fileset
-rta budget init-from-rtl --rtl-fileset croc_rtl_fileset.json --top croc_soc -o proposed_manifest.json
+# Generate initial budget manifest from hierarchical SystemVerilog fileset + real SDC clock periods
+rta budget init-from-rtl --rtl-fileset croc_rtl_fileset.json --sdc croc_top.sdc --top croc_soc -o proposed_manifest.json
+# Note: flat single-module designs with zero discovered interfaces exit 2 ([IOB-SCHEMA]) unless interfaces are supplied via --seed <manifest.json>.
 
 # Validate real RTL connectivity + compare against modeled netlist manifest
 rta budget --manifest croc_io_budget.json --rtl-fileset croc_rtl_fileset.json --compare-manifest croc_netlist_manifest.json

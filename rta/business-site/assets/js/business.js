@@ -24,7 +24,7 @@
   /* ── Live product facts (keep in sync with rta/evidence/manifest) ─────── */
   var FACTS = {
     productName: "Ṛta Constraint Intelligence with I/O Budgeting",
-    version: /* METRICS:start:version_js_str */"2.0.1"/* METRICS:end:version_js_str */,
+    version: /* METRICS:start:version_js_str */"2.0.2"/* METRICS:end:version_js_str */,
     totalChecks: /* METRICS:start:total_checks_raw */174/* METRICS:end:total_checks_raw */,
     rules: /* METRICS:start:rule_count_raw */118/* METRICS:end:rule_count_raw */,
     iobEngine: /* METRICS:start:iob_engine_rule_count_raw */35/* METRICS:end:iob_engine_rule_count_raw */,

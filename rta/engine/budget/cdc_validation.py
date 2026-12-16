@@ -21,6 +21,11 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from sdc_preprocess import preprocess_sdc
 
 try:
+    from rta.engine.preprocess.text_io import read_text_auto
+except ImportError:  # pragma: no cover
+    from text_io import read_text_auto
+
+try:
     from async_reset_check import reset_findings
     from clock_relations import (
         ClockDefCK,
@@ -348,7 +353,7 @@ def _load_block_sdc_text(
         return ""
     if path not in cache:
         p = Path(path)
-        cache[path] = p.read_text(encoding="utf-8-sig") if p.is_file() else ""
+        cache[path] = read_text_auto(p) if p.is_file() else ""
     return cache[path]
 
 

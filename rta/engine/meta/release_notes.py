@@ -8,6 +8,18 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "2.0.2": [
+        "Budget On-Ramp Correctness (`init-from-rtl`): flat RTL designs with zero "
+        "resolved interfaces now fail closed (exit 2, `[IOB-SCHEMA]`) writing no "
+        "output unless `--seed` supplies interfaces; real clock periods derive from "
+        "`--sdc` (resolving Safe-Tcl variables like `$clk_period`), `--seed` "
+        "blocks/clocks, or `--clock-period`, and any unverified fallback default "
+        "is loudly flagged (`defaulted_clock_periods: true` + `stderr` warning).",
+        "SystemVerilog Netlist Parsing & Encoding Tolerance: `check --netlist` "
+        "and `coverage --netlist` now skip `#(...)` parameter lists, track sticky "
+        "ANSI port directions (`input clk, resetn,`), ignore function/task ports, "
+        "and support `--encoding` / PowerShell cp1252 fallback with clear diagnostics.",
+    ],
     "2.0.1": [
         "Evaluation Correctness & Honesty Fixes: eliminates contradictory "
         "`FAIL ... 0 failed` budget summaries when non-timing (netlist/CDC/governance) "

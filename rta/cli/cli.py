@@ -17,10 +17,13 @@ Usage:
 """
 
 import argparse
+import io
 import json
 import sys
 import os
 import textwrap
+
+from rta.engine.preprocess.text_io import InputEncodingError, read_text_auto
 
 from rules_registry import (
     APP_VERSION,
@@ -97,12 +100,11 @@ def fatal(msg: str, code: int = 1):
 EXIT_GATE_FAILED = 1
 
 
-def _load_policy_file(path: str) -> dict:
+def _load_policy_file(path: str, encoding: str = "auto") -> dict:
     """Load + validate a declarative CUSTOM policy file. Fails safely (exit 2)."""
     from policy_engine import load_policy
     try:
-        with open(path, "r", encoding="utf-8-sig") as f:
-            raw = f.read()
+        raw = read_text_auto(path, encoding=encoding)
     except Exception as e:
         fatal(f"cannot read policy '{path}': {e}", code=2)
     pol, errs = load_policy(raw)
@@ -133,12 +135,11 @@ def _fmt_cov_bucket(b: dict) -> str:
 
 # ── Subcommand: check ────────────────────────────────────────────────────────
 
-def _read_baseline(path: str) -> dict:
+def _read_baseline(path: str, encoding: str = "auto") -> dict:
     """Load + validate a readiness baseline snapshot. Fails safely (exit 2)."""
     from readiness_diff import load_snapshot
     try:
-        with open(path, "r", encoding="utf-8-sig") as f:
-            raw = f.read()
+        raw = read_text_auto(path, encoding=encoding)
     except Exception as e:
         fatal(f"cannot read baseline '{path}': {e}", code=2)
     snap, errs = load_snapshot(raw)
@@ -759,7 +760,7 @@ def cmd_diff(args):
     out.flush()
 
 
-def _load_linked_files(paths: list[str]):
+def _load_linked_files(paths: list[str], encoding: str = "auto"):
     """Load linked TCL files by reading each path directly.
 
     paths may be specified multiple times: --linked-v1 file1.tcl --linked-v1 file2.tcl
@@ -768,8 +769,7 @@ def _load_linked_files(paths: list[str]):
     files = {}
     for path in paths:
         try:
-            with open(path, "r", encoding="utf-8-sig") as f:
-                files[os.path.basename(path)] = f.read()
+            files[os.path.basename(path)] = read_text_auto(path, encoding=encoding)
         except Exception as e:
             print(f"Warning: cannot load linked file '{path}': {e}", file=sys.stderr)
     return files
@@ -850,6 +850,7 @@ def cmd_budget(args):
             load_rtl_fileset,
         )
 
+        enc = getattr(args, "encoding", "auto") or "auto"
         rtl_fs_path = (getattr(args, "rtl_fileset", "") or getattr(args, "manifest_pos", "") or "").strip()
         if not rtl_fs_path:
             fatal("budget init-from-rtl: --rtl-fileset JSON is required", code=2)
@@ -857,14 +858,39 @@ def cmd_budget(args):
         seed_data = None
         if seed_path:
             try:
-                seed_data = _json.loads(Path(seed_path).read_text(encoding="utf-8-sig"))
-            except (OSError, _json.JSONDecodeError) as e:
+                seed_data = _json.loads(read_text_auto(seed_path, encoding=enc))
+            except (OSError, InputEncodingError, _json.JSONDecodeError) as e:
                 fatal(f"budget init-from-rtl: cannot read seed '{seed_path}': {e}", code=2)
+        cli_clk_periods = {}
+        for spec in getattr(args, "clock_period", []) or []:
+            if "=" not in spec:
+                fatal(f"budget init-from-rtl: --clock-period expects NAME=PERIOD_NS, got {spec!r}", code=2)
+            ck, cv = spec.split("=", 1)
+            try:
+                val_f = float(cv)
+                if val_f <= 0:
+                    raise ValueError("period must be > 0")
+            except ValueError as e:
+                fatal(f"budget init-from-rtl: invalid clock period {spec!r}: {e}", code=2)
+            cli_clk_periods[ck.strip()] = val_f
         try:
-            fs = load_rtl_fileset(rtl_fs_path, top_override=getattr(args, "top", "") or "")
-            payload, _ctx, _info = generate_budget_manifest_from_rtl(fs, seed_manifest=seed_data)
+            fs = load_rtl_fileset(
+                rtl_fs_path,
+                top_override=getattr(args, "top", "") or "",
+                encoding=enc,
+            )
+            payload, _ctx, _info = generate_budget_manifest_from_rtl(
+                fs,
+                seed_manifest=seed_data,
+                sdc_paths=getattr(args, "sdc", []) or [],
+                seed_path=Path(seed_path) if seed_path else None,
+                clock_periods=cli_clk_periods,
+                encoding=enc,
+            )
         except RtlFilesetError as e:
             fatal(f"budget init-from-rtl: {e}", code=2)
+        for w in payload.get("warnings", []):
+            print(f"Warning: {w}", file=sys.stderr)
         out = OutputWriter(args.output)
         out.json_out(payload)
         out.flush()
@@ -2269,7 +2295,7 @@ def _load_design_context(args):
     if manifest:
         from design_context import load_netlist_manifest, NetlistManifestError
         try:
-            ctx = load_netlist_manifest(manifest)
+            ctx = load_netlist_manifest(manifest, encoding=getattr(args, "encoding", "auto") or "auto")
         except (NetlistManifestError, ValueError) as e:
             fatal(f"netlist manifest: {e}", code=2)
     else:
@@ -2603,8 +2629,15 @@ def cmd_lint(args):
     elif args.fix:
         output_path = filepath
 
-    result = lint_sdc_file(filepath, fix=bool(output_path) and not args.check,
-                           output_path=output_path or None)
+    try:
+        result = lint_sdc_file(
+            filepath,
+            fix=bool(output_path) and not args.check,
+            output_path=output_path or None,
+            encoding=getattr(args, "encoding", "auto") or "auto",
+        )
+    except InputEncodingError as e:
+        fatal(f"cannot read '{filepath}': {e}", code=2)
 
     if args.check:
         for issue in result.issues:
@@ -2706,13 +2739,46 @@ def cmd_batch(args):
 
 # ── Main CLI ─────────────────────────────────────────────────────────────────
 
+class _DecodedTextFile(io.StringIO):
+    """In-memory text stream carrying the source filename after BOM/locale decode."""
+
+    def __init__(self, text: str, name: str) -> None:
+        super().__init__(text)
+        self.name = name
+
+
+def _open_decoded_arg(val, encoding: str = "auto"):
+    """Decode a CLI path argument using read_text_auto, exiting 2 on error."""
+    if val is None or hasattr(val, "read"):
+        return val
+    path_str = str(val)
+    if path_str == "-":
+        return _DecodedTextFile(sys.stdin.read(), "<stdin>")
+    try:
+        text = read_text_auto(path_str, encoding=encoding)
+    except FileNotFoundError:
+        fatal(f"file not found: '{path_str}'", code=2)
+    except (OSError, InputEncodingError) as exc:
+        fatal(f"cannot read '{path_str}': {exc}", code=2)
+    return _DecodedTextFile(text, path_str)
+
+
+def _add_encoding_arg(subparser: argparse.ArgumentParser) -> None:
+    subparser.add_argument(
+        "--encoding",
+        default="auto",
+        metavar="ENC",
+        help="Input text encoding (default: auto = UTF-8-SIG then system locale/cp1252 fallback)",
+    )
+
+
 def _add_netlist_args(subparser: argparse.ArgumentParser, netlist_help: str) -> None:
     """Register mutually exclusive --netlist / --netlist-manifest and --top."""
     group = subparser.add_mutually_exclusive_group()
     group.add_argument(
         "--netlist", "-n",
-        type=argparse.FileType("r", encoding="utf-8-sig"),
         default=None,
+        metavar="FILE",
         help=netlist_help,
     )
     group.add_argument(
@@ -2768,7 +2834,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     # ── check ──
     p_check = sub.add_parser("check", help="Validate an SDC file", description="Parse and validate an SDC file, reporting errors, warnings, and best-practice suggestions. Exit codes: 0=no errors (warnings/info allowed), 1=blocker errors or --gate failed, 2=invalid input, 3=engine failure.")
-    p_check.add_argument("file", type=argparse.FileType("r", encoding="utf-8-sig"), help="Path to .sdc file")
+    p_check.add_argument("file", help="Path to .sdc file")
+    _add_encoding_arg(p_check)
     p_check.add_argument("--json", action="store_true", help="Output JSON")
     p_check.add_argument("--junit", action="store_true", help="Output JUnit XML (for CI)")
     p_check.add_argument("--output", "-o", default="", help="Write output to file instead of stdout")
@@ -2809,8 +2876,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     # ── diff ──
     p_diff = sub.add_parser("diff", help="Compare two SDC files (semantic diff)", description="Detect hidden changes between SDC versions with semantic constraint comparison, TCL variable resolution, and wildcard drift detection.")
-    p_diff.add_argument("v1", type=argparse.FileType("r", encoding="utf-8-sig"), help="First (older) SDC file")
-    p_diff.add_argument("v2", type=argparse.FileType("r", encoding="utf-8-sig"), help="Second (newer) SDC file")
+    p_diff.add_argument("v1", help="First (older) SDC file")
+    p_diff.add_argument("v2", help="Second (newer) SDC file")
+    _add_encoding_arg(p_diff)
     p_diff.add_argument("--linked-v1", action="append", default=[], metavar="FILE", help="TCL file with V1 variable definitions (repeatable)")
     p_diff.add_argument("--linked-v2", action="append", default=[], metavar="FILE", help="TCL file with V2 variable definitions (repeatable)")
     p_diff.add_argument("--json", action="store_true", help="Output JSON")
@@ -2898,7 +2966,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_budget.add_argument("--update-key-config", default="", metavar="FILE",
                           help="Register generated public key into repo key config JSON in 'budget keygen'")
     p_budget.add_argument("--seed", default="", metavar="FILE",
-                          help="Optional seed I/O-budget JSON when running init-from-rtl")
+                          help="Optional seed I/O-budget JSON (or blocks SDC mapping) when running init-from-rtl")
+    p_budget.add_argument("--sdc", action="append", default=[], metavar="FILE",
+                          help="SDC file(s) used by init-from-rtl to derive real create_clock periods (repeatable)")
+    p_budget.add_argument("--clock-period", action="append", default=[], metavar="NAME=NS",
+                          help="Explicit clock period override in ns for init-from-rtl, e.g. clk=0.25 (repeatable)")
+    _add_encoding_arg(p_budget)
     p_budget.add_argument("--format", "-f", choices=["text", "json", "csv", "html", "sarif"], default="text",
                           help="Output format (default: text)")
     p_budget.add_argument("--generate-sdcs", default="", metavar="DIR",
@@ -2944,7 +3017,8 @@ def build_parser() -> argparse.ArgumentParser:
     # ── analyze ──
     p_analyze = sub.add_parser("analyze", help="Analyze clock relations / constraints", description="Deep analysis of SDC content such as clock relation inference and mismatch detection.")
     p_analyze.add_argument("analysis_type", choices=["clock-relations", "all"], help="Type of analysis: clock-relations, or all (full E2E run)")
-    p_analyze.add_argument("file", type=argparse.FileType("r", encoding="utf-8-sig"), help="SDC file to analyze")
+    p_analyze.add_argument("file", help="SDC file to analyze")
+    _add_encoding_arg(p_analyze)
     p_analyze.add_argument("--json", action="store_true", help="Output JSON")
     p_analyze.add_argument("--output", "-o", default="", help="Write output to file")
     p_analyze.add_argument("--verbose", "-v", action="store_true", help="Show all clock pairs and definitions")
@@ -2974,7 +3048,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     # ── coverage ──
     p_cov = sub.add_parser("coverage", help="Analyze constraint coverage", description="Measure which constraint categories are covered vs. missing in an SDC file — gap analysis for signoff readiness.")
-    p_cov.add_argument("file", type=argparse.FileType("r", encoding="utf-8-sig"), help="SDC file to analyze")
+    p_cov.add_argument("file", help="SDC file to analyze")
+    _add_encoding_arg(p_cov)
     p_cov.add_argument("--json", action="store_true", help="Output JSON")
     p_cov.add_argument("--missing-only", action="store_true", help="Show only missing items")
     p_cov.add_argument("--output", "-o", default="", help="Write output to file")
@@ -2989,7 +3064,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     # report check
     p_rcheck = rsub.add_parser("check", help="SDC quality report")
-    p_rcheck.add_argument("file", type=argparse.FileType("r", encoding="utf-8-sig"), help="SDC file to report on")
+    p_rcheck.add_argument("file", help="SDC file to report on")
+    _add_encoding_arg(p_rcheck)
     p_rcheck.add_argument("--verbose", "-v", action="store_true", help="Include info-level items in report")
     p_rcheck.add_argument("--output", "-o", default="", help="Output HTML file")
     p_rcheck.add_argument("--baseline", default="", metavar="JSON",
@@ -3005,8 +3081,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     # report diff
     p_rdiff = rsub.add_parser("diff", help="SDC change impact report")
-    p_rdiff.add_argument("v1", type=argparse.FileType("r", encoding="utf-8-sig"), help="First (older) SDC file")
-    p_rdiff.add_argument("v2", type=argparse.FileType("r", encoding="utf-8-sig"), help="Second (newer) SDC file")
+    p_rdiff.add_argument("v1", help="First (older) SDC file")
+    p_rdiff.add_argument("v2", help="Second (newer) SDC file")
+    _add_encoding_arg(p_rdiff)
     p_rdiff.add_argument("--v1-name", default="", help="Label for V1 (default: filename)")
     p_rdiff.add_argument("--v2-name", default="", help="Label for V2 (default: filename)")
     p_rdiff.add_argument("--linked-v1", action="append", default=[], metavar="FILE", help="TCL file with V1 variable definitions (repeatable)")
@@ -3015,12 +3092,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     # report clock-relations
     p_rcr = rsub.add_parser("clock-relations", help="Clock relations analysis report")
-    p_rcr.add_argument("cr_file", metavar="file", type=argparse.FileType("r", encoding="utf-8-sig"), help="SDC file to analyze")
+    p_rcr.add_argument("cr_file", metavar="file", help="SDC file to analyze")
+    _add_encoding_arg(p_rcr)
     p_rcr.add_argument("--output", "-o", default="", help="Output HTML file")
 
     # report coverage
     p_rcov = rsub.add_parser("coverage", help="Constraint coverage analysis report")
-    p_rcov.add_argument("cov_file", metavar="file", type=argparse.FileType("r", encoding="utf-8-sig"), help="SDC file to analyze")
+    p_rcov.add_argument("cov_file", metavar="file", help="SDC file to analyze")
+    _add_encoding_arg(p_rcov)
     p_rcov.add_argument("--output", "-o", default="", help="Output HTML file")
     _add_netlist_args(
         p_rcov,
@@ -3031,6 +3110,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_lint = sub.add_parser("lint", help="Lint / reformat SDC file",
                             description="Reorganize and clean up SDC constraint files — consistent section ordering, spacing, and formatting.")
     p_lint.add_argument("file", help="SDC file path")
+    _add_encoding_arg(p_lint)
     p_lint.add_argument("--check", action="store_true", help="Check mode: exit 1 if not lint-clean (no output)")
     p_lint.add_argument("--fix", action="store_true", help="Fix in-place (overwrite file)")
     p_lint.add_argument("--output", "-o", default="", help="Write formatted output to file")
@@ -3038,7 +3118,8 @@ def build_parser() -> argparse.ArgumentParser:
     # ── convert ──
     p_conv = sub.add_parser("convert", help="Convert SDC to JSON/YAML",
                             description="Parse an SDC file and output structured JSON or YAML for tool integration.")
-    p_conv.add_argument("file", type=argparse.FileType("r", encoding="utf-8-sig"), help="SDC file path")
+    p_conv.add_argument("file", help="SDC file path")
+    _add_encoding_arg(p_conv)
     p_conv.add_argument("--format", "-f", default="json", choices=["json", "yaml"], help="Output format (default: json)")
     p_conv.add_argument("--json", action="store_true", help="Output JSON (alias for --format json)")
     p_conv.add_argument("--output", "-o", default="", help="Write output to file instead of stdout")
@@ -3079,6 +3160,20 @@ def main(argv: list[str] | None = None):
     if not args.command:
         parser.print_help()
         sys.exit(0)
+
+    _enc = getattr(args, "encoding", "auto") or "auto"
+    if args.command in ("check", "analyze", "coverage", "report", "convert"):
+        if hasattr(args, "file"):
+            args.file = _open_decoded_arg(args.file, encoding=_enc)
+        for _attr in ("cr_file", "cov_file"):
+            if hasattr(args, _attr):
+                setattr(args, _attr, _open_decoded_arg(getattr(args, _attr), encoding=_enc))
+    if args.command in ("diff", "report"):
+        for _attr in ("v1", "v2"):
+            if hasattr(args, _attr):
+                setattr(args, _attr, _open_decoded_arg(getattr(args, _attr), encoding=_enc))
+    if getattr(args, "netlist", None) is not None:
+        args.netlist = _open_decoded_arg(args.netlist, encoding=_enc)
 
     # Dispatch
     dispatch = {

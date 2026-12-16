@@ -43,6 +43,11 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
 
+try:
+    from rta.engine.preprocess.text_io import InputEncodingError, read_text_auto
+except ImportError:  # pragma: no cover
+    from text_io import InputEncodingError, read_text_auto
+
 
 _VALID_PORT_DIRS = frozenset({"input", "output", "inout"})
 
@@ -351,17 +356,16 @@ class DesignContext:
         return name in self.nets
 
 
-def load_netlist_manifest(path: str) -> DesignContext:
-    """Read a UTF-8 JSON netlist manifest from ``path`` and validate it."""
+def load_netlist_manifest(path: str, encoding: str = "auto") -> DesignContext:
+    """Read a JSON netlist manifest from ``path`` (UTF-8-SIG / locale tolerant) and validate it."""
     if not path:
         raise NetlistManifestError("manifest path must be non-empty")
     try:
-        with open(path, "r", encoding="utf-8-sig") as f:
-            raw = f.read()
+        raw = read_text_auto(path, encoding=encoding)
     except OSError as e:
         raise NetlistManifestError(f"cannot read manifest '{path}': {e}") from e
-    except UnicodeDecodeError as e:
-        raise NetlistManifestError(f"manifest '{path}' is not valid UTF-8: {e}") from e
+    except InputEncodingError as e:
+        raise NetlistManifestError(f"manifest '{path}': {e}") from e
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as e:
@@ -566,6 +570,7 @@ def parse_verilog(text: str, top: str = "") -> ParseOutcome:
     instantiated: Set[str] = set()          # module types instantiated by others
     cur: Optional[dict] = None
     in_block = 0                            # begin/end nesting for behavioral blocks
+    in_func_task = False                    # inside function ... endfunction / task ... endtask
     block_stmts = 0
     # N-2: a module that never reaches `endmodule` (or is cut short by a new
     # module header) is NOT valid Verilog. It used to be a warning, so a
@@ -579,7 +584,7 @@ def parse_verilog(text: str, top: str = "") -> ParseOutcome:
             continue
 
         # ── module header ────────────────────────────────────────────────────
-        m = re.match(r'module\s+(' + _IDENT + r')\b', s)
+        m = re.match(r'module\s+(?:automatic\s+|static\s+)?(' + _IDENT + r')\b', s)
         if m:
             if in_block:
                 out.warnings.append(f"module '{m.group(1)}' declared inside a behavioral block — skipped")
@@ -591,9 +596,34 @@ def parse_verilog(text: str, top: str = "") -> ParseOutcome:
                    "parents": []}
             modules[name] = cur
             order.append(name)
-            # Port list: between first '(' and its matching ')'
-            lp = s.find('(')
-            if lp != -1:
+            in_func_task = False
+            # Skip optional SystemVerilog `import pkg::*;` and `#( ... )` parameter list
+            # before locating the port list `(...)`.
+            pos = m.end()
+            while pos < len(s):
+                rest_h = s[pos:].lstrip()
+                pos = len(s) - len(rest_h)
+                if rest_h.startswith('import'):
+                    semi = rest_h.find(';')
+                    if semi != -1:
+                        pos += semi + 1
+                        continue
+                if rest_h.startswith('#'):
+                    lp_p = s.find('(', pos)
+                    if lp_p != -1:
+                        rp_p = _balanced_parens(s, lp_p)
+                        if rp_p == -1:
+                            out.errors.append(f"module '{name}': unbalanced parameter list")
+                            cur = None
+                            break
+                        pos = rp_p
+                        continue
+                break
+            if cur is None:
+                continue
+            rest_p = s[pos:].lstrip()
+            if rest_p.startswith('('):
+                lp = s.find('(', pos)
                 rp = _balanced_parens(s, lp)
                 if rp == -1:
                     out.errors.append(f"module '{name}': unbalanced port list")
@@ -607,6 +637,7 @@ def parse_verilog(text: str, top: str = "") -> ParseOutcome:
         if s.startswith('endmodule'):
             if in_block:
                 in_block = 0
+            in_func_task = False
             cur = None
             continue
 
@@ -614,26 +645,35 @@ def parse_verilog(text: str, top: str = "") -> ParseOutcome:
             # statement outside any module — ignore (e.g. `timescale remnants)
             continue
 
+        low = s.lower()
+        # ── function / task body exclusion ──────────────────────────────────
+        if in_func_task:
+            if re.search(r'\b(endfunction|endtask)\b', low):
+                in_func_task = False
+            continue
+        if re.match(r'(function|task)\b', low):
+            if not re.search(r'\b(endfunction|endtask)\b', low):
+                in_func_task = True
+            continue
+
         # ── behavioral block management ──────────────────────────────────────
         if in_block:
-            in_block += s.count('begin') - s.count('end')
-            if s.count('end') > s.count('begin'):
-                in_block = max(in_block, 0)
-                # possibly a standalone `end` closing the block
+            in_block += len(re.findall(r'\bbegin\b', low)) - len(re.findall(r'\bend\b', low))
             block_stmts += 1
             if in_block <= 0:
                 in_block = 0
             continue
 
-        low = s.lower()
         # ── skip directives that never carry SDC-visible objects ────────────
         if re.match(r'(assign|parameter|localparam|specify|defparam|generate|'
                     r'endgenerate|primitive|endprimitive|typedef|import|package|'
-                    r'endpackage|function|endfunction|task|endtask)\b', low):
+                    r'endpackage)\b', low):
             continue
-        if re.match(r'(always|initial|final|fork)\b', low):
-            if 'begin' in low and s.count('begin') > s.count('end'):
-                in_block = 1
+        if re.match(r'(always(?:_ff|_comb|_latch)?|initial|final|fork)\b', low):
+            nb = len(re.findall(r'\bbegin\b', low))
+            ne = len(re.findall(r'\bend\b', low))
+            if nb > ne:
+                in_block = nb - ne
             continue
 
         # ── direction declarations ───────────────────────────────────────────
@@ -751,29 +791,49 @@ def parse_verilog(text: str, top: str = "") -> ParseOutcome:
 
 
 def _parse_ansi_or_named_ports(mod: dict, portlist: str) -> None:
-    """Parse a module port list — ANSI ('input a, output [3:0] b') or named
-    ('a, b'). Bare names get direction resolved later from body declarations."""
-    for item in _split_conns(portlist):
-        item = item.strip()
+    """Parse a module port list — ANSI ('input a, b, output [3:0] c') or named ('a, b').
+
+    Tracks sticky ANSI direction/range across comma-separated port items so
+    SystemVerilog headers such as ``input clk, resetn,`` preserve direction.
+    Bare non-ANSI headers leave direction empty to resolve from body decls.
+    """
+    cur_dir = ""
+    cur_msb: Optional[int] = None
+    cur_lsb: Optional[int] = None
+
+    for raw_item in _split_conns(portlist):
+        item = re.sub(r'\(\*.*?\*\)', '', raw_item, flags=re.DOTALL).strip()
         if not item:
             continue
         dm = re.match(r'\s*(input|output|inout)\b(.*)', item, re.IGNORECASE)
         if dm:
-            dirn = dm.group(1).lower()
+            cur_dir = dm.group(1).lower()
             rest = _strip_kw(dm.group(2))
             names, msb, lsb = _parse_name_list(rest)
+            cur_msb, cur_lsb = msb, lsb
             for nm in names:
-                mod["ports"].append({"name": nm, "direction": dirn, "msb": msb, "lsb": lsb})
+                mod["ports"].append({"name": nm, "direction": cur_dir, "msb": msb, "lsb": lsb})
+        elif cur_dir:
+            rest = _strip_kw(item)
+            has_range = bool(re.match(r'\s*\[', rest))
+            names, msb, lsb = _parse_name_list(rest)
+            if has_range:
+                cur_msb, cur_lsb = msb, lsb
+            else:
+                msb, lsb = cur_msb, cur_lsb
+            for nm in names:
+                mod["ports"].append({"name": nm, "direction": cur_dir, "msb": msb, "lsb": lsb})
         else:
             nm, msb, lsb = _first_name(item)
-            mod["ports"].append({"name": nm, "direction": "", "msb": msb, "lsb": lsb})
+            if nm:
+                mod["ports"].append({"name": nm, "direction": "", "msb": msb, "lsb": lsb})
 
 
 def _strip_kw(s: str) -> str:
-    """Remove leading wire/reg/logic/signed keywords from a decl tail."""
+    """Remove leading wire/reg/logic/var/signed keywords from a decl tail."""
     s = s.strip()
     while True:
-        m = re.match(r'\s*(wire|reg|logic|signed|unsigned|integer|real)\b', s, re.IGNORECASE)
+        m = re.match(r'\s*(wire|reg|logic|var|bit|byte|shortint|int|longint|signed|unsigned|integer|real)\b', s, re.IGNORECASE)
         if not m:
             break
         s = s[m.end():].strip()
@@ -843,30 +903,55 @@ def _net_base(expr: str) -> str:
 # instances. Single source of truth for _parse_instances and _instance_types.
 _NON_INSTANCE_TYPES = frozenset({
     "input", "output", "inout", "wire", "tri", "trireg", "supply0",
-    "supply1", "uwire", "assign", "reg", "logic", "integer", "real",
-    "time", "genvar", "always", "initial", "parameter", "localparam",
+    "supply1", "uwire", "assign", "reg", "logic", "var", "bit", "byte",
+    "shortint", "longint", "integer", "real", "time", "genvar", "always",
+    "always_ff", "always_comb", "always_latch", "initial", "final",
+    "parameter", "localparam", "if", "else", "for", "while", "case",
+    "casex", "casez", "endcase", "begin", "end", "return", "break",
+    "continue", "assert", "property", "cover", "assume", "enum", "struct",
 })
+
+
+def _match_instance_header(chunk: str) -> Optional[Tuple[str, str, str]]:
+    """Parse 'mod_type [#(...)] inst_name [(conns)]' into (mtype, iname, inner)."""
+    m0 = re.match(r'^(' + _IDENT + r')\s+', chunk)
+    if not m0:
+        return None
+    mtype = m0.group(1).replace('\\', '')
+    if mtype.lower() in _NON_INSTANCE_TYPES:
+        return None
+    pos = m0.end()
+    rest = chunk[pos:].lstrip()
+    pos = len(chunk) - len(rest)
+    if rest.startswith('#'):
+        lp_p = chunk.find('(', pos)
+        if lp_p != -1:
+            rp_p = _balanced_parens(chunk, lp_p)
+            if rp_p == -1:
+                return None
+            pos = rp_p
+    rest_i = chunk[pos:].lstrip()
+    m1 = re.match(r'^(' + _IDENT + r')\s*(?:\((.*)\))?$', rest_i, re.DOTALL)
+    if not m1:
+        return None
+    iname = m1.group(1).replace('\\', '')
+    inner = m1.group(2) or ""
+    return mtype, iname, inner
 
 
 def _parse_instances(mod: dict, s: str, out: ParseOutcome) -> None:
     """Parse one statement as a module instance or list of instances."""
     # multi-instance: 'type u1(...), u2(...);' → split on top-level commas at
-    # paren depth 0, where each chunk matches 'name(...)'.
+    # paren depth 0, where each chunk matches 'name [#(...)] inst(...)'.
     chunks = _split_conns(s)
     for chunk in chunks:
         chunk = chunk.strip()
         if not chunk:
             continue
-        m = re.match(r'^(' + _IDENT + r')\s+(' + _IDENT + r')\s*(?:\((.*)\))?$',
-                     chunk, re.DOTALL)
-        if not m:
+        parsed = _match_instance_header(chunk)
+        if not parsed:
             continue
-        mtype = m.group(1).replace('\\', '')
-        iname = m.group(2).replace('\\', '')
-        inner = m.group(3) or ""
-        # declarations that share the IDENT IDENT shape but are not instances
-        if mtype.lower() in _NON_INSTANCE_TYPES:
-            continue
+        mtype, iname, inner = parsed
         inst = {"name": iname, "module": mtype, "parent": "", "conns": []}
         # determine connections: named .pin(expr) or positional
         conns = _split_conns(inner)
@@ -889,20 +974,12 @@ def _parse_instances(mod: dict, s: str, out: ParseOutcome) -> None:
 
 
 def _instance_types(s: str) -> List[str]:
-    """Return the module types instantiated in one statement.
-
-    Used to detect which modules are NOT top candidates. Conservative: any
-    ``IDENT IDENT (...)`` pattern that is not a known declaration keyword.
-    """
+    """Return the module types instantiated in one statement."""
     types = []
     for chunk in _split_conns(s):
-        chunk = chunk.strip()
-        m = re.match(r'^(' + _IDENT + r')\s+(' + _IDENT + r')\s*(?:\(.*\))?$',
-                     chunk, re.DOTALL)
-        if m:
-            t = m.group(1).replace('\\', '')
-            if t.lower() not in _NON_INSTANCE_TYPES:
-                types.append(t)
+        parsed = _match_instance_header(chunk.strip())
+        if parsed:
+            types.append(parsed[0])
     return types
 
 

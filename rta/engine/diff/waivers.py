@@ -22,6 +22,11 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+try:
+    from rta.engine.preprocess.text_io import InputEncodingError, read_text_auto
+except ImportError:  # pragma: no cover
+    from text_io import InputEncodingError, read_text_auto
+
 
 class WaiverError(ValueError):
     """Raised when a waiver file is unreadable, malformed, or fails schema validation."""
@@ -207,15 +212,14 @@ def validate_waiver_data(data: Any) -> List[WaiverEntry]:
     return entries
 
 
-def load_waivers(path: str) -> List[WaiverEntry]:
+def load_waivers(path: str, encoding: str = "auto") -> List[WaiverEntry]:
     """Read and strictly validate a JSON/YAML waiver file from ``path``."""
     try:
-        with open(path, "r", encoding="utf-8-sig") as fh:
-            raw = fh.read()
+        raw = read_text_auto(path, encoding=encoding)
     except OSError as exc:
         raise WaiverError(f"cannot read waiver file '{path}': {exc}") from exc
-    except UnicodeDecodeError as exc:
-        raise WaiverError(f"waiver file '{path}' is not valid UTF-8: {exc}") from exc
+    except InputEncodingError as exc:
+        raise WaiverError(f"waiver file '{path}': {exc}") from exc
     data = _parse_waiver_document(raw, path=path)
     return validate_waiver_data(data)
 
