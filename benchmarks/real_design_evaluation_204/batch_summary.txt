@@ -1,0 +1,8 @@
+Batch Summary:
+  Total:  4
+  OK:     2
+  Errors: 2
+  Skipped: 0
+  Ô£ù dynamic_node.sdc: 692 errors, 2 warnings
+  Ô£ù tinyRocket.sdc: 2 errors, 1 warnings
+EXIT=1

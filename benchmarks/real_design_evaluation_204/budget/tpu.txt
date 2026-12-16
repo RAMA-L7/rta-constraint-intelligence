@@ -1,0 +1,12 @@
+ß¦Üta Hierarchical I/O-Budget Report ÔÇö PASS
+  Timing Scenarios: 8/8 passed, 0 failed
+  Findings: 0 error(s), 0 warning(s) (0 total)
+------------------------------------------------------------------------
+  [PASS] pad_to_tpu (functional_ss_slow / functional / setup): drv=0.36 + ic=0.06 + rcv=0.4 + margin=0.05 (period=1ns, slack=+0.130ns)
+  [PASS] pad_to_tpu (functional_ff_fast / functional / hold): drv=0.12 + ic=0.05 + rcv=0.1 + margin=0.06 (period=1ns, slack=+0.210ns)
+  [PASS] pad_to_tpu (scan_ss_slow / scan / setup): drv=0.4 + ic=0.06 + rcv=0.42 + margin=0.05 (period=1ns, slack=+0.070ns)
+  [PASS] pad_to_tpu (scan_ff_fast / scan / hold): drv=0.1 + ic=0.05 + rcv=0.08 + margin=0.06 (period=1ns, slack=+0.170ns)
+  [PASS] tpu_to_pad (functional_ss_slow / functional / setup): drv=0.36 + ic=0.06 + rcv=0.4 + margin=0.05 (period=1ns, slack=+0.130ns)
+  [PASS] tpu_to_pad (functional_ff_fast / functional / hold): drv=0.12 + ic=0.05 + rcv=0.1 + margin=0.06 (period=1ns, slack=+0.210ns)
+  [PASS] tpu_to_pad (scan_ss_slow / scan / setup): drv=0.4 + ic=0.06 + rcv=0.42 + margin=0.05 (period=1ns, slack=+0.070ns)
+  [PASS] tpu_to_pad (scan_ff_fast / scan / hold): drv=0.1 + ic=0.05 + rcv=0.08 + margin=0.06 (period=1ns, slack=+0.170ns)

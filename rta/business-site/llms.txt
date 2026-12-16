@@ -21,7 +21,7 @@
 
 - Version: `v2.0.4` (`RC_READY_WITH_KNOWN_LIMITATIONS`, verified `2026-12-16`)
 - Total Unified Checks: `174` (`118` SDC/CHG rules + `35` IOB engine rules + `21` IOB diagnostic codes)
-- Automated Tests: `1824` repository-wide (`941` core engine tests across `30` files)
+- Automated Tests: `1825` repository-wide (`942` core engine tests across `30` files)
 - Evidence Runners & Suites: `9` golden runners, `42` benchmark suites
 
 ## Key Pages

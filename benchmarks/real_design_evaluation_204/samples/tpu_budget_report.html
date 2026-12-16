@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ṛta I/O-Budget Report — tpu</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  max-width: 1180px; margin: 0 auto; padding: 28px 24px;
+  color: #1f2937; background: #ffffff; line-height: 1.5;
+}
+h1 { font-size: 24px; font-weight: 700; color: #111827; margin-bottom: 4px; }
+h2 { font-size: 14px; font-weight: 400; color: #6b7280; margin-bottom: 18px; }
+.header-card {
+  background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+  padding: 18px 22px; margin-bottom: 18px;
+}
+.meta-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 18px; margin-top: 10px; font-size: 13px;
+}
+.meta-item { display: flex; flex-direction: column; }
+.meta-label {
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+  color: #64748b; font-weight: 600;
+}
+.meta-val { color: #0f172a; word-break: break-all; }
+.metrics { display: flex; gap: 12px; margin: 16px 0 20px 0; flex-wrap: wrap; }
+.metric {
+  background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px;
+  padding: 14px 20px; min-width: 125px; text-align: center; flex: 1 1 125px;
+}
+.metric .num { font-size: 28px; font-weight: 700; line-height: 1.1; }
+.metric .label {
+  font-size: 11px; color: #6b7280; text-transform: uppercase;
+  letter-spacing: 0.06em; margin-top: 4px;
+}
+.metric.green .num { color: #059669; }
+.metric.red .num { color: #dc2626; }
+.metric.amber .num { color: #b45309; }
+.metric.blue .num { color: #2563eb; }
+.section {
+  border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px 20px;
+  margin: 16px 0; background: #ffffff;
+}
+.section-title {
+  font-size: 13px; font-weight: 700; margin-bottom: 10px;
+  text-transform: uppercase; letter-spacing: 0.05em; color: #334155;
+}
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 4px 0 6px 0; font-size: 13px; }
+th {
+  text-align: left; padding: 8px 10px; background: #f1f5f9;
+  border-bottom: 2px solid #cbd5e1; font-weight: 600; white-space: nowrap;
+  color: #1e293b;
+}
+td { padding: 7px 10px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+tr:hover td { background: #f8fafc; }
+code {
+  font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+  font-size: 12px; background: #f3f4f6; padding: 1px 5px; border-radius: 4px;
+  word-break: break-word;
+}
+.pill {
+  display: inline-block; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap;
+}
+.pill-pass { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
+.pill-fail { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+.pill-missing { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+.pill-waived { background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; }
+.pill-cat-drift { background: #ffedd5; color: #9a3412; border: 1px solid #fed7aa; }
+.pill-cat-closure { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+.pill-cat-missing { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+.matrix-table td, .matrix-table th { text-align: center; }
+.matrix-table th:first-child, .matrix-table td:first-child { text-align: left; font-weight: 600; }
+.num-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.empty-state { color: #64748b; font-style: italic; padding: 8px 0; font-size: 13px; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; font-size: 12px; }
+.footer {
+  font-size: 12px; color: #475569; margin-top: 24px;
+  border-top: 1px solid #cbd5e1; padding-top: 14px;
+}
+.disclaimer {
+  margin-top: 8px; padding: 10px 14px; border-radius: 6px;
+  background: #fffbeb; border: 1px solid #fde68a; color: #78350f;
+  font-weight: 600;
+}
+</style>
+</head>
+<body>
+
+    <div class="header-card">
+      <h1>Ṛta Hierarchical SoC I/O-Budget Report <span class="pill pill-pass">PASS</span></h1>
+      <h2>Deterministic block-to-block and block-to-pad timing contract verification</h2>
+      <div class="meta-grid">
+        <div class="meta-item"><span class="meta-label">Chip / Design</span><span class="meta-val"><code>tpu</code></span></div>
+        <div class="meta-item"><span class="meta-label">Budget File</span><span class="meta-val"><code>sdcs204\budget_manifest.json</code></span></div>
+        <div class="meta-item"><span class="meta-label">Tool Version</span><span class="meta-val">Ṛta v2.0.4</span></div>
+        <div class="meta-item"><span class="meta-label">Generation Timestamp</span><span class="meta-val">deterministic (omitted)</span></div>
+        <div class="meta-item" style="grid-column: 1 / -1;"><span class="meta-label">SDC Sources</span><span class="meta-val"><code>pad_ring: {&#x27;functional_ss_slow&#x27;: &#x27;functional_ss_slow/pad_ring.sdc&#x27;, &#x27;functional_ff_fast&#x27;: &#x27;functional_ff_fast/pad_ring.sdc&#x27;, &#x27;scan_ss_slow&#x27;: &#x27;scan_ss_slow/pad_ring.sdc&#x27;, &#x27;scan_ff_fast&#x27;: &#x27;scan_ff_fast/pad_ring.sdc&#x27;}, tpu: {&#x27;functional_ss_slow&#x27;: &#x27;functional_ss_slow/tpu.sdc&#x27;, &#x27;functional_ff_fast&#x27;: &#x27;functional_ff_fast/tpu.sdc&#x27;, &#x27;scan_ss_slow&#x27;: &#x27;scan_ss_slow/tpu.sdc&#x27;, &#x27;scan_ff_fast&#x27;: &#x27;scan_ff_fast/tpu.sdc&#x27;}</code></span></div>
+      </div>
+    </div>
+    
+
+    <div class="metrics">
+      <div class="metric green"><div class="num">PASS</div><div class="label">Overall Status</div></div>
+      <div class="metric blue"><div class="num">2</div><div class="label">Interfaces</div></div>
+      <div class="metric blue"><div class="num">4</div><div class="label">Scenarios</div></div>
+      <div class="metric"><div class="num">8</div><div class="label">Checks</div></div>
+      <div class="metric green"><div class="num">0</div><div class="label">Errors</div></div>
+      <div class="metric "><div class="num">0</div><div class="label">Warnings</div></div>
+      <div class="metric blue"><div class="num">0</div><div class="label">Waived</div></div>
+    </div>
+    
+
+<div class='section'><div class='section-title'>Budget Governance, Ownership &amp; Audit Trail <span class='pill pill-missing'>DRAFT</span> <span class='pill pill-missing'>LEGACY_UNTRACKED</span></div><div class='meta-grid'><div class='meta-item'><span class='meta-label'>Owner</span><span class='meta-val'><code>(unassigned)</code></span></div><div class='meta-item'><span class='meta-label'>Required Approvers</span><span class='meta-val'><code>(none)</code></span></div><div class='meta-item'><span class='meta-label'>Revision</span><span class='meta-val'>0</span></div><div class='meta-item'><span class='meta-label'>Approved By / At</span><span class='meta-val'>- @ <code>-</code></span></div><div class='meta-item'><span class='meta-label'>Latest Change Reason</span><span class='meta-val'>-</span></div><div class='meta-item'><span class='meta-label'>Content Hash</span><span class='meta-val'><code>sha256:2846f833222721c18a503945614e8b0d17589a2cc6b9a091777814719ac4352d</code></span></div></div><div style='margin-top:10px;'><strong style='font-size:12px;'>Revision History</strong><p class='empty-state'>No revisions recorded yet. Assign an owner via <code>rta budget owner set</code> or approve a proposal.</p></div><div style='margin-top:10px;'><strong style='font-size:12px;'>Approval Audit Trail</strong><p class='empty-state'>No explicit approvals recorded.</p></div></div>
+
+    <div class="section">
+      <div class="section-title">Scenario Matrix</div>
+      <div class="legend">
+        <span><span class="pill pill-pass">PASS</span> Budget &amp; SDC closed</span>
+        <span><span class="pill pill-fail">FAIL</span> Contract drift or timing overrun</span>
+        <span><span class="pill pill-missing">MISSING</span> Missing SDC delay or omitted scenario</span>
+        <span><span class="pill pill-waived">WAIVED</span> Active waiver applied</span>
+      </div>
+      <div class="table-wrap">
+        <table class="matrix-table">
+          <thead><tr><th>Interface</th><th>functional_ss_slow<br><span style='font-size:11px;font-weight:400;color:#64748b'>functional / ss_slow / setup</span></th><th>functional_ff_fast<br><span style='font-size:11px;font-weight:400;color:#64748b'>functional / ff_fast / hold</span></th><th>scan_ss_slow<br><span style='font-size:11px;font-weight:400;color:#64748b'>scan / ss_slow / setup</span></th><th>scan_ff_fast<br><span style='font-size:11px;font-weight:400;color:#64748b'>scan / ff_fast / hold</span></th></tr></thead>
+          <tbody><tr><td><code>pad_to_tpu</code></td><td><span class="pill pill-pass">PASS</span><div style='font-size:11px;color:#64748b;margin-top:2px;'>slack +0.130ns</div></td><td><span class="pill pill-pass">PASS</span><div style='font-size:11px;color:#64748b;margin-top:2px;'>slack +0.210ns</div></td><td><span class="pill pill-pass">PASS</span><div style='font-size:11px;color:#64748b;margin-top:2px;'>slack +0.070ns</div></td><td><span class="pill pill-pass">PASS</span><div style='font-size:11px;color:#64748b;margin-top:2px;'>slack +0.170ns</div></td></tr><tr><td><code>tpu_to_pad</code></td><td><span class="pill pill-pass">PASS</span><div style='font-size:11px;color:#64748b;margin-top:2px;'>slack +0.130ns</div></td><td><span class="pill pill-pass">PASS</span><div style='font-size:11px;color:#64748b;margin-top:2px;'>slack +0.210ns</div></td><td><span class="pill pill-pass">PASS</span><div style='font-size:11px;color:#64748b;margin-top:2px;'>slack +0.070ns</div></td><td><span class="pill pill-pass">PASS</span><div style='font-size:11px;color:#64748b;margin-top:2px;'>slack +0.170ns</div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    
+<div class='section'><div class='section-title'>Scenario: functional_ss_slow <span class="pill pill-pass">PASS</span></div><p style='font-size:12px;color:#475569;margin-bottom:8px;'>Mode: <strong>functional</strong> &middot; Corner: <strong>ss_slow</strong> &middot; Check: <strong>setup</strong> &middot; Pass=2, Fail=0, Missing=0, Waived=0 &middot; Worst slack: <strong>+0.130ns</strong></p><div class='table-wrap'><table><thead><tr><th>Interface</th><th>Ports</th><th>Driver</th><th>Interconnect</th><th>Receiver</th><th>Margin</th><th>Slack</th><th>Status</th></tr></thead><tbody><tr><td><code>pad_to_tpu</code></td><td><code>a_data[*]</code> &rarr; <code>a_data[*]</code></td><td class='num-cell'>0.36ns</td><td class='num-cell'>0.06ns</td><td class='num-cell'>0.4ns</td><td class='num-cell'>0.05ns</td><td class='num-cell'>+0.130ns</td><td><span class="pill pill-pass">PASS</span></td></tr><tr><td><code>tpu_to_pad</code></td><td><code>c_data[*]</code> &rarr; <code>c_data[*]</code></td><td class='num-cell'>0.36ns</td><td class='num-cell'>0.06ns</td><td class='num-cell'>0.4ns</td><td class='num-cell'>0.05ns</td><td class='num-cell'>+0.130ns</td><td><span class="pill pill-pass">PASS</span></td></tr></tbody></table></div></div>
+<div class='section'><div class='section-title'>Scenario: functional_ff_fast <span class="pill pill-pass">PASS</span></div><p style='font-size:12px;color:#475569;margin-bottom:8px;'>Mode: <strong>functional</strong> &middot; Corner: <strong>ff_fast</strong> &middot; Check: <strong>hold</strong> &middot; Pass=2, Fail=0, Missing=0, Waived=0 &middot; Worst slack: <strong>+0.210ns</strong></p><div class='table-wrap'><table><thead><tr><th>Interface</th><th>Ports</th><th>Driver</th><th>Interconnect</th><th>Receiver</th><th>Margin</th><th>Slack</th><th>Status</th></tr></thead><tbody><tr><td><code>pad_to_tpu</code></td><td><code>a_data[*]</code> &rarr; <code>a_data[*]</code></td><td class='num-cell'>0.12ns</td><td class='num-cell'>0.05ns</td><td class='num-cell'>0.1ns</td><td class='num-cell'>0.06ns</td><td class='num-cell'>+0.210ns</td><td><span class="pill pill-pass">PASS</span></td></tr><tr><td><code>tpu_to_pad</code></td><td><code>c_data[*]</code> &rarr; <code>c_data[*]</code></td><td class='num-cell'>0.12ns</td><td class='num-cell'>0.05ns</td><td class='num-cell'>0.1ns</td><td class='num-cell'>0.06ns</td><td class='num-cell'>+0.210ns</td><td><span class="pill pill-pass">PASS</span></td></tr></tbody></table></div></div>
+<div class='section'><div class='section-title'>Scenario: scan_ss_slow <span class="pill pill-pass">PASS</span></div><p style='font-size:12px;color:#475569;margin-bottom:8px;'>Mode: <strong>scan</strong> &middot; Corner: <strong>ss_slow</strong> &middot; Check: <strong>setup</strong> &middot; Pass=2, Fail=0, Missing=0, Waived=0 &middot; Worst slack: <strong>+0.070ns</strong></p><div class='table-wrap'><table><thead><tr><th>Interface</th><th>Ports</th><th>Driver</th><th>Interconnect</th><th>Receiver</th><th>Margin</th><th>Slack</th><th>Status</th></tr></thead><tbody><tr><td><code>pad_to_tpu</code></td><td><code>a_data[*]</code> &rarr; <code>a_data[*]</code></td><td class='num-cell'>0.4ns</td><td class='num-cell'>0.06ns</td><td class='num-cell'>0.42ns</td><td class='num-cell'>0.05ns</td><td class='num-cell'>+0.070ns</td><td><span class="pill pill-pass">PASS</span></td></tr><tr><td><code>tpu_to_pad</code></td><td><code>c_data[*]</code> &rarr; <code>c_data[*]</code></td><td class='num-cell'>0.4ns</td><td class='num-cell'>0.06ns</td><td class='num-cell'>0.42ns</td><td class='num-cell'>0.05ns</td><td class='num-cell'>+0.070ns</td><td><span class="pill pill-pass">PASS</span></td></tr></tbody></table></div></div>
+<div class='section'><div class='section-title'>Scenario: scan_ff_fast <span class="pill pill-pass">PASS</span></div><p style='font-size:12px;color:#475569;margin-bottom:8px;'>Mode: <strong>scan</strong> &middot; Corner: <strong>ff_fast</strong> &middot; Check: <strong>hold</strong> &middot; Pass=2, Fail=0, Missing=0, Waived=0 &middot; Worst slack: <strong>+0.170ns</strong></p><div class='table-wrap'><table><thead><tr><th>Interface</th><th>Ports</th><th>Driver</th><th>Interconnect</th><th>Receiver</th><th>Margin</th><th>Slack</th><th>Status</th></tr></thead><tbody><tr><td><code>pad_to_tpu</code></td><td><code>a_data[*]</code> &rarr; <code>a_data[*]</code></td><td class='num-cell'>0.1ns</td><td class='num-cell'>0.05ns</td><td class='num-cell'>0.08ns</td><td class='num-cell'>0.06ns</td><td class='num-cell'>+0.170ns</td><td><span class="pill pill-pass">PASS</span></td></tr><tr><td><code>tpu_to_pad</code></td><td><code>c_data[*]</code> &rarr; <code>c_data[*]</code></td><td class='num-cell'>0.1ns</td><td class='num-cell'>0.05ns</td><td class='num-cell'>0.08ns</td><td class='num-cell'>0.06ns</td><td class='num-cell'>+0.170ns</td><td><span class="pill pill-pass">PASS</span></td></tr></tbody></table></div></div>
+
+
+
+
+
+    <div class="section">
+      <div class="section-title">Interface Details</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Interface / Scenario</th>
+              <th>Driver &rarr; Receiver</th>
+              <th>Clock / Period</th>
+              <th>Ports</th>
+              <th>Budget Values</th>
+              <th>SDC Values</th>
+              <th>Delta / Slack</th>
+              <th>Margin</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody><tr><td><code>pad_to_tpu</code><br><span style='font-size:11px;color:#64748b'>functional_ss_slow (functional/ss_slow/setup)</span></td><td><code>pad_ring</code> &rarr; <code>tpu</code></td><td><code>core_clock</code><br><span style='font-size:11px;color:#64748b'>1ns</span></td><td><code>a_data[*]</code> &rarr; <code>a_data[*]</code></td><td class='num-cell'>drv 0.36ns<br>rcv 0.4ns<br>ic 0.06ns</td><td class='num-cell'>drv 0.36ns<br>rcv 0.4ns</td><td class='num-cell'>drv +0ns<br>rcv +0ns<br>slack +0.130ns</td><td class='num-cell'>0.05ns</td><td><span class="pill pill-pass">PASS</span></td></tr><tr><td><code>pad_to_tpu</code><br><span style='font-size:11px;color:#64748b'>functional_ff_fast (functional/ff_fast/hold)</span></td><td><code>pad_ring</code> &rarr; <code>tpu</code></td><td><code>core_clock</code><br><span style='font-size:11px;color:#64748b'>1ns</span></td><td><code>a_data[*]</code> &rarr; <code>a_data[*]</code></td><td class='num-cell'>drv 0.12ns<br>rcv 0.1ns<br>ic 0.05ns</td><td class='num-cell'>drv 0.12ns<br>rcv 0.1ns</td><td class='num-cell'>drv +0ns<br>rcv +0ns<br>slack +0.210ns</td><td class='num-cell'>0.06ns</td><td><span class="pill pill-pass">PASS</span></td></tr><tr><td><code>pad_to_tpu</code><br><span style='font-size:11px;color:#64748b'>scan_ss_slow (scan/ss_slow/setup)</span></td><td><code>pad_ring</code> &rarr; <code>tpu</code></td><td><code>core_clock</code><br><span style='font-size:11px;color:#64748b'>1ns</span></td><td><code>a_data[*]</code> &rarr; <code>a_data[*]</code></td><td class='num-cell'>drv 0.4ns<br>rcv 0.42ns<br>ic 0.06ns</td><td class='num-cell'>drv 0.4ns<br>rcv 0.42ns</td><td class='num-cell'>drv +0ns<br>rcv +0ns<br>slack +0.070ns</td><td class='num-cell'>0.05ns</td><td><span class="pill pill-pass">PASS</span></td></tr><tr><td><code>pad_to_tpu</code><br><span style='font-size:11px;color:#64748b'>scan_ff_fast (scan/ff_fast/hold)</span></td><td><code>pad_ring</code> &rarr; <code>tpu</code></td><td><code>core_clock</code><br><span style='font-size:11px;color:#64748b'>1ns</span></td><td><code>a_data[*]</code> &rarr; <code>a_data[*]</code></td><td class='num-cell'>drv 0.1ns<br>rcv 0.08ns<br>ic 0.05ns</td><td class='num-cell'>drv 0.1ns<br>rcv 0.08ns</td><td class='num-cell'>drv +0ns<br>rcv +0ns<br>slack +0.170ns</td><td class='num-cell'>0.06ns</td><td><span class="pill pill-pass">PASS</span></td></tr><tr><td><code>tpu_to_pad</code><br><span style='font-size:11px;color:#64748b'>functional_ss_slow (functional/ss_slow/setup)</span></td><td><code>tpu</code> &rarr; <code>pad_ring</code></td><td><code>core_clock</code><br><span style='font-size:11px;color:#64748b'>1ns</span></td><td><code>c_data[*]</code> &rarr; <code>c_data[*]</code></td><td class='num-cell'>drv 0.36ns<br>rcv 0.4ns<br>ic 0.06ns</td><td class='num-cell'>drv 0.36ns<br>rcv 0.4ns</td><td class='num-cell'>drv +0ns<br>rcv +0ns<br>slack +0.130ns</td><td class='num-cell'>0.05ns</td><td><span class="pill pill-pass">PASS</span></td></tr><tr><td><code>tpu_to_pad</code><br><span style='font-size:11px;color:#64748b'>functional_ff_fast (functional/ff_fast/hold)</span></td><td><code>tpu</code> &rarr; <code>pad_ring</code></td><td><code>core_clock</code><br><span style='font-size:11px;color:#64748b'>1ns</span></td><td><code>c_data[*]</code> &rarr; <code>c_data[*]</code></td><td class='num-cell'>drv 0.12ns<br>rcv 0.1ns<br>ic 0.05ns</td><td class='num-cell'>drv 0.12ns<br>rcv 0.1ns</td><td class='num-cell'>drv +0ns<br>rcv +0ns<br>slack +0.210ns</td><td class='num-cell'>0.06ns</td><td><span class="pill pill-pass">PASS</span></td></tr><tr><td><code>tpu_to_pad</code><br><span style='font-size:11px;color:#64748b'>scan_ss_slow (scan/ss_slow/setup)</span></td><td><code>tpu</code> &rarr; <code>pad_ring</code></td><td><code>core_clock</code><br><span style='font-size:11px;color:#64748b'>1ns</span></td><td><code>c_data[*]</code> &rarr; <code>c_data[*]</code></td><td class='num-cell'>drv 0.4ns<br>rcv 0.42ns<br>ic 0.06ns</td><td class='num-cell'>drv 0.4ns<br>rcv 0.42ns</td><td class='num-cell'>drv +0ns<br>rcv +0ns<br>slack +0.070ns</td><td class='num-cell'>0.05ns</td><td><span class="pill pill-pass">PASS</span></td></tr><tr><td><code>tpu_to_pad</code><br><span style='font-size:11px;color:#64748b'>scan_ff_fast (scan/ff_fast/hold)</span></td><td><code>tpu</code> &rarr; <code>pad_ring</code></td><td><code>core_clock</code><br><span style='font-size:11px;color:#64748b'>1ns</span></td><td><code>c_data[*]</code> &rarr; <code>c_data[*]</code></td><td class='num-cell'>drv 0.1ns<br>rcv 0.08ns<br>ic 0.05ns</td><td class='num-cell'>drv 0.1ns<br>rcv 0.08ns</td><td class='num-cell'>drv +0ns<br>rcv +0ns<br>slack +0.170ns</td><td class='num-cell'>0.06ns</td><td><span class="pill pill-pass">PASS</span></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    
+
+    <div class="section">
+      <div class="section-title">Violations &amp; Findings (0 contract violations, 0 missing budgets, 0 waived)</div>
+      <p class="empty-state">No budget violations or missing SDC constraints detected.</p>
+    </div>
+    
+
+    <div class="section">
+      <div class="section-title">Budget Coverage</div>
+      <p style="font-size:13px;color:#334155;margin-bottom:10px;">
+        Setup checks: <strong>4/4</strong> covered (0 missing) &middot;
+        Hold checks: <strong>4/4</strong> covered (0 missing) &middot;
+        Matrix gaps: <strong>0</strong>
+      </p>
+      <p class="empty-state">All defined interface scenarios have matching driver and receiver SDC constraints.</p>
+    </div>
+    
+
+    <div class="footer">
+      <div><strong>Ṛta v2.0.4</strong> &middot; Inputs: <code>sdcs204\budget_manifest.json | pad_ring: C:\tmp\opencode\rta-eval4\designs\tpu\sdcs204\functional_ss_slow\pad_ring.sdc | tpu: C:\tmp\opencode\rta-eval4\designs\tpu\sdcs204\functional_ss_slow\tpu.sdc</code></div>
+      <div class="disclaimer">
+        Disclaimer: Budget PASS does not equal STA signoff or formal CDC signoff. Hierarchical I/O-budget verification validates SDC constraint coverage, contract consistency, crossing classification, and arithmetic margin closure only; full static timing analysis (STA) and dedicated CDC signoff across extracted parasitics and signoff PVT corners remain required.
+      </div>
+    </div>
+    
+</body>
+</html>
