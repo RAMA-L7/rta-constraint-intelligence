@@ -190,7 +190,7 @@ class BudgetManifest:
     clock_groups: List[Dict[str, Any]] = field(default_factory=list)
     resets: List[Dict[str, Any]] = field(default_factory=list)
     scan_config: Dict[str, Any] = field(default_factory=dict)
-    cdc_validation: bool = False
+    cdc_validation: Optional[bool] = None
     owner: str = ""
     required_approvers: Tuple[str, ...] = ()
     approvals: List[Dict[str, Any]] = field(default_factory=list)
@@ -231,7 +231,7 @@ class BudgetFinding:
         return self.code in ("IOB-001", "IOB-002", "IOB-007")
 
     def to_dict(self) -> dict:
-        return {
+        d: Dict[str, Any] = {
             "id": compute_budget_finding_id(self),
             "code": self.code,
             "severity": self.severity,
@@ -241,6 +241,11 @@ class BudgetFinding:
             "check": self.check,
             "message": self.message,
         }
+        if self.waived:
+            d["waived"] = True
+            if self.waiver_reason:
+                d["waiver_reason"] = self.waiver_reason
+        return d
 
 
 @dataclass
@@ -327,6 +332,7 @@ class BudgetValidationReport:
             if not getattr(f, "waived", False)
             and str(getattr(f, "severity", "")).lower() == "warning"
         )
+        waived_count = sum(1 for f in self.findings if getattr(f, "waived", False))
         out = {
             "passed": self.passed,
             "summary": {
@@ -336,7 +342,9 @@ class BudgetValidationReport:
                 "scenario_checks": self.total_checks,
                 "active_errors": active_errors,
                 "warnings": warnings_count,
-                "violations": len(self.findings),
+                "waived": waived_count,
+                "violations": active_errors + warnings_count,
+                "total_findings": len(self.findings),
             },
             "results": [r.to_dict() for r in self.results],
             "findings": [f.to_dict() for f in self.findings],
@@ -715,7 +723,10 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
     clock_groups = data.get("clock_groups") if isinstance(data.get("clock_groups"), list) else []
     resets = data.get("resets") if isinstance(data.get("resets"), list) else []
     scan_config = data.get("scan") if isinstance(data.get("scan"), dict) else {}
-    cdc_val = bool(data.get("cdc_validation", False))
+    if "cdc_validation" in data and data["cdc_validation"] is not None:
+        cdc_val: Optional[bool] = bool(data["cdc_validation"])
+    else:
+        cdc_val = None
 
     from rta.engine.budget.governance import GovernanceError, verify_manifest_governance
 
@@ -1402,8 +1413,9 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
         if not getattr(f, "waived", False)
         and str(getattr(f, "severity", "")).lower() == "warning"
     )
+    waived_count = sum(1 for f in report.findings if getattr(f, "waived", False))
     net_err = (
-        len(report.netlist_report.findings)
+        sum(1 for f in report.netlist_report.findings if not getattr(f, "waived", False))
         if (report.netlist_report is not None and not report.netlist_report.passed)
         else 0
     )
@@ -1411,13 +1423,14 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
         sum(
             1
             for f in report.cdc_report.findings
-            if str(getattr(f, "severity", "")).lower() in ("error", "fatal")
+            if not getattr(f, "waived", False)
+            and str(getattr(f, "severity", "")).lower() in ("error", "fatal")
         )
         if (report.cdc_report is not None and not report.cdc_report.passed)
         else 0
     )
     gov_err = (
-        len(report.governance_report.findings)
+        sum(1 for f in report.governance_report.findings if not getattr(f, "waived", False))
         if (report.governance_report is not None and not report.governance_report.passed)
         else 0
     )
@@ -1429,16 +1442,29 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
     if gov_err:
         stage_notes.append(f"governance={gov_err}")
     stage_suffix = f" [non-timing failures: {', '.join(stage_notes)}]" if stage_notes else ""
+    waived_part = f", {waived_count} waived" if waived_count else ""
     lines = [
         f"Ṛta Hierarchical I/O-Budget Report — {status_lbl}",
         f"  Timing Scenarios: {report.passed_checks}/{report.total_checks} passed, "
         f"{report.failed_checks} failed",
-        f"  Findings: {active_errors} error(s), {active_warnings} warning(s) "
+        f"  Findings: {active_errors} error(s), {active_warnings} warning(s){waived_part} "
         f"({len(report.findings)} total){stage_suffix}",
         "-" * 72,
     ]
+
+    def _fmt_finding(prefix: str, f: BudgetFinding) -> str:
+        fid = compute_budget_finding_id(f)
+        if getattr(f, "waived", False):
+            rsn = getattr(f, "waiver_reason", "") or "waived"
+            return f"{prefix}[WAIVED] [{f.code}] (id={fid}) {f.message} (waived: {rsn})"
+        return f"{prefix}[{f.code}] (id={fid}) {f.message}"
+
     for r in report.results:
-        tag = "PASS" if r.passed else "FAIL"
+        tag = (
+            "WAIVED"
+            if (r.passed and r.findings and all(getattr(f, "waived", False) for f in r.findings))
+            else ("PASS" if r.passed else "FAIL")
+        )
         lines.append(
             f"  [{tag}] {r.interface} ({r.scenario} / {r.mode} / {r.check}): "
             f"drv={r.driver_delay_ns:g} + ic={r.interconnect_delay_ns:g} + "
@@ -1446,7 +1472,7 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
             f"(period={r.period_ns:g}ns, slack={r.slack_ns:+.3f}ns)"
         )
         for f in r.findings:
-            lines.append(f"         [{f.code}] (id={compute_budget_finding_id(f)}) {f.message}")
+            lines.append(_fmt_finding("         ", f))
     if report.netlist_report is not None:
         nr = report.netlist_report
         n_tag = "PASS" if nr.passed else "FAIL"
@@ -1475,7 +1501,7 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
             mc_tag = "MATCH" if mc.matched else f"MISMATCH ({len(mc.differences)} differences)"
             lines.append(f"    Manifest vs Real RTL: {mc_tag}")
         for f in nr.findings:
-            lines.append(f"    [{f.code}] (id={compute_budget_finding_id(f)}) {f.message}")
+            lines.append(_fmt_finding("    ", f))
     cdc_rep = getattr(report, "cdc_report", None)
     if cdc_rep is not None and (
         cdc_rep.strict_mode
@@ -1523,7 +1549,7 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
                 f"clock={sc_c.get('scan_clock')}"
             )
         for f in cdc_rep.findings:
-            lines.append(f"    [{f.code}] (id={compute_budget_finding_id(f)}) {f.message}")
+            lines.append(_fmt_finding("    ", f))
     if gov_active and gov_rep is not None:
         g_tag = "VERIFIED" if gov_rep.integrity_valid else "TAMPERED"
         lines.append("-" * 72)
@@ -1749,8 +1775,8 @@ def serialize_budget_manifest_dict(
         payload["approved_at"] = manifest.approved_at
     if manifest.change_reason:
         payload["change_reason"] = manifest.change_reason
-    if manifest.cdc_validation:
-        payload["cdc_validation"] = True
+    if manifest.cdc_validation is not None:
+        payload["cdc_validation"] = manifest.cdc_validation
     if manifest.clock_domains:
         payload["clocks"] = dict(manifest.clock_domains)
     if manifest.clock_groups:

@@ -367,15 +367,20 @@ def validate_budget_cdc(
     strict: bool = False,
 ) -> CdcValidationReport:
     """Run clock-domain and CDC-aware validation across manifest, block SDCs, and RTL/netlist."""
-    # Auto-enable strict CDC validation when manifest explicitly configures CDC sections
-    has_explicit_cdc_cfg = bool(
-        manifest.cdc_validation
-        or len(manifest.clock_domains) >= 2
-        or manifest.clock_groups
-        or manifest.resets
-        or manifest.scan_config
-    )
-    eff_strict = bool(strict or has_explicit_cdc_cfg)
+    # Auto-enable strict CDC validation when manifest explicitly configures CDC sections,
+    # unless the manifest explicitly marks cdc_validation=false (e.g. init-from-rtl default opt-in mode)
+    # and the caller did not pass --check-cdc.
+    if manifest.cdc_validation is False and not strict:
+        eff_strict = False
+    else:
+        has_explicit_cdc_cfg = bool(
+            manifest.cdc_validation
+            or len(manifest.clock_domains) >= 2
+            or manifest.clock_groups
+            or manifest.resets
+            or manifest.scan_config
+        )
+        eff_strict = bool(strict or has_explicit_cdc_cfg)
 
     raw_cache: Dict[str, str] = {}
     parsed_cache: Dict[Tuple[str, str], _ParsedBlockClockInfo] = {}

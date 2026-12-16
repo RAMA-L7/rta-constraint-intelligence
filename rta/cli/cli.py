@@ -1676,6 +1676,23 @@ def cmd_budget(args):
         out.flush()
     else:
         out.writeln(format_budget_report(report, fmt=args.format))
+        if args.format == "text" and waiver_report is not None:
+            out.writeln("-" * 72)
+            out.writeln(
+                f"  Waivers: active={waiver_report.active_count} "
+                f"expired={waiver_report.expired_count} "
+                f"stale={waiver_report.stale_count}"
+            )
+            for exp in waiver_report.expired:
+                out.writeln(
+                    f"  [EXPIRED WAIVER] {exp.get('id')} ({exp.get('rule_id')}) "
+                    f"expired on {exp.get('expires_on', '')}"
+                )
+            for st in waiver_report.stale:
+                out.writeln(
+                    f"  [STALE WAIVER] {st.get('id')} ({st.get('rule_id')}) "
+                    f"matched no active finding"
+                )
         if args.format == "text" and gate_result is not None:
             out.writeln("-" * 72)
             out.writeln(

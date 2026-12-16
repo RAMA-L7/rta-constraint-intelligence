@@ -43,6 +43,11 @@
   - `IOB-GOV-STALE`: Proposal hash no longer matches current manifest — regenerate proposal from latest approved manifest before approving.
   - `IOB-GOV-SIG` / `IOB-GOV-KEY`: Missing or mismatched Ed25519 signature — confirm `--key-config` public key matches signing key from `rta budget keygen` (unsigned legacy manifests without `approvals[]`/keys pass cleanly unless keys are configured).
 
+### `IOB-CDC-004` / `IOB-CDC-005` on Generated Manifests
+- **Symptom:** Running `rta budget --check-cdc` (or a manifest with `"cdc_validation": true`) on a block without DFT scan ports or explicit async-reset exceptions reports `IOB-CDC-004` or `IOB-CDC-005`.
+- **Behavior:** Manifests created by `rta budget init-from-rtl` default to `"cdc_validation": false` so default budget closure runs (`rta budget --manifest ...`) exit `0` without spurious scan/CDC failures, while passing `--check-cdc` (or enabling `"cdc_validation": true`) strictly audits reset sync, clock groups, and scan-mode `set_case_analysis`.
+- **Fix:** Add DFT `set_case_analysis` (`functional` vs `scan` scenario blocks) and reset exceptions when targeting CDC signoff prep, or keep CDC checks opt-in via `--check-cdc` during initial block budgeting.
+
 ---
 
 ## 3. Environment Notes (Windows & Sandboxed Shells)

@@ -180,6 +180,12 @@ def validate_waiver_data(data: Any) -> List[WaiverEntry]:
             raise WaiverError(f"duplicate waiver id '{wid}' at waivers[{idx}]")
         seen_ids.add(wid)
         rule_id = _require_nonempty_str(item, "rule_id", idx)
+        prefix_m = re.match(r"^((?:SDC|CHG|IOB)-[A-Z0-9-]+):", wid)
+        if prefix_m and prefix_m.group(1) != rule_id:
+            raise WaiverError(
+                f"waivers[{idx}].rule_id '{rule_id}' does not match finding id rule prefix "
+                f"'{prefix_m.group(1)}' in id '{wid}'"
+            )
         reason = _require_nonempty_str(item, "reason", idx)
         author = _require_nonempty_str(item, "author", idx)
 

@@ -8,6 +8,19 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "2.0.4": [
+        "Non-ANSI Verilog & `--pad-block` On-Ramp (`init-from-rtl`): parses "
+        "non-ANSI body `input`/`output`/`inout` declarations and module-body "
+        "parameters so cores like `aes_cipher_top` synthesize `pad_ring` "
+        "interfaces and real SDC periods cleanly with `--pad-block` (never "
+        "recommending `--pad-block` when it was already supplied).",
+        "Opt-In CDC Defaults & Waiver Accuracy: `init-from-rtl` defaults to "
+        "`\"cdc_validation\": false` so blocks without scan ports pass default "
+        "budget closure (`exit 0`) while `--check-cdc` still enforces strict CDC "
+        "checks; waived budget findings are explicitly `[WAIVED]`-annotated in "
+        "text/JSON with consistent totals, and `--waivers` rejects `rule_id` vs "
+        "`id` prefix mismatches (`exit 2`).",
+    ],
     "2.0.3": [
         "Budget On-Ramp Precedence & Flat-Core Path (`init-from-rtl`): enforces "
         "`--clock-period > --sdc > --seed > default` period precedence with conflict "

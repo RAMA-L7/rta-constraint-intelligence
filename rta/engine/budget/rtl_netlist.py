@@ -663,6 +663,14 @@ class _SvPort:
 
 
 @dataclass
+class _SvPortDeclItem:
+    direction: str
+    msb_expr: Optional[str]
+    lsb_expr: Optional[str]
+    names: Tuple[str, ...]
+
+
+@dataclass
 class _SvParamItem:
     name: str
     expr: str
@@ -760,33 +768,50 @@ def _split_first_range(text: str) -> Tuple[Optional[str], Optional[str], str]:
 def _parse_port_header(portlist: str) -> List[_SvPort]:
     ports: List[_SvPort] = []
     cur_dir = ""
+    cur_msb: Optional[str] = None
+    cur_lsb: Optional[str] = None
     for item in _split_top_level(portlist, ","):
         s = item.strip()
         if not s:
             continue
         dm = re.match(r"^(input|output|inout)\b(.*)$", s, flags=re.DOTALL)
+        had_decl = False
         if dm:
             cur_dir = dm.group(1).lower()
+            cur_msb = None
+            cur_lsb = None
+            had_decl = True
             rest = dm.group(2).strip()
         else:
             rest = s
         if not rest:
             continue
         # Strip type keywords / pkg::type prefixes
-        rest = re.sub(r"^(?:var|wire|reg|logic|bit|signed|unsigned)\b\s*", "", rest)
+        rest2 = re.sub(r"^(?:var|wire|reg|logic|bit|signed|unsigned)\b\s*", "", rest)
+        if rest2 != rest:
+            had_decl = True
+            rest = rest2
         while True:
             nxt = re.sub(r"^(?:wire|reg|logic|bit|signed|unsigned)\b\s*", "", rest)
             if nxt == rest:
                 break
+            had_decl = True
             rest = nxt
         msb_e, lsb_e, tail = _split_first_range(rest)
+        if msb_e is not None or lsb_e is not None:
+            had_decl = True
         # If first token is a type name (e.g., sbr_obi_req_t or obi_pkg::obi_req_t or dm::dmi_req_t)
         # followed by [range] and/or port_name
         tm = re.match(r"^([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)\s+(.+)$", tail, flags=re.DOTALL)
         if tm:
+            had_decl = True
             tail = tm.group(2).strip()
             if msb_e is None and tail.startswith("["):
                 msb_e, lsb_e, tail = _split_first_range(tail)
+        if had_decl:
+            cur_msb, cur_lsb = msb_e, lsb_e
+        else:
+            msb_e, lsb_e = cur_msb, cur_lsb
         # Name (strip optional = default)
         tail = re.sub(r"\s*=.*$", "", tail).strip()
         nm_m = re.match(r"^([A-Za-z_]\w*)(?:\[.*\])?$", tail)
@@ -1077,6 +1102,26 @@ def _parse_structural_statement(stmt: str) -> Any:
         return None
 
     if low in ("input", "output", "inout"):
+        rest = s[len(low):].strip()
+        while True:
+            nxt = re.sub(r"^(?:var|wire|reg|logic|bit|signed|unsigned)\b\s*", "", rest)
+            if nxt == rest:
+                break
+            rest = nxt
+        msb_e, lsb_e, tail = _split_first_range(rest)
+        tm = re.match(r"^([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)\s+(?![,=])(.+)$", tail, flags=re.DOTALL)
+        if tm:
+            tail = tm.group(2).strip()
+            if msb_e is None and tail.startswith("["):
+                msb_e, lsb_e, tail = _split_first_range(tail)
+        names: List[str] = []
+        for tok in _split_top_level(tail, ","):
+            t = re.sub(r"\s*=.*$", "", tok).strip()
+            t = re.sub(r"\[.*\]$", "", t).strip()
+            if re.fullmatch(r"[A-Za-z_]\w*", t):
+                names.append(t)
+        if names:
+            return _SvPortDeclItem(direction=low, msb_expr=msb_e, lsb_expr=lsb_e, names=tuple(names))
         return None
 
     # Signal / net declarations: wire/logic/bit/reg or custom_t [range] a, b;
@@ -1234,11 +1279,37 @@ def _extract_modules(code: str) -> Tuple[Dict[str, _SvModule], List[str]]:
         if not em:
             break
         body_text = code[idx:idx + em.start()]
-        body_items = _ModuleBodyCursor(body_text).parse_block_items(set())
+        body_items_raw = _ModuleBodyCursor(body_text).parse_block_items(set())
+        body_items: List[Any] = []
+        port_by_name = {p.name: p for p in ports}
+        extra_params: List[Tuple[str, str]] = list(params)
+        for item in body_items_raw:
+            if isinstance(item, _SvPortDeclItem):
+                for pn in item.names:
+                    existing = port_by_name.get(pn)
+                    if existing is not None:
+                        existing.direction = item.direction
+                        if item.msb_expr is not None:
+                            existing.msb_expr = item.msb_expr
+                        if item.lsb_expr is not None:
+                            existing.lsb_expr = item.lsb_expr
+                    else:
+                        new_p = _SvPort(
+                            name=pn,
+                            direction=item.direction,
+                            msb_expr=item.msb_expr,
+                            lsb_expr=item.lsb_expr,
+                        )
+                        ports.append(new_p)
+                        port_by_name[pn] = new_p
+                continue
+            if isinstance(item, _SvParamItem):
+                extra_params.append((item.name, item.expr))
+            body_items.append(item)
         modules[mname] = _SvModule(
             name=mname,
             imports=imports,
-            params=params,
+            params=extra_params,
             ports=ports,
             body=body_items,
         )
@@ -2021,7 +2092,10 @@ def generate_budget_manifest_from_rtl(
                 data_out.append((pname, dp))
         if data_in or data_out:
             pad_block_used = bool(pad_block)
-            blocks["pad_ring"] = "pad_ring.sdc"
+            if pad_block_used:
+                blocks = {top_label: f"{top_label}.sdc", "pad_ring": "pad_ring.sdc"}
+            else:
+                blocks["pad_ring"] = "pad_ring.sdc"
             if data_in:
                 rep_in, rep_dp = data_in[0]
                 pat_in = f"{rep_in}[*]" if rep_dp.is_bus() else rep_in
@@ -2085,6 +2159,12 @@ def generate_budget_manifest_from_rtl(
                 )
 
     if not interfaces:
+        if pad_block:
+            raise RtlFilesetError(
+                f"[IOB-SCHEMA] --pad-block requested for top module '{ctx.top_module}', but no external "
+                f"input/output data ports were resolved (found {len(ctx.ports)} total ports). "
+                f"Verify top module name (--top) and RTL port declarations, or supply interfaces via --seed <manifest.json>."
+            )
         raise RtlFilesetError(
             f"[IOB-SCHEMA] RTL auto-discovery found no block-to-pad or block-to-block interfaces "
             f"in top module '{ctx.top_module}' (flat design or no inter-block hierarchy resolved). "
@@ -2092,7 +2172,7 @@ def generate_budget_manifest_from_rtl(
             f"or pass --pad-block to synthesize opt-in 'pad_ring' boundary pseudo-block interfaces."
         )
 
-    enable_cdc_default = bool(not (pad_block_used or is_template_seed) or len(clocks) >= 2 or scan_cfg)
+    enable_cdc_default = bool(seed_manifest and seed_manifest.get("cdc_validation") is True)
     payload: Dict[str, Any] = {
         "chip": fileset.chip or ctx.top_module,
         "cdc_validation": enable_cdc_default,
