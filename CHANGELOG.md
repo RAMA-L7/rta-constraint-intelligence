@@ -2,6 +2,15 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
+## [2.0.4] — 2026-12-16
+
+### Fixed — Non-ANSI `--pad-block` Support, Opt-In CDC Defaults & Waiver Diagnostics
+
+- **Non-ANSI Verilog & `--pad-block` Resolution (`rta/engine/budget/rtl_netlist.py`)**: parses body-level `input`/`output`/`inout` declarations (`_SvPortDeclItem`) and module-body parameters before evaluating port ranges/directions, making `--pad-block` work on `aes_cipher_top`-style non-ANSI multi-module Verilog cores with real `--sdc` period extraction; eliminates misleading `--pad-block` suggestions when `--pad-block` was already supplied.
+- **Opt-In CDC Validation for Generated Manifests (`rta/engine/budget/rtl_netlist.py`, `rta/engine/budget/cdc_validation.py`, `rta/engine/budget/io_budget.py`, `docs/`)**: preserves explicit `"cdc_validation": false` on `init-from-rtl`-generated manifests across `serialize_budget_manifest_dict` so default budget closure runs (`rta budget`) exit `0` on blocks without DFT scan ports while `rta budget --check-cdc` still enforces strict CDC checks.
+- **Waived Finding Annotations & Summary Consistency (`rta/engine/budget/io_budget.py`, `rta/cli/cli.py`)**: annotates waived budget findings with `[WAIVED]` + `(waived: <reason>)` in text output and `"waived": true` + `"waiver_reason"` in JSON `findings[]`, excludes waived findings from active `violations` (`violations = active_errors + warnings`), exposes `waived` & `total_findings` in JSON `summary`, keeps `(N total)` arithmetic consistent, and prints `Waivers: active=... expired=... stale=...` in text mode.
+- **Waiver `rule_id` Prefix Mismatch Guard (`rta/engine/diff/waivers.py`)**: rejects waivers whose `rule_id` disagrees with a `SDC-`/`CHG-`/`IOB-` rule prefix in `id` (`WaiverError`, `exit 2`) instead of silently ignoring them.
+
 ## [2.0.3] — 2026-12-16
 
 ### Fixed — Clock-Period Precedence, Flat On-Ramp, Safe-Tcl Parity, Waivers & Packaging

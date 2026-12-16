@@ -80,7 +80,7 @@ def _clean_set_value(value: str) -> str:
 
 
 def _substitute_vars(text: str, env: dict) -> str:
-    """Substitute ``$NAME``/``${NAME}`` in ``text`` using ``env``.
+    r"""Substitute ``$NAME``/``${NAME}`` in ``text`` using ``env``.
 
     Follows Tcl substitution rules for the supported subset:
       - ``$`` inside ``{...}`` braces is literal (braces suppress substitution).

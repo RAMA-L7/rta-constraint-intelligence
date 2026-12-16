@@ -50,6 +50,8 @@ rta budget --manifest croc_io_budget.json --baseline budget_baseline.json --gate
 rta budget init-from-rtl --rtl-fileset croc_rtl_fileset.json --sdc croc_top.sdc --top croc_soc -o proposed_manifest.json
 # Note: flat single-module designs with zero discovered interfaces exit 2 ([IOB-SCHEMA]).
 # Pass `--seed rta/examples/budget_demo/flat_seed_template.json` or opt-in `--pad-block` for flat blocks.
+# Generated manifests default to `"cdc_validation": false` so single-clock / no-scan blocks close cleanly;
+# pass `--check-cdc` (or set `"cdc_validation": true`) to enforce strict CDC / DFT checks.
 
 # Validate real RTL connectivity + compare against modeled netlist manifest
 rta budget --manifest croc_io_budget.json --rtl-fileset croc_rtl_fileset.json --compare-manifest croc_netlist_manifest.json
