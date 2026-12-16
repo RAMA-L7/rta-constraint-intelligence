@@ -22,7 +22,12 @@ import re
 import os
 import glob
 from dataclasses import dataclass, field
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional
+
+try:
+    from rta.engine.preprocess.text_io import read_text_auto
+except ImportError:  # pragma: no cover
+    from text_io import read_text_auto, Any
 from pathlib import Path
 
 try:
@@ -78,8 +83,7 @@ def load_ruleset(yaml_path: str) -> CustomRuleset:
             "PyYAML is required for custom rules. Install with: pip install pyyaml"
         )
 
-    with open(yaml_path, "r", encoding="utf-8-sig") as f:
-        data = yaml.safe_load(f)
+    data = yaml.safe_load(read_text_auto(yaml_path))
 
     if not data or "rules" not in data:
         raise ValueError(f"Invalid ruleset file: {yaml_path} — expected 'rules' key")

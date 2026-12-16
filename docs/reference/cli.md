@@ -4,7 +4,7 @@
 
 > **DO-NOT-EDIT:** This file is auto-generated from `rta/cli/cli.py` by `scripts/docs/gen_cli_reference.py`. Run `python scripts/docs/gen_cli_reference.py` to regenerate; CI fails via `--check` if it drifts.
 
-> **Version & Checks:** `v2.0.1` · **174 total checks** (118 SDC/CHG rules + 35 IOB engine rules + 21 IOB diagnostic codes) — single source in `RELEASE_EVIDENCE.json`.
+> **Version & Checks:** `v2.0.2` · **174 total checks** (118 SDC/CHG rules + 35 IOB engine rules + 21 IOB diagnostic codes) — single source in `RELEASE_EVIDENCE.json`.
 
 ## Top-Level Commands
 
@@ -74,10 +74,11 @@ Examples:
 ## `rta check`
 
 ```text
-usage: rta check [-h] [--json] [--junit] [--output OUTPUT] [--verbose]
-                 [--custom-rules YAML] [--format {text,csv,markdown,sarif}]
-                 [--waivers FILE] [--netlist NETLIST | --netlist-manifest JSON]
-                 [--top TOP] [--save-baseline JSON] [--baseline JSON]
+usage: rta check [-h] [--encoding ENC] [--json] [--junit] [--output OUTPUT]
+                 [--verbose] [--custom-rules YAML]
+                 [--format {text,csv,markdown,sarif}] [--waivers FILE]
+                 [--netlist FILE | --netlist-manifest JSON] [--top TOP]
+                 [--save-baseline JSON] [--baseline JSON]
                  [--gate {BLOCKERS_ONLY,NO_READINESS_REGRESSION,STRICT,CUSTOM}]
                  [--gate-policy FILE]
                  file
@@ -89,6 +90,8 @@ positional arguments:
 
 options:
   -h, --help                show this help message and exit
+  --encoding ENC            Input text encoding (default: auto = UTF-8-SIG then
+                            system locale/cp1252 fallback)
   --json                    Output JSON
   --junit                   Output JUnit XML (for CI)
   --output OUTPUT, -o OUTPUT
@@ -99,8 +102,7 @@ options:
                             Output format (default: text)
   --waivers FILE            Optional JSON/YAML waivers file keyed by
                             deterministic finding ID
-  --netlist NETLIST, -n NETLIST
-                            Optional Verilog netlist for design-aware validation
+  --netlist FILE, -n FILE   Optional Verilog netlist for design-aware validation
                             (SDC-055..059) and constraint coverage
                             (SDC-064..066)
   --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
@@ -157,8 +159,8 @@ options:
 ## `rta diff`
 
 ```text
-usage: rta diff [-h] [--linked-v1 FILE] [--linked-v2 FILE] [--json]
-                [--output OUTPUT] [--verbose]
+usage: rta diff [-h] [--encoding ENC] [--linked-v1 FILE] [--linked-v2 FILE]
+                [--json] [--output OUTPUT] [--verbose]
                 v1 v2
 
 Detect hidden changes between SDC versions with semantic constraint comparison, TCL variable resolution, and wildcard drift detection.
@@ -169,6 +171,8 @@ positional arguments:
 
 options:
   -h, --help                show this help message and exit
+  --encoding ENC            Input text encoding (default: auto = UTF-8-SIG then
+                            system locale/cp1252 fallback)
   --linked-v1 FILE          TCL file with V1 variable definitions (repeatable)
   --linked-v2 FILE          TCL file with V2 variable definitions (repeatable)
   --json                    Output JSON
@@ -210,7 +214,8 @@ usage: rta budget [-h] [--manifest FILE] [--feedback FILE] [--sta-report FILE]
                   [--signing-key FILE] [--key-id KEY_ID]
                   [--public-key KEY_OR_FILE] [--key-config FILE]
                   [--require-signatures] [--public-out FILE]
-                  [--update-key-config FILE] [--seed FILE]
+                  [--update-key-config FILE] [--seed FILE] [--sdc FILE]
+                  [--clock-period NAME=NS] [--encoding ENC]
                   [--format {text,json,csv,html,sarif}] [--generate-sdcs DIR]
                   [--per-scenario] [--scenario SCENARIO]
                   [--require-scenarios LIST] [--waivers FILE]
@@ -221,7 +226,7 @@ usage: rta budget [-h] [--manifest FILE] [--feedback FILE] [--sta-report FILE]
                   [--tool {auto,surelog,verilator,primetime,tempus,opensta,json}]
                   [--tool-bin PATH] [--cross-check-rtl]
                   [--compare-manifest JSON]
-                  [--netlist NETLIST | --netlist-manifest JSON] [--top TOP]
+                  [--netlist FILE | --netlist-manifest JSON] [--top TOP]
                   [{report,cdc,init-from-rtl,update-from-sta,approve,reject,owner,history,export-changes,verify-governance,keygen,cross-check-rtl,import-sta}]
                   [MANIFEST]
 
@@ -298,8 +303,14 @@ options:
                             keygen'
   --update-key-config FILE  Register generated public key into repo key config
                             JSON in 'budget keygen'
-  --seed FILE               Optional seed I/O-budget JSON when running init-
-                            from-rtl
+  --seed FILE               Optional seed I/O-budget JSON (or blocks SDC
+                            mapping) when running init-from-rtl
+  --sdc FILE                SDC file(s) used by init-from-rtl to derive real
+                            create_clock periods (repeatable)
+  --clock-period NAME=NS    Explicit clock period override in ns for init-from-
+                            rtl, e.g. clk=0.25 (repeatable)
+  --encoding ENC            Input text encoding (default: auto = UTF-8-SIG then
+                            system locale/cp1252 fallback)
   --format {text,json,csv,html,sarif}, -f {text,json,csv,html,sarif}
                             Output format (default: text)
   --generate-sdcs DIR       Synthesize clean block .sdc files from manifest into
@@ -338,8 +349,7 @@ options:
                             budget report
   --compare-manifest JSON   Optional modeled netlist manifest to diff against
                             real elaborated RTL
-  --netlist NETLIST, -n NETLIST
-                            Optional Verilog netlist to validate budget ports,
+  --netlist FILE, -n FILE   Optional Verilog netlist to validate budget ports,
                             pins, wildcards, and cross-block connectivity
   --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
                             inventory) for design-aware analysis
@@ -350,8 +360,8 @@ options:
 ## `rta analyze`
 
 ```text
-usage: rta analyze [-h] [--json] [--output OUTPUT] [--verbose]
-                   [--netlist NETLIST | --netlist-manifest JSON] [--top TOP]
+usage: rta analyze [-h] [--encoding ENC] [--json] [--output OUTPUT] [--verbose]
+                   [--netlist FILE | --netlist-manifest JSON] [--top TOP]
                    {clock-relations,all} file
 
 Deep analysis of SDC content such as clock relation inference and mismatch detection.
@@ -363,12 +373,13 @@ positional arguments:
 
 options:
   -h, --help                show this help message and exit
+  --encoding ENC            Input text encoding (default: auto = UTF-8-SIG then
+                            system locale/cp1252 fallback)
   --json                    Output JSON
   --output OUTPUT, -o OUTPUT
                             Write output to file
   --verbose, -v             Show all clock pairs and definitions
-  --netlist NETLIST, -n NETLIST
-                            Optional Verilog netlist — cross-checks clock source
+  --netlist FILE, -n FILE   Optional Verilog netlist — cross-checks clock source
                             ports against real design objects
   --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
                             inventory) for design-aware analysis
@@ -437,8 +448,9 @@ options:
 ## `rta coverage`
 
 ```text
-usage: rta coverage [-h] [--json] [--missing-only] [--output OUTPUT]
-                    [--netlist NETLIST | --netlist-manifest JSON] [--top TOP]
+usage: rta coverage [-h] [--encoding ENC] [--json] [--missing-only]
+                    [--output OUTPUT] [--netlist FILE | --netlist-manifest JSON]
+                    [--top TOP]
                     file
 
 Measure which constraint categories are covered vs. missing in an SDC file — gap analysis for signoff readiness.
@@ -448,12 +460,13 @@ positional arguments:
 
 options:
   -h, --help                show this help message and exit
+  --encoding ENC            Input text encoding (default: auto = UTF-8-SIG then
+                            system locale/cp1252 fallback)
   --json                    Output JSON
   --missing-only            Show only missing items
   --output OUTPUT, -o OUTPUT
                             Write output to file
-  --netlist NETLIST, -n NETLIST
-                            Optional Verilog netlist — design-aware port-level
+  --netlist FILE, -n FILE   Optional Verilog netlist — design-aware port-level
                             coverage (SDC-064..066) in addition to the category
                             gap analysis
   --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
@@ -484,9 +497,9 @@ options:
 ### `rta report check`
 
 ```text
-usage: rta report check [-h] [--verbose] [--output OUTPUT] [--baseline JSON]
-                        [--netlist NETLIST | --netlist-manifest JSON]
-                        [--top TOP]
+usage: rta report check [-h] [--encoding ENC] [--verbose] [--output OUTPUT]
+                        [--baseline JSON]
+                        [--netlist FILE | --netlist-manifest JSON] [--top TOP]
                         [--gate {BLOCKERS_ONLY,NO_READINESS_REGRESSION,STRICT,CUSTOM}]
                         [--gate-policy FILE]
                         file
@@ -496,13 +509,14 @@ positional arguments:
 
 options:
   -h, --help                show this help message and exit
+  --encoding ENC            Input text encoding (default: auto = UTF-8-SIG then
+                            system locale/cp1252 fallback)
   --verbose, -v             Include info-level items in report
   --output OUTPUT, -o OUTPUT
                             Output HTML file
   --baseline JSON           Optional readiness baseline snapshot to include a
                             Readiness Diff section
-  --netlist NETLIST, -n NETLIST
-                            Optional Verilog netlist — report includes design-
+  --netlist FILE, -n FILE   Optional Verilog netlist — report includes design-
                             aware findings (SDC-055..066)
   --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
                             inventory) for design-aware analysis
@@ -518,8 +532,9 @@ options:
 ### `rta report diff`
 
 ```text
-usage: rta report diff [-h] [--v1-name V1_NAME] [--v2-name V2_NAME]
-                       [--linked-v1 FILE] [--linked-v2 FILE] [--output OUTPUT]
+usage: rta report diff [-h] [--encoding ENC] [--v1-name V1_NAME]
+                       [--v2-name V2_NAME] [--linked-v1 FILE] [--linked-v2 FILE]
+                       [--output OUTPUT]
                        v1 v2
 
 positional arguments:
@@ -528,6 +543,8 @@ positional arguments:
 
 options:
   -h, --help                show this help message and exit
+  --encoding ENC            Input text encoding (default: auto = UTF-8-SIG then
+                            system locale/cp1252 fallback)
   --v1-name V1_NAME         Label for V1 (default: filename)
   --v2-name V2_NAME         Label for V2 (default: filename)
   --linked-v1 FILE          TCL file with V1 variable definitions (repeatable)
@@ -539,13 +556,15 @@ options:
 ### `rta report clock-relations`
 
 ```text
-usage: rta report clock-relations [-h] [--output OUTPUT] file
+usage: rta report clock-relations [-h] [--encoding ENC] [--output OUTPUT] file
 
 positional arguments:
   file                      SDC file to analyze
 
 options:
   -h, --help                show this help message and exit
+  --encoding ENC            Input text encoding (default: auto = UTF-8-SIG then
+                            system locale/cp1252 fallback)
   --output OUTPUT, -o OUTPUT
                             Output HTML file
 ```
@@ -553,8 +572,8 @@ options:
 ### `rta report coverage`
 
 ```text
-usage: rta report coverage [-h] [--output OUTPUT]
-                           [--netlist NETLIST | --netlist-manifest JSON]
+usage: rta report coverage [-h] [--encoding ENC] [--output OUTPUT]
+                           [--netlist FILE | --netlist-manifest JSON]
                            [--top TOP]
                            file
 
@@ -563,10 +582,11 @@ positional arguments:
 
 options:
   -h, --help                show this help message and exit
+  --encoding ENC            Input text encoding (default: auto = UTF-8-SIG then
+                            system locale/cp1252 fallback)
   --output OUTPUT, -o OUTPUT
                             Output HTML file
-  --netlist NETLIST, -n NETLIST
-                            Optional Verilog netlist — include design-aware port
+  --netlist FILE, -n FILE   Optional Verilog netlist — include design-aware port
                             coverage (SDC-064..066)
   --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
                             inventory) for design-aware analysis
@@ -577,7 +597,7 @@ options:
 ## `rta lint`
 
 ```text
-usage: rta lint [-h] [--check] [--fix] [--output OUTPUT] file
+usage: rta lint [-h] [--encoding ENC] [--check] [--fix] [--output OUTPUT] file
 
 Reorganize and clean up SDC constraint files — consistent section ordering, spacing, and formatting.
 
@@ -586,6 +606,8 @@ positional arguments:
 
 options:
   -h, --help                show this help message and exit
+  --encoding ENC            Input text encoding (default: auto = UTF-8-SIG then
+                            system locale/cp1252 fallback)
   --check                   Check mode: exit 1 if not lint-clean (no output)
   --fix                     Fix in-place (overwrite file)
   --output OUTPUT, -o OUTPUT
@@ -595,7 +617,9 @@ options:
 ## `rta convert`
 
 ```text
-usage: rta convert [-h] [--format {json,yaml}] [--json] [--output OUTPUT] file
+usage: rta convert [-h] [--encoding ENC] [--format {json,yaml}] [--json]
+                   [--output OUTPUT]
+                   file
 
 Parse an SDC file and output structured JSON or YAML for tool integration.
 
@@ -604,6 +628,8 @@ positional arguments:
 
 options:
   -h, --help                show this help message and exit
+  --encoding ENC            Input text encoding (default: auto = UTF-8-SIG then
+                            system locale/cp1252 fallback)
   --format {json,yaml}, -f {json,yaml}
                             Output format (default: json)
   --json                    Output JSON (alias for --format json)

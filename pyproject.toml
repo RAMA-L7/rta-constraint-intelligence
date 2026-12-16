@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rta-constraint-intelligence"
-version = "2.0.1"
+version = "2.0.2"
 description = "Ṛta Constraint Intelligence with I/O Budgeting — deterministic pre-STA SDC validation, hierarchical SoC I/O budgeting, MMMC/RTL/CDC checks, STA feedback import, and tamper-evident governance. No EDA tool required."
 readme = "README.md"
 license = "MIT"

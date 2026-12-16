@@ -17,6 +17,11 @@ import re
 from dataclasses import dataclass, field
 from typing import List, Tuple, Optional
 
+try:
+    from rta.engine.preprocess.text_io import read_text_auto
+except ImportError:  # pragma: no cover
+    from text_io import read_text_auto
+
 
 # ── Section ordering ────────────────────────────────────────────────────────────
 
@@ -497,10 +502,14 @@ def lint_sdc(text: str, fix: bool = True) -> LintResult:
     return result
 
 
-def lint_sdc_file(filepath: str, fix: bool = True, output_path: Optional[str] = None) -> LintResult:
+def lint_sdc_file(
+    filepath: str,
+    fix: bool = True,
+    output_path: Optional[str] = None,
+    encoding: str = "auto",
+) -> LintResult:
     """Lint an SDC file on disk. Optionally write formatted output."""
-    with open(filepath, "r", encoding="utf-8") as f:
-        text = f.read()
+    text = read_text_auto(filepath, encoding=encoding)
 
     result = lint_sdc(text, fix=fix)
 

@@ -264,7 +264,22 @@ def test_utf8_bom_tolerance_across_inputs(tmp_path: Path) -> None:
 # ── P1 #6: RTL fileset schema accepts both "top" and "top_module" ────────────
 
 def test_rtl_fileset_accepts_top_and_top_module(tmp_path: Path) -> None:
-    (tmp_path / "m.sv").write_text("module my_chip(input logic clk); endmodule\n", encoding="utf-8")
+    (tmp_path / "m.sv").write_text(
+        """
+module my_chip (input logic clk_i, input logic d_i, output logic q_o);
+  logic mid_w;
+  blk_a u_a (.clk_i(clk_i), .d_i(d_i), .out_o(mid_w));
+  blk_b u_b (.clk_i(clk_i), .in_i(mid_w), .q_o(q_o));
+endmodule
+module blk_a (input logic clk_i, input logic d_i, output logic out_o);
+  assign out_o = d_i;
+endmodule
+module blk_b (input logic clk_i, input logic in_i, output logic q_o);
+  assign q_o = in_i;
+endmodule
+""",
+        encoding="utf-8",
+    )
     for key in ("top", "top_module"):
         p = tmp_path / f"fs_{key}.json"
         p.write_text(json.dumps({key: "my_chip", "root_dir": ".", "source_files": ["m.sv"]}), encoding="utf-8")

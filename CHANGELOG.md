@@ -2,6 +2,15 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
+## [2.0.2] — 2026-12-16
+
+### Fixed — Budget On-Ramp Honesty, SV Netlist Port Parsing & Encoding Tolerance
+
+- **`init-from-rtl` Empty-Interface Fail-Closed (`rta/engine/budget/rtl_netlist.py`, `rta/cli/cli.py`)**: stops exiting `0` with an unusable `"interfaces": []` manifest on flat single-module cores; exits `2` (`[IOB-SCHEMA]`) and writes nothing unless interfaces are resolved or supplied via `--seed <manifest.json>`.
+- **Real Clock Period Extraction (`rta/engine/budget/rtl_netlist.py`, `rta/cli/cli.py`)**: derives clock and interface periods from `--sdc FILE` (including Safe-Tcl variable expansion via `preprocess_sdc`), `--seed` block SDCs/clocks, or `--clock-period NAME=NS`; eliminates silent `10.0 ns` interface defaults and sets `"defaulted_clock_periods": true` + `warnings[]` + `stderr` warning whenever an explicit period is absent.
+- **SystemVerilog ANSI `#(...)` Port Resolution (`rta/engine/context/design_context.py`)**: skips `#(...)` parameter lists and `import` statements before parsing module ports, tracks sticky ANSI port directions (`input clk, resetn,`), excludes `function`/`task` internal ports, handles parameterized module instances `#(...)`, and preserves gate-level `.v` netlist parsing.
+- **BOM & Windows/PowerShell Encoding Tolerance (`rta/engine/preprocess/text_io.py`, `rta/cli/cli.py`, `rta/engine/**`)**: reads SDC and JSON files with `utf-8-sig` -> strict locale/`cp1252` fallback (emitting a `stderr` notice), adds `--encoding <ENC>`, and exits `2` naming the invalid byte offset/hex value with a UTF-8 hint on undecodable/binary files.
+
 ## [2.0.1] — 2026-12-15
 
 ### Fixed — Evaluation Correctness, CLI Parity, BOM Tolerance & Bundled Demo

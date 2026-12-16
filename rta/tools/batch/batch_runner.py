@@ -17,6 +17,11 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Callable
 from pathlib import Path
 
+try:
+    from rta.engine.preprocess.text_io import read_text_auto
+except ImportError:  # pragma: no cover
+    from text_io import read_text_auto
+
 
 # ── Data classes ────────────────────────────────────────────────────────────────
 
@@ -102,8 +107,7 @@ def batch_check(directory: str, verbose: bool = False) -> BatchSummary:
 
     def _check_file(fp: str) -> BatchResult:
         try:
-            with open(fp, "r", encoding="utf-8") as f:
-                text = f.read()
+            text = read_text_auto(fp)
         except Exception as e:
             return BatchResult(filepath=fp, status="error", message=f"Cannot read: {e}")
 
@@ -135,8 +139,7 @@ def batch_report(
 
     def _report_file(fp: str) -> BatchResult:
         try:
-            with open(fp, "r", encoding="utf-8") as f:
-                text = f.read()
+            text = read_text_auto(fp)
         except Exception as e:
             return BatchResult(filepath=fp, status="error", message=f"Cannot read: {e}")
 

@@ -4,7 +4,7 @@
 
 > **DO-NOT-EDIT:** This file is auto-generated from `rta/engine/rules/rules_registry.py` and `rta/engine/rules/iob_rules.py` by `scripts/docs/gen_rules_reference.py`. Run `python scripts/docs/gen_rules_reference.py` to regenerate; CI fails via `--check` if it drifts.
 
-Catalog of all <!-- METRICS:start:total_checks_raw -->174<!-- METRICS:end:total_checks_raw --> checks and rules for <!-- METRICS:start:product_name -->Ṛta Constraint Intelligence with I/O Budgeting<!-- METRICS:end:product_name --> <!-- METRICS:start:version_v -->v2.0.1<!-- METRICS:end:version_v --> (<!-- METRICS:start:checks_breakdown -->118 SDC/CHG rules + 35 IOB engine rules + 21 IOB diagnostic codes<!-- METRICS:end:checks_breakdown -->; core registry <!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count -->).
+Catalog of all <!-- METRICS:start:total_checks_raw -->174<!-- METRICS:end:total_checks_raw --> checks and rules for <!-- METRICS:start:product_name -->Ṛta Constraint Intelligence with I/O Budgeting<!-- METRICS:end:product_name --> <!-- METRICS:start:version_v -->v2.0.2<!-- METRICS:end:version_v --> (<!-- METRICS:start:checks_breakdown -->118 SDC/CHG rules + 35 IOB engine rules + 21 IOB diagnostic codes<!-- METRICS:end:checks_breakdown -->; core registry <!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count -->).
 
 ## Breakdown by Family, Severity & Module
 

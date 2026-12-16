@@ -21,6 +21,11 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from sdc_preprocess import preprocess_sdc
 
+try:
+    from rta.engine.preprocess.text_io import InputEncodingError, read_text_auto
+except ImportError:  # pragma: no cover
+    from text_io import InputEncodingError, read_text_auto
+
 
 def _budget_tool_version() -> str:
     try:
@@ -745,19 +750,23 @@ def validate_budget_data(data: Any, base_dir: str = ".") -> BudgetManifest:
     )
 
 
-def load_budget_manifest(path: str, require_sdcs: bool = True) -> BudgetManifest:
+def load_budget_manifest(
+    path: str,
+    require_sdcs: bool = True,
+    encoding: str = "auto",
+) -> BudgetManifest:
     """Read, validate, and optionally verify existence of referenced block SDCs."""
     p = Path(path)
     try:
-        raw = p.read_text(encoding="utf-8-sig")
+        raw = read_text_auto(p, encoding=encoding)
     except OSError as exc:
         raise BudgetManifestError(
             f"[IOB-FILE-MISSING] cannot read budget manifest '{path}': {exc} "
             f"— verify --manifest path or generate one with 'rta budget init-from-rtl'"
         ) from exc
-    except UnicodeDecodeError as exc:
+    except InputEncodingError as exc:
         raise BudgetManifestError(
-            f"[IOB-SCHEMA] budget manifest '{path}' is not valid UTF-8: {exc}"
+            f"[IOB-SCHEMA] budget manifest '{path}': {exc}"
         ) from exc
 
     data = _parse_manifest_text(raw, path)
@@ -996,8 +1005,8 @@ def validate_io_budgets(
         resolved_path = manifest.resolve_block_sdc(bname, scenario_name)
         if resolved_path not in sdc_cache:
             try:
-                raw = Path(resolved_path).read_text(encoding="utf-8")
-            except OSError as exc:
+                raw = read_text_auto(resolved_path)
+            except (OSError, InputEncodingError) as exc:
                 raise BudgetManifestError(
                     f"cannot read SDC for block '{bname}' (scenario '{scenario_name}') "
                     f"at '{resolved_path}': {exc}"
