@@ -46,6 +46,7 @@
     ["Install", "index.html#install"],
     ["I/O Budget", "features/budget.html"],
     ["Rules", "features/rules.html"],
+    ["Benchmarks", "features/benchmarks.html"],
   ];
   var FOOTER_GROUPS = [
     ["Capabilities", [

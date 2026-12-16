@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Benchmarks | Ṛta</title>
+  <meta name="description" content="Ṛta v2.0.4 benchmarked on four real open-source cores: dynamic_node, tpu, tinyRocket and jpeg. Per-design SDC validation and I/O-budget results with raw evidence.">
+  <link rel="icon" href="../assets/img/rta-favicon.png">
+  <link rel="apple-touch-icon" href="../assets/img/rta-apple-touch.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/business.css">
+  <!-- DISCOVERY:start -->
+  <link rel="llms" href="../llms.txt">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Ṛta Constraint Intelligence with I/O Budgeting",
+      "alternateName": "Ṛta",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Any",
+      "softwareVersion": "2.0.4",
+      "license": "https://opensource.org/licenses/MIT",
+      "url": "https://rama-l7.github.io/rta-constraint-intelligence/features/benchmarks.html",
+      "description": "Ṛta v2.0.4 benchmarked on four real open-source cores: dynamic_node, tpu, tinyRocket and jpeg. Per-design SDC validation and I/O-budget results with raw evidence.",
+      "sameAs": [
+        "https://github.com/RAMA-L7/rta-constraint-intelligence",
+        "https://pypi.org/project/rta-constraint-intelligence/"
+      ],
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "Ṛta Constraint Intelligence with I/O Budgeting",
+      "description": "Benchmarks | Ṛta",
+      "codeRepository": "https://github.com/RAMA-L7/rta-constraint-intelligence",
+      "programmingLanguage": "Python",
+      "runtimePlatform": "Python >=3.10",
+      "license": "https://opensource.org/licenses/MIT",
+      "version": "2.0.4",
+      "url": "https://rama-l7.github.io/rta-constraint-intelligence/"
+    }
+  ]
+}
+  </script>
+  <!-- DISCOVERY:end -->
+</head>
+<body>
+
+<div class="aurora" aria-hidden="true"></div>
+<header id="site-header"></header>
+
+<section class="hero" style="padding-top:140px;padding-bottom:var(--sp-7)" aria-label="Benchmarks overview">
+  <div class="container">
+    <div class="section-head" style="margin-bottom:var(--sp-6)">
+      <p class="eyebrow">Benchmarks · Real designs</p>
+      <h1 class="display-hero glow-hero" style="font-size:clamp(2.2rem,4.5vw,3.4rem)">Measured on real cores, not just demos</h1>
+      <p class="lede" style="margin-top:20px">Every number on this page comes from running Ṛta v2.0.4 on upstream open-source designs. The raw transcripts and a reproduction script live in the repository, so each result can be re-checked independently.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section section--tight" aria-label="Setup and features exercised">
+  <div class="container">
+    <div class="grid-3">
+      <div class="card reveal">
+        <div class="card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+        <h3>Tool &amp; platform</h3>
+        <p><span class="inline-code">rta-constraint-intelligence 2.0.4</span> from PyPI · Windows · Python 3.12 · 174 checks (118 SDC/CHG + 35 IOB engine + 21 IOB diagnostics).</p>
+      </div>
+      <div class="card reveal reveal-delay-1">
+        <div class="card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></div>
+        <h3>Inputs</h3>
+        <p>Four unrelated cores from OpenROAD-flow-scripts: <span class="inline-code">dynamic_node</span>, <span class="inline-code">tpu</span>, <span class="inline-code">tinyRocket</span>, <span class="inline-code">jpeg</span> - upstream RTL and SDC, unmodified.</p>
+      </div>
+      <div class="card reveal reveal-delay-2">
+        <div class="card-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg></div>
+        <h3>Features exercised</h3>
+        <p><span class="inline-code">check</span> (text/JSON/JUnit/CSV/Markdown/SARIF), netlist context, coverage, clock relations, lint, convert, diff, batch, HTML reports, baselines, gates, waivers, custom rules, <span class="inline-code">budget</span> (pad-block, 4-corner MMMC, CDC opt-in), MCP server and governance.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section--alt" aria-label="dynamic_node benchmark">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">Design 1 · NoC</p>
+      <h2 class="display-2 glow">dynamic_node</h2>
+      <p class="lede" style="margin-top:12px">Top <span class="inline-code">dynamic_node_top_wrap</span> · SDC clock 2.0 ns · 1 RTL file · OpenROAD-flow-scripts</p>
+    </div>
+    <div class="split">
+      <div class="reveal">
+        <ul class="tick-list">
+          <li><span class="tick">✓</span><span><b style="color:var(--text-primary)">check:</b> 692 errors, 2 warnings, 21 info - readiness <span class="inline-code">BLOCKED</span>, exit 1.</span></li>
+          <li><span class="tick">✓</span><span><b style="color:var(--text-primary)">Why:</b> the upstream SDC sets 2.1 ns I/O delays against a 2.0 ns virtual clock, so every constrained port has no timing margin: <span class="inline-code">SDC-008</span> ×361 and <span class="inline-code">SDC-009</span> ×331. This is a real property of the design's SDC, not a tool failure.</span></li>
+          <li><span class="tick">✓</span><span><b style="color:var(--text-primary)">budget:</b> 16 interfaces, 64/64 MMMC scenarios pass, 0 findings, exit 0. Clock period 2.0 ns taken from the SDC.</span></li>
+        </ul>
+        <div class="callout callout--info" style="margin-top:20px"><span class="co-icon">✓</span><span>Other warnings: <span class="inline-code">SDC-024</span> (no clock groups) and <span class="inline-code">SDC-030</span> (no propagated clock).</span></div>
+      </div>
+      <div class="reveal reveal-delay-1">
+        <code class="block">
+<span class="c-dim">$ rta check constraint.sdc</span>
+<span class="c-err">✗ SDC-008  361x  input delay 2.1ns ≥ clock vclk 2.0ns</span>
+<span class="c-err">✗ SDC-009  331x  output delay 2.1ns ≥ clock vclk 2.0ns</span>
+<span class="c-warn">▲ SDC-024  no set_clock_groups</span>
+<span class="c-warn">▲ SDC-030  no set_propagated_clock</span>
+<span class="c-dim">readiness: BLOCKED (SDC_ONLY)   exit 1</span>
+<span class="c-dim">$ rta budget --manifest ... --require-scenarios standard</span>
+<span class="c-ok">✓ Timing Scenarios: 64/64 passed, 0 failed</span>
+        </code>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-label="tpu benchmark">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">Design 2 · Systolic array</p>
+      <h2 class="display-2 glow">tpu</h2>
+      <p class="lede" style="margin-top:12px">Top <span class="inline-code">tpu</span> · SDC clock 1.0 ns · 3 SystemVerilog files · OpenROAD-flow-scripts</p>
+    </div>
+    <div class="split split--flip">
+      <div class="reveal">
+        <ul class="tick-list">
+          <li><span class="tick">✓</span><span><b style="color:var(--text-primary)">check:</b> 0 errors, 4 warnings, 20 info - readiness <span class="inline-code">REVIEW_REQUIRED</span>, exit 0.</span></li>
+          <li><span class="tick">✓</span><span><b style="color:var(--text-primary)">Warnings:</b> <span class="inline-code">SDC-024</span>, <span class="inline-code">SDC-028</span>, <span class="inline-code">SDC-029</span>, <span class="inline-code">SDC-030</span> - missing clock groups, hold delays and propagated clock.</span></li>
+          <li><span class="tick">✓</span><span><b style="color:var(--text-primary)">budget:</b> 2 interfaces, 8/8 scenarios pass, 0 findings, exit 0. Clock period 1.0 ns taken from the SDC.</span></li>
+        </ul>
+      </div>
+      <div class="reveal reveal-delay-1">
+        <code class="block">
+<span class="c-dim">$ rta check constraint.sdc</span>
+<span class="c-ok">✓ Errors: 0   Warnings: 4   Info: 20</span>
+<span class="c-warn">▲ SDC-024  no set_clock_groups</span>
+<span class="c-warn">▲ SDC-028  no set_input_delay -min</span>
+<span class="c-warn">▲ SDC-029  no set_output_delay -min</span>
+<span class="c-warn">▲ SDC-030  no set_propagated_clock</span>
+<span class="c-dim">readiness: REVIEW_REQUIRED   exit 0</span>
+<span class="c-dim">$ rta budget --manifest ... --require-scenarios standard</span>
+<span class="c-ok">✓ Timing Scenarios: 8/8 passed, 0 failed</span>
+        </code>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section--alt" aria-label="tinyRocket benchmark">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">Design 3 · RISC-V Rocket core</p>
+      <h2 class="display-2 glow">tinyRocket</h2>
+      <p class="lede" style="margin-top:12px">Top <span class="inline-code">RocketTile</span> · SDC clock 1.2 ns · 5 RTL files · OpenROAD-flow-scripts</p>
+    </div>
+    <div class="split">
+      <div class="reveal">
+        <ul class="tick-list">
+          <li><span class="tick">✓</span><span><b style="color:var(--text-primary)">check:</b> 2 errors, 1 warning, 20 info - readiness <span class="inline-code">BLOCKED</span>, exit 1.</span></li>
+          <li><span class="tick">✓</span><span><b style="color:var(--text-primary)">Why:</b> <span class="inline-code">SDC-005</span> / <span class="inline-code">SDC-006</span> - the upstream SDC defines a clock but no input or output delays. A real property of the design's SDC.</span></li>
+          <li><span class="tick">✓</span><span><b style="color:var(--text-primary)">budget - the scale case:</b> 624 pad interfaces, 2496/2496 MMMC scenarios pass, 0 findings, exit 0. Clock period 1.2 ns taken from the SDC.</span></li>
+        </ul>
+        <div class="callout callout--success" style="margin-top:20px"><span class="co-icon">✓</span><span>624 interfaces × 4 scenarios in one run, all passing - this is the largest structure in the sample.</span></div>
+      </div>
+      <div class="reveal reveal-delay-1">
+        <code class="block">
+<span class="c-dim">$ rta check constraint.sdc</span>
+<span class="c-err">✗ SDC-005  no set_input_delay - all inputs unconstrained</span>
+<span class="c-err">✗ SDC-006  no set_output_delay - all outputs unconstrained</span>
+<span class="c-warn">▲ SDC-030  no set_propagated_clock</span>
+<span class="c-dim">readiness: BLOCKED   exit 1</span>
+<span class="c-dim">$ rta budget --manifest ... --require-scenarios standard</span>
+<span class="c-ok">✓ Timing Scenarios: 2496/2496 passed, 0 failed</span>
+        </code>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-label="jpeg benchmark">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">Design 4 · JPEG encoder</p>
+      <h2 class="display-2 glow">jpeg</h2>
+      <p class="lede" style="margin-top:12px">Top <span class="inline-code">jpeg_encoder</span> · SDC clock 1.0 ns · 13 RTL files + includes · OpenROAD-flow-scripts</p>
+    </div>
+    <div class="split split--flip">
+      <div class="reveal">
+        <ul class="tick-list">
+          <li><span class="tick">✓</span><span><b style="color:var(--text-primary)">check:</b> 0 errors, 4 warnings, 21 info - readiness <span class="inline-code">REVIEW_REQUIRED</span>, exit 0.</span></li>
+          <li><span class="tick">✓</span><span><b style="color:var(--text-primary)">budget:</b> 6 interfaces, 24/24 scenarios pass, 0 findings, exit 0. Clock period 1.0 ns taken from the SDC.</span></li>
+          <li><span class="tick">✓</span><span><b style="color:var(--text-primary)">CDC (opt-in):</b> <span class="inline-code">--check-cdc</span> exits 1 with <span class="inline-code">[IOB-CDC-005]</span> - scan scenarios present without scan-mode clocking isolation. A real finding, not a parse error.</span></li>
+        </ul>
+      </div>
+      <div class="reveal reveal-delay-1">
+        <code class="block">
+<span class="c-dim">$ rta check constraint.sdc</span>
+<span class="c-ok">✓ Errors: 0   Warnings: 4   Info: 21</span>
+<span class="c-dim">readiness: REVIEW_REQUIRED   exit 0</span>
+<span class="c-dim">$ rta budget --manifest ... --require-scenarios standard</span>
+<span class="c-ok">✓ Timing Scenarios: 24/24 passed, 0 failed</span>
+<span class="c-dim">$ rta budget ... --check-cdc</span>
+<span class="c-err">✗ IOB-CDC-005  scan scenarios without scan isolation</span>
+        </code>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section--alt" aria-label="Batch result">
+  <div class="container">
+    <div class="section-head center">
+      <p class="eyebrow">One command, four files</p>
+      <h2 class="display-2 glow">Batch verdict</h2>
+    </div>
+    <code class="block reveal-scale" style="max-width:560px;margin:0 auto">
+<span class="c-dim">$ rta batch check .</span>
+<span class="c-dim">Batch Summary:</span>
+<span class="c-dim">  Total:  4</span>
+<span class="c-ok">  OK:     2</span>
+<span class="c-err">  Errors: 2</span>
+<span class="c-err">  ✗ dynamic_node.sdc: 692 errors, 2 warnings</span>
+<span class="c-err">  ✗ tinyRocket.sdc: 2 errors, 1 warning</span>
+    </code>
+  </div>
+</section>
+
+<section class="section" aria-label="Reproduce">
+  <div class="container">
+    <div class="section-head center">
+      <p class="eyebrow">Reproduce</p>
+      <h2 class="display-2 glow">Check it yourself</h2>
+    </div>
+    <div class="install-strip reveal-scale">
+      <div class="install-head">
+        <span class="label">Install and reproduce</span>
+        <button class="install-copy" data-copy="pip install rta-constraint-intelligence==2.0.4">Copy</button>
+      </div>
+      <div class="install-body">
+        <span class="p">$ </span><span class="c">pip install rta-constraint-intelligence==2.0.4</span><br>
+        <span class="p">$ </span><span class="c">git clone https://github.com/RAMA-L7/rta-constraint-intelligence</span><br>
+        <span class="p">$ </span><span class="c">cd rta-constraint-intelligence/benchmarks/real_design_evaluation_204</span><br>
+        <span class="p">$ </span><span class="c">.\reproduce.ps1</span> <span class="p"># downloads the four cores and re-runs the commands</span>
+      </div>
+    </div>
+    <div class="hero-ctas" style="justify-content:center;margin-top:28px">
+      <a class="btn btn--primary btn--lg" href="https://github.com/RAMA-L7/rta-constraint-intelligence/tree/main/benchmarks/real_design_evaluation_204">Raw transcripts <span class="mono">→</span></a>
+      <a class="btn btn--outline btn--lg" href="../index.html#features">All features</a>
+    </div>
+  </div>
+</section>
+
+<footer id="site-footer"></footer>
+
+<script src="../assets/js/business.js"></script>
+</body>
+</html>
