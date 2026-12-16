@@ -135,7 +135,7 @@ INTERPRETED_OPTIONS: Dict[str, Set[str]] = {
     "set_output_delay":          {"-clock", "-max", "-min"},
     "set_input_transition":      set(),
     "set_load":                  set(),
-    "set_driving_cell":          set(),
+    "set_driving_cell":          {"-lib_cell", "-pin"},
     "set_drive":                 set(),
     "set_false_path":            {"-from", "-to", "-through"},
     "set_multicycle_path":       {"-setup", "-hold", "-rise_to", "-fall_to"},

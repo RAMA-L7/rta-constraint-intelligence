@@ -4,7 +4,7 @@
 
 <p align="center">
 <!-- METRICS:start:version_badge -->
-  <img src="https://img.shields.io/badge/Version-2.0.2-blue" alt="Version">
+  <img src="https://img.shields.io/badge/Version-2.0.3-blue" alt="Version">
 <!-- METRICS:end:version_badge -->
   <img src="https://img.shields.io/badge/Python-3.10+-yellow" alt="Python">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
@@ -27,7 +27,7 @@
 
 > **Scope & Honesty:** **READY ≠ STA signoff. Coverage ≠ correctness. Budget, CDC, Governance, and CI PASS ≠ timing closure or formal CDC signoff.** Ṛta validates SDC file intent, hierarchical boundary contracts, structural references, and change provenance before PrimeTime/Tempus/OpenSTA — never instead of them.
 
-Backed by <!-- METRICS:start:test_count -->**941 pytest tests**<!-- METRICS:end:test_count --> in the core engine (`rta/tests/`, <!-- METRICS:start:repo_test_count_raw -->1808<!-- METRICS:end:repo_test_count_raw --> collected repository-wide), **<!-- METRICS:start:total_checks_raw -->174<!-- METRICS:end:total_checks_raw --> total checks** (<!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count --> `SDC-*`/`CHG-*` + <!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --> IOB engine rules + <!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --> IOB diagnostic codes), <!-- METRICS:start:golden_runner_count -->**9 golden runners**<!-- METRICS:end:golden_runner_count -->, and <!-- METRICS:start:benchmark_suites -->**42 benchmark suites**<!-- METRICS:end:benchmark_suites --> — synced from [`RELEASE_EVIDENCE.json`](https://github.com/RAMA-L7/rta-constraint-intelligence/blob/main/rta/evidence/manifest/RELEASE_EVIDENCE.json).
+Backed by <!-- METRICS:start:test_count -->**941 pytest tests**<!-- METRICS:end:test_count --> in the core engine (`rta/tests/`, <!-- METRICS:start:repo_test_count_raw -->1819<!-- METRICS:end:repo_test_count_raw --> collected repository-wide), **<!-- METRICS:start:total_checks_raw -->174<!-- METRICS:end:total_checks_raw --> total checks** (<!-- METRICS:start:rule_count -->118 Rules<!-- METRICS:end:rule_count --> `SDC-*`/`CHG-*` + <!-- METRICS:start:iob_engine_rule_count_raw -->35<!-- METRICS:end:iob_engine_rule_count_raw --> IOB engine rules + <!-- METRICS:start:iob_diagnostic_code_count_raw -->21<!-- METRICS:end:iob_diagnostic_code_count_raw --> IOB diagnostic codes), <!-- METRICS:start:golden_runner_count -->**9 golden runners**<!-- METRICS:end:golden_runner_count -->, and <!-- METRICS:start:benchmark_suites -->**42 benchmark suites**<!-- METRICS:end:benchmark_suites --> — synced from [`RELEASE_EVIDENCE.json`](https://github.com/RAMA-L7/rta-constraint-intelligence/blob/main/rta/evidence/manifest/RELEASE_EVIDENCE.json).
 
 ---
 

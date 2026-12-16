@@ -4,7 +4,7 @@
 
 > **DO-NOT-EDIT:** This file is auto-generated from `rta/cli/cli.py` by `scripts/docs/gen_cli_reference.py`. Run `python scripts/docs/gen_cli_reference.py` to regenerate; CI fails via `--check` if it drifts.
 
-> **Version & Checks:** `v2.0.2` · **174 total checks** (118 SDC/CHG rules + 35 IOB engine rules + 21 IOB diagnostic codes) — single source in `RELEASE_EVIDENCE.json`.
+> **Version & Checks:** `v2.0.3` · **174 total checks** (118 SDC/CHG rules + 35 IOB engine rules + 21 IOB diagnostic codes) — single source in `RELEASE_EVIDENCE.json`.
 
 ## Top-Level Commands
 
@@ -215,7 +215,7 @@ usage: rta budget [-h] [--manifest FILE] [--feedback FILE] [--sta-report FILE]
                   [--public-key KEY_OR_FILE] [--key-config FILE]
                   [--require-signatures] [--public-out FILE]
                   [--update-key-config FILE] [--seed FILE] [--sdc FILE]
-                  [--clock-period NAME=NS] [--encoding ENC]
+                  [--clock-period NAME=NS] [--pad-block] [--encoding ENC]
                   [--format {text,json,csv,html,sarif}] [--generate-sdcs DIR]
                   [--per-scenario] [--scenario SCENARIO]
                   [--require-scenarios LIST] [--waivers FILE]
@@ -243,7 +243,8 @@ positional arguments:
 
 options:
   -h, --help                show this help message and exit
-  --manifest FILE, -m FILE  Path to JSON/YAML I/O-budget manifest
+  --manifest FILE, -m FILE  Path to JSON/YAML I/O-budget manifest (required for
+                            import-sta and most budget sub-actions)
   --feedback FILE           Path to STA feedback JSON or raw
                             PrimeTime/Tempus/OpenSTA timing report
   --sta-report FILE         Repeatable path to PrimeTime, Tempus, or OpenSTA
@@ -309,6 +310,9 @@ options:
                             create_clock periods (repeatable)
   --clock-period NAME=NS    Explicit clock period override in ns for init-from-
                             rtl, e.g. clk=0.25 (repeatable)
+  --pad-block               Opt-in for flat designs: synthesize 'pad_ring'
+                            boundary pseudo-block interfaces when RTL has no
+                            internal sub-blocks
   --encoding ENC            Input text encoding (default: auto = UTF-8-SIG then
                             system locale/cp1252 fallback)
   --format {text,json,csv,html,sarif}, -f {text,json,csv,html,sarif}

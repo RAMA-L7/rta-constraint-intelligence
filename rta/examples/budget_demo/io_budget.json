@@ -1,14 +1,51 @@
 {
   "chip": "demo_soc",
+  "cdc_validation": true,
+  "clocks": {
+    "clk_sys": { "period_ns": 10.0, "port": "clk_sys" }
+  },
+  "resets": [
+    {
+      "name": "rst_ni",
+      "active_low": true,
+      "synchronizer": "u_rst_sync",
+      "target_clocks": ["clk_sys"]
+    }
+  ],
+  "scan": {
+    "enable_signal": "scan_en",
+    "functional_value": "0",
+    "scan_value": "1"
+  },
   "blocks": {
     "blk_tx": "sdcs/blk_tx.sdc",
     "blk_rx": "sdcs/blk_rx.sdc"
   },
   "scenarios": {
-    "functional_ss_slow": { "mode": "functional", "corner": "ss_slow", "check": "setup" },
-    "functional_ff_fast": { "mode": "functional", "corner": "ff_fast", "check": "hold" },
-    "scan_ss_slow":       { "mode": "scan",       "corner": "ss_slow", "check": "setup" },
-    "scan_ff_fast":       { "mode": "scan",       "corner": "ff_fast", "check": "hold" }
+    "functional_ss_slow": {
+      "mode": "functional",
+      "corner": "ss_slow",
+      "check": "setup",
+      "blocks": { "blk_tx": "sdcs/blk_tx.sdc", "blk_rx": "sdcs/blk_rx.sdc" }
+    },
+    "functional_ff_fast": {
+      "mode": "functional",
+      "corner": "ff_fast",
+      "check": "hold",
+      "blocks": { "blk_tx": "sdcs/blk_tx.sdc", "blk_rx": "sdcs/blk_rx.sdc" }
+    },
+    "scan_ss_slow": {
+      "mode": "scan",
+      "corner": "ss_slow",
+      "check": "setup",
+      "blocks": { "blk_tx": "sdcs/scan/blk_tx.sdc", "blk_rx": "sdcs/scan/blk_rx.sdc" }
+    },
+    "scan_ff_fast": {
+      "mode": "scan",
+      "corner": "ff_fast",
+      "check": "hold",
+      "blocks": { "blk_tx": "sdcs/scan/blk_tx.sdc", "blk_rx": "sdcs/scan/blk_rx.sdc" }
+    }
   },
   "interfaces": [
     {
@@ -17,6 +54,13 @@
       "receiver_block": "blk_rx",
       "clock": "clk_sys",
       "period_ns": 10.0,
+      "clock_relationship": "synchronous",
+      "crossing_type": "data",
+      "protocol": "valid_ready",
+      "valid_ready": true,
+      "data_width": 8,
+      "owner": "soc-team",
+      "rationale": "Single-clock synchronous TX-to-RX data interface",
       "scenarios": [
         {
           "scenario": "functional_ss_slow",

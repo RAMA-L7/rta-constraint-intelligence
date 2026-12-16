@@ -1688,28 +1688,31 @@ def generate_budget_manifest_from_rtl(
     sdc_paths: Sequence[str | Path] = (),
     seed_path: Optional[Path] = None,
     clock_periods: Optional[Dict[str, float]] = None,
+    pad_block: bool = False,
     encoding: str = "auto",
 ) -> Tuple[Dict[str, Any], DesignContext, RtlContextInfo]:
     """Elaborate real RTL and synthesize a structural + CDC-classified I/O-budget manifest."""
     ctx, info = elaborate_rtl_fileset(fileset, encoding=encoding)
 
-    candidate_sdcs: List[Path] = [Path(p) for p in sdc_paths]
+    explicit_sdcs: List[Path] = [Path(p) for p in sdc_paths]
     seed_base_dir = seed_path.parent if seed_path is not None else Path(".")
+    seed_sdcs: List[Path] = []
     if seed_manifest:
         raw_blocks = seed_manifest.get("blocks")
         if isinstance(raw_blocks, dict):
             for bp in raw_blocks.values():
                 if isinstance(bp, str) and bp.strip():
-                    candidate_sdcs.append(seed_base_dir / bp.strip())
+                    seed_sdcs.append(seed_base_dir / bp.strip())
         raw_scenarios = seed_manifest.get("scenarios")
         if isinstance(raw_scenarios, dict):
             for sc_obj in raw_scenarios.values():
                 if isinstance(sc_obj, dict) and isinstance(sc_obj.get("blocks"), dict):
                     for bp in sc_obj["blocks"].values():
                         if isinstance(bp, str) and bp.strip():
-                            candidate_sdcs.append(seed_base_dir / bp.strip())
+                            seed_sdcs.append(seed_base_dir / bp.strip())
 
-    sdc_by_port, sdc_by_name, sdc_all = _extract_sdc_clock_specs(candidate_sdcs, encoding=encoding)
+    sdc_by_port, sdc_by_name, sdc_all = _extract_sdc_clock_specs(explicit_sdcs, encoding=encoding)
+    seed_sdc_by_port, seed_sdc_by_name, _seed_sdc_all = _extract_sdc_clock_specs(seed_sdcs, encoding=encoding)
 
     seed_clocks_by_name: Dict[str, Tuple[float, str]] = {}
     if seed_manifest:
@@ -1723,6 +1726,10 @@ def generate_budget_manifest_from_rtl(
             for sif in seed_manifest["interfaces"]:
                 if isinstance(sif, dict) and sif.get("clock") and isinstance(sif.get("period_ns"), (int, float)):
                     seed_clocks_by_name.setdefault(str(sif["clock"]), (float(sif["period_ns"]), ""))
+    for spn, (sck, sc_per) in seed_sdc_by_port.items():
+        seed_clocks_by_name.setdefault(sck, (sc_per, spn))
+    for sck, (_, sc_per) in seed_sdc_by_name.items():
+        seed_clocks_by_name.setdefault(sck, (sc_per, ""))
 
     cli_clocks = {str(k): float(v) for k, v in (clock_periods or {}).items()}
 
@@ -1738,47 +1745,67 @@ def generate_budget_manifest_from_rtl(
 
     for pname, _dp in rtl_clock_ports:
         cname, fallback_per = _clock_name_for_port(pname)
-        resolved_per: Optional[float] = None
-        source = ""
 
-        # 1. Explicit CLI --clock-period override (matches port name or canonical clock name)
-        if pname in cli_clocks:
-            resolved_per = cli_clocks[pname]
-            source = "cli"
-        elif cname in cli_clocks:
-            resolved_per = cli_clocks[cname]
-            source = "cli"
-        # 2. SDC create_clock -period (including Tcl variable resolution)
-        elif pname in sdc_by_port:
-            sdc_cname, resolved_per = sdc_by_port[pname]
-            if sdc_cname and sdc_cname not in clocks and (
-                cname not in seed_clocks_by_name or sdc_cname in seed_clocks_by_name
-            ):
-                cname = sdc_cname
-            source = "sdc"
+        # Tier 2: explicit --sdc
+        sdc_match: Optional[Tuple[str, float]] = None
+        if pname in sdc_by_port:
+            sdc_match = sdc_by_port[pname]
         elif cname in sdc_by_name:
-            _, resolved_per = sdc_by_name[cname]
-            source = "sdc"
+            sdc_match = (cname, sdc_by_name[cname][1])
         elif len(sdc_all) == 1 and len(rtl_clock_ports) == 1:
-            sdc_cname, resolved_per, _ = sdc_all[0]
-            if sdc_cname and sdc_cname not in clocks and (
-                cname not in seed_clocks_by_name or sdc_cname in seed_clocks_by_name
-            ):
-                cname = sdc_cname
-            source = "sdc"
-        # 3. Seed manifest explicit clock periods
-        elif cname in seed_clocks_by_name:
-            resolved_per = seed_clocks_by_name[cname][0]
-            source = "seed"
+            sdc_match = (sdc_all[0][0] or cname, sdc_all[0][1])
+
+        if sdc_match and sdc_match[0] and sdc_match[0] not in clocks and (
+            cname not in seed_clocks_by_name or sdc_match[0] in seed_clocks_by_name
+        ):
+            cname = sdc_match[0]
+
+        # Tier 3: seed manifest / seed block SDCs
+        seed_match: Optional[Tuple[str, float]] = None
+        if cname in seed_clocks_by_name:
+            seed_match = (cname, seed_clocks_by_name[cname][0])
+        elif pname in seed_sdc_by_port:
+            seed_match = seed_sdc_by_port[pname]
         else:
             for sck, (sc_per, sc_port) in seed_clocks_by_name.items():
                 if sc_port == pname:
-                    cname = sck
-                    resolved_per = sc_per
-                    source = "seed"
+                    seed_match = (sck, sc_per)
                     break
 
-        if resolved_per is None:
+        # Tier 1: explicit CLI --clock-period
+        cli_val: Optional[float] = None
+        for key in (pname, cname, sdc_match[0] if sdc_match else "", seed_match[0] if seed_match else ""):
+            if key and key in cli_clocks:
+                cli_val = cli_clocks[key]
+                break
+
+        if cli_val is not None:
+            resolved_per = cli_val
+            source = "cli"
+            if sdc_match is not None and abs(sdc_match[1] - resolved_per) > 1e-6:
+                manifest_warnings.append(
+                    f"Clock '{cname}' period conflict: using {resolved_per:g} ns (cli) "
+                    f"instead of {sdc_match[1]:g} ns (sdc)."
+                )
+            if seed_match is not None and abs(seed_match[1] - resolved_per) > 1e-6:
+                manifest_warnings.append(
+                    f"Clock '{cname}' period conflict: using {resolved_per:g} ns (cli) "
+                    f"instead of {seed_match[1]:g} ns (seed)."
+                )
+        elif sdc_match is not None:
+            resolved_per = sdc_match[1]
+            source = "sdc"
+            if seed_match is not None and abs(seed_match[1] - resolved_per) > 1e-6:
+                manifest_warnings.append(
+                    f"Clock '{cname}' period conflict: using {resolved_per:g} ns (sdc) "
+                    f"instead of {seed_match[1]:g} ns (seed)."
+                )
+        elif seed_match is not None:
+            if not sdc_match:
+                cname = seed_match[0]
+            resolved_per = seed_match[1]
+            source = "seed"
+        else:
             resolved_per = fallback_per
             source = "default_unverified"
             defaulted_clocks.append(cname)
@@ -1794,10 +1821,12 @@ def generate_budget_manifest_from_rtl(
         if sdc_cname and sdc_cname not in clocks and not any(
             c.get("port") in sdc_ports for c in clocks.values()
         ):
+            eff_per = cli_clocks.get(sdc_cname, sdc_per)
+            eff_src = "cli" if sdc_cname in cli_clocks else "sdc"
             clocks[sdc_cname] = {
-                "period_ns": sdc_per,
+                "period_ns": eff_per,
                 "port": sdc_ports[0] if sdc_ports else "",
-                "period_source": "sdc",
+                "period_source": eff_src,
             }
 
     if not clocks:
@@ -1867,7 +1896,8 @@ def generate_budget_manifest_from_rtl(
                 inst_to_block[ipath] = "dmi_jtag"
 
     seed_ifaces: Dict[str, Dict[str, Any]] = {}
-    if seed_manifest and isinstance(seed_manifest.get("interfaces"), list):
+    is_template_seed = bool(seed_manifest and seed_manifest.get("is_template"))
+    if seed_manifest and isinstance(seed_manifest.get("interfaces"), list) and not is_template_seed:
         for sif in seed_manifest["interfaces"]:
             if isinstance(sif, dict) and sif.get("name"):
                 seed_ifaces[str(sif["name"])] = sif
@@ -1880,7 +1910,7 @@ def generate_budget_manifest_from_rtl(
             blocks.setdefault(str(entry["driver_block"]), f"{entry['driver_block']}.sdc")
             blocks.setdefault(str(entry["receiver_block"]), f"{entry['receiver_block']}.sdc")
             clk_ref = str(entry.get("clock", "") or "")
-            if clk_ref in clocks and clocks[clk_ref].get("period_source") == "sdc":
+            if clk_ref in clocks and clocks[clk_ref].get("period_source") in ("cli", "sdc"):
                 entry["period_ns"] = clocks[clk_ref]["period_ns"]
             elif "period_ns" not in entry and clk_ref in clocks:
                 entry["period_ns"] = clocks[clk_ref]["period_ns"]
@@ -1975,17 +2005,97 @@ def generate_budget_manifest_from_rtl(
                             "scenarios": _four_scenario_contract(leaf, peer_leaf, if_per, 32),
                         })
 
+    pad_block_used = False
+    if not interfaces and (pad_block or is_template_seed):
+        primary_clk = "clk_sys" if "clk_sys" in clocks else next(iter(clocks))
+        primary_per = float(clocks[primary_clk]["period_ns"])
+        data_in: List[Tuple[str, Any]] = []
+        data_out: List[Tuple[str, Any]] = []
+        for pname, dp in sorted(ctx.ports.items()):
+            low = pname.lower()
+            if any(tok in low for tok in ("clk", "tck", "rst", "reset", "testmode", "scan_en", "scan_mode", "test_mode")):
+                continue
+            if dp.direction == "input":
+                data_in.append((pname, dp))
+            elif dp.direction == "output":
+                data_out.append((pname, dp))
+        if data_in or data_out:
+            pad_block_used = bool(pad_block)
+            blocks["pad_ring"] = "pad_ring.sdc"
+            if data_in:
+                rep_in, rep_dp = data_in[0]
+                pat_in = f"{rep_in}[*]" if rep_dp.is_bus() else rep_in
+                in_width = (
+                    abs(rep_dp.msb - rep_dp.lsb) + 1
+                    if (rep_dp.is_bus() and rep_dp.msb is not None and rep_dp.lsb is not None)
+                    else 1
+                )
+                in_iface: Dict[str, Any] = {
+                    "name": f"pad_to_{top_label}",
+                    "driver_block": "pad_ring",
+                    "receiver_block": top_label,
+                    "clock": primary_clk,
+                    "period_ns": primary_per,
+                    "clock_relationship": "synchronous",
+                    "crossing_type": "data" if rep_dp.is_bus() else "control",
+                    "protocol": "valid_ready" if rep_dp.is_bus() else "2ff",
+                    "owner": "rtl-pad-block",
+                    "rationale": (
+                        f"Flat-design external pad-ring input boundary on '{top_label}' "
+                        f"(representative port '{pat_in}')"
+                    ),
+                    "scenarios": _four_scenario_contract(pat_in, pat_in, primary_per, in_width),
+                }
+                if rep_dp.is_bus():
+                    in_iface["valid_ready"] = True
+                    in_iface["data_width"] = in_width
+                interfaces.append(in_iface)
+            if data_out:
+                rep_out, rep_odp = data_out[0]
+                pat_out = f"{rep_out}[*]" if rep_odp.is_bus() else rep_out
+                out_width = (
+                    abs(rep_odp.msb - rep_odp.lsb) + 1
+                    if (rep_odp.is_bus() and rep_odp.msb is not None and rep_odp.lsb is not None)
+                    else 1
+                )
+                out_iface: Dict[str, Any] = {
+                    "name": f"{top_label}_to_pad",
+                    "driver_block": top_label,
+                    "receiver_block": "pad_ring",
+                    "clock": primary_clk,
+                    "period_ns": primary_per,
+                    "clock_relationship": "synchronous",
+                    "crossing_type": "data" if rep_odp.is_bus() else "control",
+                    "protocol": "valid_ready" if rep_odp.is_bus() else "2ff",
+                    "owner": "rtl-pad-block",
+                    "rationale": (
+                        f"Flat-design external pad-ring output boundary on '{top_label}' "
+                        f"(representative port '{pat_out}')"
+                    ),
+                    "scenarios": _four_scenario_contract(pat_out, pat_out, primary_per, out_width),
+                }
+                if rep_odp.is_bus():
+                    out_iface["valid_ready"] = True
+                    out_iface["data_width"] = out_width
+                interfaces.append(out_iface)
+            if pad_block_used:
+                manifest_warnings.append(
+                    f"Opt-in --pad-block mode active for flat top module '{ctx.top_module}': "
+                    f"'pad_ring' represents external chip I/O assumptions, not an internal RTL sub-block."
+                )
+
     if not interfaces:
         raise RtlFilesetError(
             f"[IOB-SCHEMA] RTL auto-discovery found no block-to-pad or block-to-block interfaces "
-            f"in top module '{ctx.top_module}' (flat design or no inter-block hierarchy resolved); "
-            f"supply interfaces explicitly via --seed <manifest.json> "
-            f"(see rta/examples/budget_demo/io_budget.json)"
+            f"in top module '{ctx.top_module}' (flat design or no inter-block hierarchy resolved). "
+            f"Copy and customize rta/examples/budget_demo/flat_seed_template.json with --seed <manifest.json>, "
+            f"or pass --pad-block to synthesize opt-in 'pad_ring' boundary pseudo-block interfaces."
         )
 
+    enable_cdc_default = bool(not (pad_block_used or is_template_seed) or len(clocks) >= 2 or scan_cfg)
     payload: Dict[str, Any] = {
         "chip": fileset.chip or ctx.top_module,
-        "cdc_validation": True,
+        "cdc_validation": enable_cdc_default,
         "clocks": clocks,
         "clock_groups": clock_groups,
         "resets": resets,
@@ -1999,9 +2109,12 @@ def generate_budget_manifest_from_rtl(
         },
         "interfaces": interfaces,
     }
+    if pad_block_used:
+        payload["pad_block_mode"] = True
     if defaulted_clocks:
         payload["defaulted_clock_periods"] = True
         payload["defaulted_clocks"] = defaulted_clocks
+    if manifest_warnings:
         payload["warnings"] = manifest_warnings
     return payload, ctx, info
 

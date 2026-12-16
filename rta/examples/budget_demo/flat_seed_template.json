@@ -1,0 +1,44 @@
+{
+  "_template_note": "Seed template for flat RTL designs with no internal sub-block hierarchy. Pass directly with --seed when running `rta budget init-from-rtl`, or copy this file, remove `is_template`, and replace interface/port names with your block-to-pad contract.",
+  "is_template": true,
+  "chip": "flat_design",
+  "blocks": {
+    "design_top": "design_top.sdc",
+    "pad_ring": "pad_ring.sdc"
+  },
+  "scenarios": {
+    "functional_ss_slow": { "mode": "functional", "corner": "ss_slow", "check": "setup" },
+    "functional_ff_fast": { "mode": "functional", "corner": "ff_fast", "check": "hold" },
+    "scan_ss_slow":       { "mode": "scan",       "corner": "ss_slow", "check": "setup" },
+    "scan_ff_fast":       { "mode": "scan",       "corner": "ff_fast", "check": "hold" }
+  },
+  "clocks": {
+    "clk": { "period_ns": 10.0, "port": "clk" }
+  },
+  "interfaces": [
+    {
+      "name": "pad_to_design_top",
+      "driver_block": "pad_ring",
+      "receiver_block": "design_top",
+      "clock": "clk",
+      "period_ns": 10.0,
+      "clock_relationship": "synchronous",
+      "crossing_type": "control",
+      "protocol": "2ff",
+      "owner": "soc-team",
+      "rationale": "Template boundary input contract (auto-populated when is_template=true)",
+      "scenarios": [
+        {
+          "scenario": "functional_ss_slow",
+          "mode": "functional",
+          "corner": "ss_slow",
+          "check": "setup",
+          "driver": { "port": "in_a", "output_delay_max_ns": 3.6 },
+          "receiver": { "port": "in_a", "input_delay_max_ns": 4.0 },
+          "interconnect_delay_ns": 0.6,
+          "setup_margin_ns": 0.5
+        }
+      ]
+    }
+  ]
+}

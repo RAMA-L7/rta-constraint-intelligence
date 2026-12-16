@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rta-constraint-intelligence"
-version = "2.0.2"
+version = "2.0.3"
 description = "Ṛta Constraint Intelligence with I/O Budgeting — deterministic pre-STA SDC validation, hierarchical SoC I/O budgeting, MMMC/RTL/CDC checks, STA feedback import, and tamper-evident governance. No EDA tool required."
 readme = "README.md"
 license = "MIT"
@@ -74,7 +74,10 @@ include = ["rta*", "legacy*"]
 
 [tool.setuptools.package-data]
 "*" = ["*.yaml", "*.sdc", "*.tcl", ".pre-commit-config.yaml"]
-"rta.examples.budget_demo" = ["*.json", "*.md", "rtl/*.sv", "sdcs/*.sdc"]
+"rta.examples.budget_demo" = ["*.json", "*.md", "*.rpt", "rtl/*.sv", "sdcs/*.sdc", "sdcs/scan/*.sdc"]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["__pycache__", "__pycache__/*", "*.pyc", "*.pyo"]
 
 [tool.setuptools.data-files]
 ".pre-commit-hooks" = [".pre-commit-hooks/sdc-check.sh"]

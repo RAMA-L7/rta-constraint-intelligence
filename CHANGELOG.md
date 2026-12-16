@@ -2,6 +2,20 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
+## [2.0.3] — 2026-12-16
+
+### Fixed — Clock-Period Precedence, Flat On-Ramp, Safe-Tcl Parity, Waivers & Packaging
+
+- **Explicit Clock-Period Precedence (`rta/engine/budget/rtl_netlist.py`, `rta/cli/cli.py`)**: enforces `--clock-period > --sdc > --seed > default` when synthesizing manifests from RTL, so explicit `--sdc` periods (including Tcl variables) override stale `--seed` block periods instead of being overwritten by seed SDCs, while emitting `conflict` warnings to `warnings[]` and `stderr`.
+- **Flat-Core Budget On-Ramp (`rta/examples/budget_demo/flat_seed_template.json`, `rta/engine/budget/rtl_netlist.py`, `rta/engine/budget/netlist_validation.py`)**: preserves fail-closed `exit 2` (`[IOB-SCHEMA]`) by default on flat 0-interface RTL, names `rta/examples/budget_demo/flat_seed_template.json` and `--pad-block` in the actionable error, and adds opt-in `--pad-block` (`pad_ring` pseudo-block, `pad_block_mode: true`) so single-module designs run cleanly downstream.
+- **Safe-Tcl `[expr]` Parity Across Commands (`rta/engine/preprocess/sdc_preprocess.py`, `rta/tools/convert/converter.py`, `rta/engine/rules/checker.py`, `rta/cli/cli.py`)**: adds `collect_syntax_errors()` excluding informational `[expr] evaluated:` notes so `rta check`, `rta convert`, and `rta diff` agree (`exit 0`) on unbraced Tcl expressions such as `[expr $clk_period * $clk_io_pct]`.
+- **Budget Waiver IDs & Suppression (`rta/engine/budget/io_budget.py`, `rta/engine/budget/budget_sarif.py`)**: unifies SARIF `rta/budgetFindingId/v1` onto `compute_budget_finding_id()`, emits deterministic `id`s across text (`id=...`), JSON (`findings[].id`), and CSV (`finding_ids`), and applies `--waivers` across both timing-scenario and non-timing findings.
+- **Strict `--netlist-manifest` Schema Validation (`rta/engine/context/design_context.py`, `docs/reference/json-schema.md`)**: `DesignContext.from_inventory()` rejects invalid/non-inventory JSON files (requiring non-empty `top_module` plus at least one of `ports`, `instances`, `modules`, `nets`, `pins`) cleanly with `exit 2` in both `rta check` and `rta budget`, and documents the schema alongside `rtl_fileset.json`.
+- **STA Import Contract & Sample OpenSTA Report (`rta/examples/budget_demo/sample_opensta.rpt`, `rta/cli/cli.py`, `docs/reference/json-schema.md`, `docs/features/README-19-budget.md`)**: documents `{"records": [...]}` for `update-from-sta`, clarifies that `import-sta --manifest` is required, and ships a working OpenSTA sample matching `budget_demo/io_budget.json`.
+- **Wheel Hygiene & Bundled Demo Fixes (`pyproject.toml`, `rta/examples/budget_demo/`)**: excludes `__pycache__` and `*.pyc`/`*.pyo` from package data; updates `budget_demo/` with `rst_sync`, `scan_en`, and functional/scan SDC isolation so `rta budget --check-cdc` exits `0`.
+- **Budget Sub-Action Help (`rta/cli/cli.py`)**: `rta budget <action> --help` now prints action-specific usage, required vs. optional flags, and runnable examples.
+- **Generated SDC Cleanliness (`rta/engine/trust/support_boundary.py`, `rta/tools/generate/generator.py`, `rta/engine/budget/io_budget.py`)**: marks `set_driving_cell -lib_cell/-pin` as interpreted so generated SDCs report `0` `partially_analyzed`, and uses ASCII-only comment separators in generated `.sdc` headers for cp850/legacy console compatibility while preserving UTF-8 output.
+
 ## [2.0.2] — 2026-12-16
 
 ### Fixed — Budget On-Ramp Honesty, SV Netlist Port Parsing & Encoding Tolerance

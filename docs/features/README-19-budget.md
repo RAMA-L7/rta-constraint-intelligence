@@ -21,11 +21,11 @@ As one unified toolkit, `rta check` validates **block-level SDC files** against 
 
 ### 0. Bundled Self-Contained Example (Included in Wheel)
 
-Every `rta-constraint-intelligence` wheel bundles `rta/examples/budget_demo/` (`io_budget.json`, `rtl_fileset.json` using `"top"`, 2-block SystemVerilog RTL, and matching block SDCs) so you can verify `rta budget` without cloning the repository:
+Every `rta-constraint-intelligence` wheel bundles `rta/examples/budget_demo/` (`io_budget.json`, `rtl_fileset.json` using `"top"`, 2-block SystemVerilog RTL with `rst_sync` + `scan_en`, matching functional/scan SDCs, `flat_seed_template.json`, and `sample_opensta.rpt`) so you can verify `rta budget` without cloning the repository:
 
 ```bash
-rta budget --manifest rta/examples/budget_demo/io_budget.json --rtl-fileset rta/examples/budget_demo/rtl_fileset.json --require-scenarios standard
-rta budget init-from-rtl --rtl-fileset rta/examples/budget_demo/rtl_fileset.json --out draft_budget.json
+rta budget --manifest rta/examples/budget_demo/io_budget.json --rtl-fileset rta/examples/budget_demo/rtl_fileset.json --require-scenarios standard --check-cdc
+rta budget init-from-rtl --rtl-fileset rta/examples/budget_demo/rtl_fileset.json -o draft_budget.json
 ```
 
 ### 1. Validate Budgets, Generate SDCs & Emit Reports
@@ -46,8 +46,10 @@ rta budget --manifest croc_io_budget.json --baseline budget_baseline.json --gate
 
 ```bash
 # Generate initial budget manifest from hierarchical SystemVerilog fileset + real SDC clock periods
+# Period precedence: --clock-period > --sdc > --seed > default (conflicts emit warnings)
 rta budget init-from-rtl --rtl-fileset croc_rtl_fileset.json --sdc croc_top.sdc --top croc_soc -o proposed_manifest.json
-# Note: flat single-module designs with zero discovered interfaces exit 2 ([IOB-SCHEMA]) unless interfaces are supplied via --seed <manifest.json>.
+# Note: flat single-module designs with zero discovered interfaces exit 2 ([IOB-SCHEMA]).
+# Pass `--seed rta/examples/budget_demo/flat_seed_template.json` or opt-in `--pad-block` for flat blocks.
 
 # Validate real RTL connectivity + compare against modeled netlist manifest
 rta budget --manifest croc_io_budget.json --rtl-fileset croc_rtl_fileset.json --compare-manifest croc_netlist_manifest.json
@@ -62,8 +64,8 @@ rta budget cross-check-rtl --rtl-fileset croc_rtl_fileset.json --tool auto -o rt
 ### 3. STA Report Import, Proposal, Approval & Ed25519 Signing
 
 ```bash
-# Import OpenSTA, PrimeTime, or Tempus path reports strictly
-rta budget import-sta --tool opensta --report timing.rpt --strict -o sta_feedback.json
+# Import OpenSTA, PrimeTime, or Tempus path reports strictly (--manifest required; outputs {"records": [...]})
+rta budget import-sta --manifest croc_io_budget.json --sta-tool opensta --sta-report timing.rpt --strict -o sta_feedback.json
 
 # Propose margin-preserving delay updates without mutating the approved manifest
 rta budget update-from-sta --manifest croc_io_budget.json --feedback sta_feedback.json --output proposal.json

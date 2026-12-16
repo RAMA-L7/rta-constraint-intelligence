@@ -21,7 +21,7 @@ compiler):
   - ``input/output/inout`` declarations with optional ``[msb:lsb]`` ranges
   - ``wire``/``tri`` net declarations with ranges and comma lists
   - module instances: ``type inst (.pin(expr), ...);`` named connections,
-    basic positional connections, multi-instance ``,`` lists, ``\escaped``
+    basic positional connections, multi-instance ``,`` lists, ``\\escaped``
     identifiers, scalar and ``name[msb:lsb]`` instance arrays (base-name match)
   - ``assign`` / ``parameter`` / ``localparam`` / ``generate`` / ``specify``
     statements are skipped safely (begin/end balanced)
@@ -263,7 +263,19 @@ class DesignContext:
             raise NetlistManifestError(
                 f"manifest root must be an object (dict), got {type(data).__name__}")
 
-        top_module = _require_str(data["top_module"], "'top_module'") if "top_module" in data else ""
+        if "top_module" not in data or not isinstance(data["top_module"], str) or not data["top_module"].strip():
+            raise NetlistManifestError(
+                "netlist manifest missing required non-empty 'top_module' (expected a DesignContext "
+                "inventory with 'top_module' and 'ports'/'instances'/'modules'/'nets'/'pins'; "
+                "use --rtl-fileset for SystemVerilog rtl_fileset manifests)"
+            )
+        if not any(k in data for k in ("ports", "instances", "modules", "nets", "pins")):
+            raise NetlistManifestError(
+                "netlist manifest must declare at least one DesignContext inventory section "
+                "('ports', 'instances', 'modules', 'nets', or 'pins')"
+            )
+
+        top_module = _require_str(data["top_module"], "'top_module'")
         ctx = cls(top_module=top_module)
 
         modules = _require_list(data, "modules")

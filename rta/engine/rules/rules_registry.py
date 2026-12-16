@@ -21,7 +21,7 @@ from rta.engine.rules.iob_rules import (
 )
 
 PRODUCT_NAME = "Ṛta Constraint Intelligence with I/O Budgeting"
-APP_VERSION = "2.0.2"
+APP_VERSION = "2.0.3"
 
 
 # ── All rules ──────────────────────────────────────────────────────────────────

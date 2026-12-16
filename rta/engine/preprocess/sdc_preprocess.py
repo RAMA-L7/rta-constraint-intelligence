@@ -981,6 +981,23 @@ def collect_diagnostics(commands) -> list:
     return out
 
 
+_SYNTAX_DIAG_TOKENS = (
+    "unclosed",
+    "unterminated",
+    "dangling backslash",
+    "could not be evaluated",
+    "unsafe command",
+)
+
+
+def collect_syntax_errors(commands) -> list:
+    """Return genuine lexical/evaluation error diagnostics (excluding benign `[expr] evaluated:` notes)."""
+    return [
+        d for d in collect_diagnostics(commands)
+        if any(tok in d.lower() for tok in _SYNTAX_DIAG_TOKENS)
+    ]
+
+
 def _scan_quotes(line: str, in_quote: bool, brace_depth: int) -> bool:
     """Return the double-quote state after scanning one physical line.
 

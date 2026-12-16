@@ -219,8 +219,8 @@ def resolve_budget_block(
             )
         return None
 
-    # Top-level match
-    if block_name == ctx.top_module or block_name == "top" or (
+    # Top-level match (including explicit opt-in 'pad_ring' chip I/O pseudo-block)
+    if block_name in (ctx.top_module, "top", "pad_ring") or (
         block_name.endswith("_top")
         and ctx.top_module
         and block_name[:-4] in ctx.top_module
