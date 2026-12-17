@@ -1136,8 +1136,35 @@ def cmd_budget(args):
         from sta_feedback import StaFeedbackError, approve_proposal, format_proposal_text, load_proposal
 
         proposal_path = getattr(args, "proposal", "") or getattr(args, "manifest_pos", "") or ""
+        if not proposal_path and getattr(args, "current", False):
+            # Approve the manifest as it stands: synthesize a no-op proposal from
+            # its current content so the same governance audit trail applies.
+            import tempfile
+            from io_budget import load_budget_manifest, serialize_budget_manifest_dict
+            from rta.engine.budget.governance import compute_proposal_hash
+
+            _target = getattr(args, "manifest", "") or ""
+            if not _target:
+                fatal("budget approve --current: --manifest FILE is required", code=2)
+            try:
+                _manifest_obj = load_budget_manifest(_target)
+            except Exception as e:
+                fatal(f"budget approve --current: {e}", code=2)
+            _proposal = {
+                "schema_version": 1,
+                "source_manifest": _target,
+                "summary": {"revisions_proposed": 0, "matched": 0, "missing": 0, "conflicts": 0},
+                "proposals": [],
+                "proposed_manifest": serialize_budget_manifest_dict(_manifest_obj),
+            }
+            _proposal["proposal_hash"] = compute_proposal_hash(_proposal)
+            with tempfile.NamedTemporaryFile(
+                "w", suffix=".proposal.json", delete=False, encoding="utf-8"
+            ) as _tmp:
+                _json.dump(_proposal, _tmp, indent=2)
+                proposal_path = _tmp.name
         if not proposal_path:
-            fatal("budget approve: --proposal FILE is required", code=2)
+            fatal("budget approve: --proposal FILE is required (or --current with --manifest)", code=2)
         try:
             proposal = load_proposal(proposal_path)
         except StaFeedbackError as e:
@@ -3011,6 +3038,8 @@ def build_parser() -> argparse.ArgumentParser:
                           help="Fail (exit 2) on any unmapped STA path or parse warning")
     p_budget.add_argument("--proposal", default="", metavar="FILE",
                           help="Path to STA budget proposal JSON for approve, reject, or report")
+    p_budget.add_argument("--current", action="store_true",
+                          help="With approve: approve the manifest's current content (requires --manifest)")
     p_budget.add_argument("--confirm", "--yes", action="store_true", dest="confirm",
                           help="Explicit confirmation required to apply approved budget revisions")
     p_budget.add_argument("--approver", default="", help="Approver identifier for budget approve / owner set")

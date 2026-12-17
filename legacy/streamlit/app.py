@@ -2408,39 +2408,87 @@ with tab_budget:
                 _report = validate_io_budgets(
                     _manifest, required_scenarios=_required, check_cdc=_check_cdc
                 )
-                _sum = _report.to_dict().get("summary", {})
-                _k1, _k2, _k3, _k4 = st.columns(4)
-                _k1.metric("Scenarios passed", f"{_sum.get('passed_checks', 0)}/{_sum.get('total_checks', 0)}")
-                _k2.metric("Errors", _sum.get("active_errors", 0))
-                _k3.metric("Warnings", _sum.get("warnings", 0))
-                _k4.metric("Waived", _sum.get("waived", 0))
-                st.code(format_budget_report(_report, "text"), language="text")
-                _d1, _d2, _d3 = st.columns(3)
-                _d1.download_button(
-                    "⬇ JSON", format_budget_report(_report, "json"),
-                    file_name="budget_report.json", mime="application/json", key="dl_budget_json",
-                )
-                _d2.download_button(
-                    "⬇ CSV", format_budget_report(_report, "csv"),
-                    file_name="budget_report.csv", mime="text/csv", key="dl_budget_csv",
-                )
-                _html = render_budget_html(
-                    _manifest, _report, manifest_path=_mpath,
-                    chip=getattr(_manifest, "chip", "") or "",
-                )
-                _d3.download_button(
-                    "⬇ HTML", _html,
-                    file_name="budget_report.html", mime="text/html", key="dl_budget_html",
-                )
+                _findings = []
+                for _f in getattr(_report, "findings", []) or []:
+                    _findings.append({
+                        "code": str(getattr(_f, "code", "")),
+                        "severity": str(getattr(_f, "severity", "error")),
+                        "interface": str(getattr(_f, "interface", "") or ""),
+                        "scenario": str(getattr(_f, "scenario", "") or ""),
+                        "message": str(getattr(_f, "message", "") or ""),
+                    })
+                _scen_rows = []
+                for _sname, _sdef in (getattr(_manifest, "scenarios", {}) or {}).items():
+                    if isinstance(_sdef, dict):
+                        _scen_rows.append({"scenario": _sname, **_sdef})
+                    else:
+                        _scen_rows.append({
+                            "scenario": _sname,
+                            "mode": getattr(_sdef, "mode", ""),
+                            "corner": getattr(_sdef, "corner", ""),
+                            "check": getattr(_sdef, "check", ""),
+                        })
+                _gen_written = None
                 if _gen_sdcs:
                     _outdir = _os.path.join(_td, "sdcs")
-                    _written = generate_budget_sdcs(_manifest, _outdir, per_scenario=True)
-                    st.success(f"Generated {len(_written)} block SDC artifact(s) under `sdcs/`.")
-                    st.json(_written)
+                    _gen_written = generate_budget_sdcs(_manifest, _outdir, per_scenario=True)
+                st.session_state["budget_result"] = {
+                    "summary": _report.to_dict().get("summary", {}),
+                    "text": format_budget_report(_report, "text"),
+                    "json": format_budget_report(_report, "json"),
+                    "csv": format_budget_report(_report, "csv"),
+                    "html": render_budget_html(
+                        _manifest, _report, manifest_path=_mpath,
+                        chip=getattr(_manifest, "chip", "") or "",
+                    ),
+                    "findings": _findings,
+                    "scenarios": _scen_rows,
+                    "generated": _gen_written,
+                }
         except StopIteration:
             pass
         except Exception as _exc:
             st.error(f"Budget validation failed: {_exc}")
+
+    _res = st.session_state.get("budget_result")
+    if _res:
+        _sum = _res["summary"]
+        _k1, _k2, _k3, _k4 = st.columns(4)
+        _k1.metric("Scenarios passed", f"{_sum.get('passed_checks', 0)}/{_sum.get('total_checks', 0)}")
+        _k2.metric("Errors", _sum.get("active_errors", 0))
+        _k3.metric("Warnings", _sum.get("warnings", 0))
+        _k4.metric("Waived", _sum.get("waived", 0))
+        st.code(_res["text"], language="text")
+        _d1, _d2, _d3 = st.columns(3)
+        _d1.download_button("⬇ JSON", _res["json"], file_name="budget_report.json",
+                            mime="application/json", key="dl_budget_json")
+        _d2.download_button("⬇ CSV", _res["csv"], file_name="budget_report.csv",
+                            mime="text/csv", key="dl_budget_csv")
+        _d3.download_button("⬇ HTML", _res["html"], file_name="budget_report.html",
+                            mime="text/html", key="dl_budget_html")
+        if _res["scenarios"]:
+            with st.expander(f"🔲 Corner matrix ({len(_res['scenarios'])} scenario(s))", expanded=False):
+                st.table(_res["scenarios"])
+        if _res["findings"]:
+            _sev_all = sorted({f["severity"] for f in _res["findings"]})
+            _f1, _f2 = st.columns([2, 1])
+            with _f2:
+                _sev_sel = st.multiselect("Severity", _sev_all, default=_sev_all,
+                                          key="budget_sev_filter")
+            with _f1:
+                _query = st.text_input("Filter findings (code, interface, message)",
+                                       key="budget_find_q")
+            _rows = [
+                f for f in _res["findings"]
+                if f["severity"] in _sev_sel
+                and (not _query or _query.lower() in
+                     f"{f['code']} {f['interface']} {f['scenario']} {f['message']}".lower())
+            ]
+            st.caption(f"{len(_rows)} of {len(_res['findings'])} finding(s)")
+            st.dataframe(_rows, use_container_width=True, hide_index=True)
+        if _res.get("generated"):
+            st.success(f"Generated {len(_res['generated'])} block SDC artifact(s) under `sdcs/`.")
+            st.json(_res["generated"])
 
 
 # ════════════════════════════════════════════════════════════════════════════

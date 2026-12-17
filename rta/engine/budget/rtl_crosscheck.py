@@ -604,6 +604,38 @@ def _parse_verilator_dtype_range(spec: Dict[str, Any]) -> str:
     return "scalar"
 
 
+def _loads_verilator_json(text: str) -> Any:
+    """Parse Verilator AST JSON, tolerating unescaped Windows path separators.
+
+    Verilator on Windows can emit ``C:\\work\\top.sv`` inside JSON strings with
+    some backslashes unescaped, which is invalid JSON. Walk the text once,
+    keeping valid escape pairs intact and doubling only the invalid ones, then
+    retry the parse.
+    """
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "\\" and i + 1 < n:
+            nxt = text[i + 1]
+            if nxt in '"\\/bfnrt' or (
+                    nxt == "u" and re.fullmatch(r"[0-9a-fA-F]{4}", text[i + 2:i + 6] or "")):
+                out.append(text[i:i + 2])
+                i += 2
+                continue
+            out.append("\\\\")
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return json.loads("".join(out))
+
+
 def _parse_verilator_json_tree(
     tree_data: Dict[str, Any],
     meta_data: Optional[Dict[str, Any]],
@@ -866,8 +898,8 @@ def _run_external_tool(
         if tree_files:
             meta_info["output_files"].extend([p.name for p in tree_files] + [p.name for p in meta_files])
             try:
-                tree_data = json.loads(tree_files[0].read_text(encoding="utf-8-sig"))
-                meta_data = json.loads(meta_files[0].read_text(encoding="utf-8-sig")) if meta_files else None
+                tree_data = _loads_verilator_json(tree_files[0].read_text(encoding="utf-8-sig"))
+                meta_data = _loads_verilator_json(meta_files[0].read_text(encoding="utf-8-sig")) if meta_files else None
                 summary = _parse_verilator_json_tree(
                     tree_data, meta_data, fileset.top_module, tool_ver
                 )

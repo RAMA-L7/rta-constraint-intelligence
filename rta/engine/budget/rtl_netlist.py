@@ -1808,10 +1808,25 @@ def generate_budget_manifest_from_rtl(
     defaulted_clocks: List[str] = []
     manifest_warnings: List[str] = []
 
+    def _is_clock_port(name: str) -> bool:
+        """True for real clock ports, not clock enables/gates/muxes.
+
+        SweRV exposes dbg_bus_clk_en / dma_bus_clk_en / ifu_bus_clk_en next to
+        the real `clk`; treating enables as clocks multiplied the manifest and
+        hid the SDC's 1.75 ns core clock behind a 10 ns default.
+        """
+        low = name.lower()
+        if "clk" not in low and "tck" not in low:
+            return False
+        return not any(tok in low for tok in (
+            "clk_en", "clk_gate", "clk_sel", "clk_mux", "clk_div", "clock_en",
+            "clock_gate", "clock_sel", "clock_mux",
+        ))
+
     rtl_clock_ports = [
         (pname, dp)
         for pname, dp in sorted(ctx.ports.items())
-        if dp.direction == "input" and ("clk" in pname.lower() or "tck" in pname.lower())
+        if dp.direction == "input" and _is_clock_port(pname)
     ]
 
     for pname, _dp in rtl_clock_ports:

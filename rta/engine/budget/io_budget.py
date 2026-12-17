@@ -1459,12 +1459,25 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
             return f"{prefix}[WAIVED] [{f.code}] (id={fid}) {f.message} (waived: {rsn})"
         return f"{prefix}[{f.code}] (id={fid}) {f.message}"
 
+    # Large budgets (hundreds of interfaces x 4 corners) produced thousands of
+    # near-identical PASS lines. Aggregate successful scenario checks per
+    # interface once the report is big; failures always keep full detail and
+    # --format json still carries every scenario.
+    _aggregate = len(report.results) > 24
+    _pass_groups: Dict[str, list] = {}
+    _pass_order: list = []
     for r in report.results:
         tag = (
             "WAIVED"
             if (r.passed and r.findings and all(getattr(f, "waived", False) for f in r.findings))
             else ("PASS" if r.passed else "FAIL")
         )
+        if _aggregate and tag == "PASS" and not r.findings:
+            if r.interface not in _pass_groups:
+                _pass_groups[r.interface] = []
+                _pass_order.append(r.interface)
+            _pass_groups[r.interface].append(r)
+            continue
         lines.append(
             f"  [{tag}] {r.interface} ({r.scenario} / {r.mode} / {r.check}): "
             f"drv={r.driver_delay_ns:g} + ic={r.interconnect_delay_ns:g} + "
@@ -1473,6 +1486,14 @@ def format_budget_report(report: BudgetValidationReport, fmt: str = "text") -> s
         )
         for f in r.findings:
             lines.append(_fmt_finding("         ", f))
+    for _iface in _pass_order:
+        _rows = _pass_groups[_iface]
+        _worst = min(_rows, key=lambda x: x.slack_ns)
+        lines.append(
+            f"  [PASS] {_iface}: {len(_rows)} scenario check(s) passed, "
+            f"worst slack={_worst.slack_ns:+.3f}ns ({_worst.scenario}), "
+            f"period={_worst.period_ns:g}ns"
+        )
     if report.netlist_report is not None:
         nr = report.netlist_report
         n_tag = "PASS" if nr.passed else "FAIL"

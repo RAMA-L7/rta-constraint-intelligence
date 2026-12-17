@@ -1072,3 +1072,23 @@ class TestAsymmetricApprovalSigning:
         assert c_req == 1
         assert any(f["code"] == "IOB-GOV-SIG" for f in json.loads(out_req)["findings"])
 
+
+
+def test_approve_current_manifest_without_sta_proposal(tmp_path, capsys):
+    """`budget approve --current` approves the manifest as-is and satisfies --require-approvals."""
+    import shutil
+    demo = ROOT / "rta" / "examples" / "budget_demo"
+    work = tmp_path / "demo"
+    shutil.copytree(demo, work)
+    manifest = work / "io_budget.json"
+
+    code, out, err = _run_cli(
+        ["budget", "approve", "--manifest", str(manifest), "--current",
+         "--approver", "lead@example.org", "--confirm"], capsys)
+    assert code == 0, err
+    assert "Approved proposal" in out
+
+    code, out, err = _run_cli(
+        ["budget", "verify-governance", "--manifest", str(manifest), "--require-approvals"], capsys)
+    assert code == 0, err
+    assert "VERIFIED" in out
