@@ -297,6 +297,15 @@ def check_sdc(text: str, context=None) -> CheckResult:
     orig = text
     text = '\n'.join(c.text for c in logical)
     lines = orig.splitlines()
+    # Prefix -> first source line. find_line() is a linear scan, so calling it
+    # once per command made long SDCs quadratic; this index is O(n) once.
+    _line_index: dict = {}
+    for _c in logical:
+        _line_index.setdefault(_c.text.strip()[:40], _c.start_line)
+
+    def _line_of(cmd: str) -> int:
+        return _line_index.get((cmd or "").strip()[:40], 0)
+
     # Phase 13: retain the normalized logical commands so structured finding
     # identity can be derived from SDC command text (message-independent).
     result.logical = logical
@@ -458,7 +467,7 @@ def check_sdc(text: str, context=None) -> CheckResult:
         if not net_dep and names:
             for rn in names:
                 if rn not in defined_clock_names:
-                    ln = find_line(logical, id_.strip()[:40])
+                    ln = _line_of(id_)
                     issues.append(Issue("error", "SDC-046",
                         f'set_input_delay -clock "{rn}" references an undefined clock '
                         f'(no create_clock/create_generated_clock defines it).',
@@ -468,7 +477,7 @@ def check_sdc(text: str, context=None) -> CheckResult:
         if not net_dep and names:
             for rn in names:
                 if rn not in defined_clock_names:
-                    ln = find_line(logical, od.strip()[:40])
+                    ln = _line_of(od)
                     issues.append(Issue("error", "SDC-046",
                         f'set_output_delay -clock "{rn}" references an undefined clock '
                         f'(no create_clock/create_generated_clock defines it).',
@@ -480,7 +489,7 @@ def check_sdc(text: str, context=None) -> CheckResult:
         if not net_dep and names:
             for rn in names:
                 if rn not in defined_clock_names:
-                    ln = find_line(logical, gc.strip()[:40])
+                    ln = _line_of(gc)
                     issues.append(Issue("warning", "SDC-047",
                         f'create_generated_clock -master_clock "{rn}" references an undefined '
                         f'master clock — generated clock period/phase cannot be determined.',
@@ -495,7 +504,7 @@ def check_sdc(text: str, context=None) -> CheckResult:
                 # names can be statically verified as defined.
                 if (gname and gname not in defined_clock_names and
                         not any(ch in gname for ch in '*?[]{}')):
-                    ln = find_line(logical, cg.strip()[:40])
+                    ln = _line_of(cg)
                     issues.append(Issue("warning", "SDC-048",
                         f'set_clock_groups references clock "{gname}" which is not defined '
                         f'by any create_clock/create_generated_clock.',
@@ -543,7 +552,7 @@ def check_sdc(text: str, context=None) -> CheckResult:
         _suffix = (f" (accumulated over {_rec['count']} commands)"
                    if _rec["accumulated"] else "")
         names, net_dep = _clock_ref(id_, 'clock')
-        ln = find_line(logical, id_.strip()[:40]) if id_ else 0
+        ln = _line_of(id_) if id_ else 0
         ref_name = names[0] if names else None
         # Relevant context (deterministic): only values computed above.
         port_m = re.search(r'\[get_ports\s+([^\]]+)\]', id_)
@@ -586,7 +595,7 @@ def check_sdc(text: str, context=None) -> CheckResult:
         _suffix = (f" (accumulated over {_rec['count']} commands)"
                    if _rec["accumulated"] else "")
         names, net_dep = _clock_ref(od, 'clock')
-        ln = find_line(logical, od.strip()[:40]) if od else 0
+        ln = _line_of(od) if od else 0
         ref_name = names[0] if names else None
         if ref_name and ref_name in period_map:
             if val >= period_map[ref_name]:
@@ -632,7 +641,7 @@ def check_sdc(text: str, context=None) -> CheckResult:
             continue
         obj = obj_m.group(1).strip()
         val = val_m.group(1).lower()
-        ln = find_line(logical, ca.strip()[:40]) if ca else 0
+        ln = _line_of(ca) if ca else 0
         if obj in ca_objects:
             prev_val, prev_ln, _ = ca_objects[obj]
             if prev_val != val:
