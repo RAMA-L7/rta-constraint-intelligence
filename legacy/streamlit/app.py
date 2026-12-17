@@ -178,6 +178,16 @@ button[data-testid^="stBaseButton"] { color:#0b1220 !important; }
 code { font-family:"Cascadia Mono",Consolas,monospace !important; font-size:11.5px !important; }
 pre { background:#080b10 !important; border:1px solid #222b3a !important; border-radius:5px !important; }
 
+/* Narrow screens: Streamlit stacks columns itself; tighten the shell so the
+   tab bar and metrics stay usable on a laptop half-screen or tablet. */
+@media (max-width: 900px) {
+  [data-testid="stMainBlockContainer"] { padding-left:10px !important; padding-right:10px !important; }
+  .stTabs [data-testid="stTab"] { font-size:10.5px !important; padding:2px 6px !important; }
+  .sdc-header h1 { font-size:18px !important; }
+  [data-testid="stMetricValue"], [data-testid="stMetricValue"] * { font-size:15px !important; }
+  .stButton > button, [data-testid^="stBaseButton"] { width:100% !important; }
+}
+
 /* custom Ṛta cards inherit the dark palette */
 .metric-card, .issue-card, .home-card { border-radius:5px !important; }
 .status-banner { border-radius:5px !important; }

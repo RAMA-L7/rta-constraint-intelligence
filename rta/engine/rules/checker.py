@@ -559,7 +559,10 @@ def check_sdc(text: str, context=None) -> CheckResult:
         }
         if ref_name and ref_name in period_map:
             ctx["clock_period"] = period_map[ref_name]
-            ctx["delay_to_period_ratio"] = round(val / period_map[ref_name], 4)
+            # A zero/negative period is itself invalid SDC (flagged by the clock
+            # rules); never divide by it here.
+            if period_map[ref_name] > 0:
+                ctx["delay_to_period_ratio"] = round(val / period_map[ref_name], 4)
             if val >= period_map[ref_name]:
                 issues.append(Issue("error", "SDC-008",
                     f'set_input_delay {val}ns equals/exceeds clock {ref_name} period '

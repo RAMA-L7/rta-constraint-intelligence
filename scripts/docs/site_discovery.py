@@ -373,3 +373,49 @@ def sync_html_discovery_head(html_text: str, page: Path, manifest: dict) -> str:
     if existing_re.search(html_text):
         return existing_re.sub(lambda _m: block, html_text, count=1)
     return html_text.replace("</head>", f"{block}\n</head>", 1)
+
+
+def main(argv=None) -> int:
+    """Sync (or --check) the discovery assets.
+
+    Historically this module had no entry point, so `site_discovery.py --check`
+    exited 0 without checking anything. This mirrors what sync_metrics.py does
+    with the same builders, so the documented gate is real.
+    """
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true",
+                        help="verify the assets are up to date instead of writing them")
+    parser.add_argument("--manifest", type=Path,
+                        default=ROOT / "rta" / "evidence" / "manifest" / "RELEASE_EVIDENCE.json")
+    args = parser.parse_args(argv)
+
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    files = {
+        SITE_DIR / "llms.txt": build_llms_txt(manifest),
+        SITE_DIR / "llms-full.txt": build_llms_full_txt(manifest),
+        SITE_DIR / "sitemap.xml": build_sitemap_xml(manifest),
+        SITE_DIR / "robots.txt": build_robots_txt(),
+    }
+    for page in iter_site_html_pages():
+        files[page] = sync_html_discovery_head(page.read_text(encoding="utf-8"), page, manifest)
+
+    stale = [p for p, expected in files.items()
+             if not p.is_file() or p.read_text(encoding="utf-8") != expected]
+    if args.check:
+        if stale:
+            for p in stale:
+                print(f"STALE discovery asset: {p.relative_to(ROOT).as_posix()}", file=sys.stderr)
+            return 1
+        print(f"discovery OK: {len(files)} asset(s) up to date")
+        return 0
+    for p, expected in files.items():
+        if p in stale:
+            p.write_text(expected, encoding="utf-8")
+    print(f"discovery synced: {len(files) - len(stale)} unchanged, {len(stale)} written")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
