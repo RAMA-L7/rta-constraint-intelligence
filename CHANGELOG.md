@@ -2,6 +2,24 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
+## [2.0.6] - 2026-12-17
+
+### Added - Top-Level Depth, Governance & Cross-Check
+
+- **Web Budget tab depth (`legacy/streamlit/app.py`)**: results persist across widget interactions (session state), a corner-matrix preview (scenario/mode/corner/check), a findings table with severity and free-text filters, JSON/CSV/HTML downloads, and per-scenario block SDC generation.
+- **`rta budget approve --current`**: approves the manifest's current content without an STA proposal (`--manifest FILE --current --confirm`), recording the same governance audit trail. Verified with `verify-governance --require-approvals` -> `VERIFIED`.
+- **Verilator cross-check on Windows (`rta/engine/budget/rtl_crosscheck.py`)**: Verilator's AST JSON can contain unescaped Windows path separators; a single-pass repair keeps valid escape pairs intact and doubles only invalid ones. Real Verilator 5.053 run on the demo design: exit 0, 69.23% match, 0 critical, 9 warnings.
+
+### Changed - Budget Reports & Clock Inference
+
+- **Text aggregation**: passing scenario checks are grouped per interface once a report exceeds 24 results. tinyRocket (624 interfaces, 2496 checks): 414 KB / 2500 lines -> 81.5 KB / 628 lines (-80%). Failures keep full detail; `--format json`/`csv` unchanged.
+- **Clock ports**: ports such as `dbg_bus_clk_en`, `dma_bus_clk_en`, `ifu_bus_clk_en` are clock enables, not clocks. SweRV now resolves `core_clock = 1.75 ns` from its own SDC instead of defaulting a `clk_sys` clock to 10 ns.
+- **Scale evidence**: SweRV (159k-line / 6 MB Verilog, 219 ports, 3754 instances) -> 458 pad interfaces, 1832/1832 scenarios PASS at 1.75 ns; netlist parse 4.7 s, `init-from-rtl` 9.2 s.
+
+### Fixed
+
+- Verilator AST parse failure (`Invalid \escape`) on Windows path separators.
+
 ## [2.0.5] - 2026-12-17
 
 ### Added - Web Console, Benchmarks, Block-Level Depth

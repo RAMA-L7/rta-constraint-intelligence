@@ -8,6 +8,23 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "2.0.6": [
+        "Top-Level Usability & Depth: text budget reports aggregate passing "
+        "scenario checks per interface (tinyRocket 624 interfaces: 414 KB -> "
+        "81.5 KB), clock-enable ports (`*_clk_en`) are no longer treated as "
+        "clocks (SweRV resolves its real 1.75 ns `core_clock` instead of a "
+        "defaulted 10 ns clock), and the web Budget tab gains a corner-matrix "
+        "preview, severity/text finding filters, and results that persist "
+        "across widget interactions.",
+        "Governance & Cross-Check: `rta budget approve --manifest FILE "
+        "--current --confirm` approves the manifest as it stands with the same "
+        "audit trail, and the Verilator RTL cross-check now works on Windows "
+        "(unescaped path separators in Verilator's AST JSON are repaired; "
+        "demo design: 69.23% match, 0 critical).",
+        "Scale Evidence: SweRV (159k-line / 6 MB Verilog, 219 ports, 3754 "
+        "instances) yields 458 pad interfaces and 1832/1832 passing budget "
+        "scenarios at the real 1.75 ns period.",
+    ],
     "2.0.5": [
         "Web Console & Benchmarks: the Streamlit console gets the dark EDA-pro "
         "theme, a compact wrapped 14-tab bar, a Budget tab (manifest upload, "
