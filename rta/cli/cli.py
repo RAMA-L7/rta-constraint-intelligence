@@ -205,6 +205,47 @@ def _render_readiness_diff(diff: dict) -> list[str]:
     return lines
 
 
+_TEXT_GROUP_LIMIT = 40
+
+
+def _emit_grouped(out, items, prefix="  ", msg_chars=120):
+    """Print findings grouped by (code, line, line2, message) with counts.
+
+    Keeps the text report readable when one constraint expands into hundreds of
+    per-port findings (e.g. SDC-008 on [all_inputs]); ``--verbose`` and the
+    JSON/SARIF outputs still list every finding individually.
+    """
+    def _get(item, key, default=None):
+        if isinstance(item, dict):
+            return item.get(key, default)
+        return getattr(item, key, default)
+
+    groups = {}
+    order = []
+    for it in items:
+        key = (_get(it, "code", ""), _get(it, "line", 0) or 0,
+               _get(it, "line2", 0) or 0, _get(it, "msg", ""))
+        if key not in groups:
+            groups[key] = 0
+            order.append(key)
+        groups[key] += 1
+
+    for key in order[:_TEXT_GROUP_LIMIT]:
+        code, line, line2, msg = key
+        ln = f" :{line}" if line else ""
+        ln2 = f" ↔:{line2}" if line2 else ""
+        suffix = f"  (×{groups[key]})" if groups[key] > 1 else ""
+        text = msg if len(msg) <= msg_chars else msg[:msg_chars - 1] + "…"
+        out.writeln(f"{prefix}[{code}]{ln}{ln2} {text}{suffix}")
+    hidden_groups = len(order) - _TEXT_GROUP_LIMIT
+    if hidden_groups > 0:
+        hidden = sum(groups[k] for k in order[_TEXT_GROUP_LIMIT:])
+        out.writeln(
+            f"{prefix}... {hidden_groups} more group(s), {hidden} finding(s) hidden; "
+            f"use --verbose or --json for the full list"
+        )
+
+
 def cmd_check(args):
     """Validate an SDC file and report errors / warnings / info."""
     from checker import check_sdc, Issue
@@ -500,10 +541,7 @@ def cmd_check(args):
                 out.writeln(f"    {dim.replace('_', ' '):<18} {ev.get('status', '—')}")
                 if ev.get("summary"):
                     out.writeln(f"      {ev['summary']}")
-            for b in _rdy.get("blockers", []):
-                ln = f" :{b['line']}" if b.get("line") else ""
-                ln2 = f" ↔:{b['line2']}" if b.get("line2") else ""
-                out.writeln(f"    BLOCKER [{b['code']}]{ln}{ln2} {b['msg'][:90]}")
+            _emit_grouped(out, _rdy.get("blockers", []), "    BLOCKER ", msg_chars=90)
             for r in _rdy.get("review_items", [])[:6]:
                 ln = f" :{r['line']}" if r.get("line") else ""
                 ln2 = f" ↔:{r['line2']}" if r.get("line2") else ""
@@ -521,17 +559,21 @@ def cmd_check(args):
         if result.errors:
             if args.verbose:
                 out.writeln(f"\n  ERRORS  ({len(result.errors)}):")
-            for i in result.errors:
-                ln = f" :{i.line}" if i.line else ""
-                out.writeln(f"  [{i.code}]{ln} {i.msg}")
+                for i in result.errors:
+                    ln = f" :{i.line}" if i.line else ""
+                    out.writeln(f"  [{i.code}]{ln} {i.msg}")
+            else:
+                _emit_grouped(out, result.errors, "  ")
 
         # Warnings
         if result.warnings:
             if args.verbose:
                 out.writeln(f"\n  WARNINGS  ({len(result.warnings)}):")
-            for i in result.warnings:
-                ln = f" :{i.line}" if i.line else ""
-                out.writeln(f"  [{i.code}]{ln} {i.msg}")
+                for i in result.warnings:
+                    ln = f" :{i.line}" if i.line else ""
+                    out.writeln(f"  [{i.code}]{ln} {i.msg}")
+            else:
+                _emit_grouped(out, result.warnings, "  ")
 
         # Info
         if result.info and args.verbose:
@@ -1459,10 +1501,11 @@ def cmd_budget(args):
 
     if rtl_fileset_path:
         if netlist_file_arg is not None:
-            try:
-                netlist_file_arg.close()
-            except Exception:
-                pass
+            for _fh in (netlist_file_arg if isinstance(netlist_file_arg, (list, tuple)) else [netlist_file_arg]):
+                try:
+                    _fh.close()
+                except Exception:
+                    pass
             fatal("budget: cannot combine --rtl-fileset with --netlist", code=2)
         if compare_manifest_path and netlist_manifest_arg and compare_manifest_path != netlist_manifest_arg:
             fatal("budget: specify at most one modeled manifest via --compare-manifest or --netlist-manifest", code=2)
@@ -2302,13 +2345,17 @@ def _load_design_context(args):
     """
     netlist = getattr(args, "netlist", None)
     manifest = getattr(args, "netlist_manifest", "")
-    if netlist and manifest:
-        try:
-            netlist.close()
-        except Exception:
-            pass
+    netlist_files = []
+    if netlist:
+        netlist_files = netlist if isinstance(netlist, (list, tuple)) else [netlist]
+    if netlist_files and manifest:
+        for _fh in netlist_files:
+            try:
+                _fh.close()
+            except Exception:
+                pass
         fatal("cannot specify both --netlist and --netlist-manifest", code=2)
-    if not netlist and not manifest:
+    if not netlist_files and not manifest:
         return None, ""
     if manifest:
         from design_context import load_netlist_manifest, NetlistManifestError
@@ -2317,12 +2364,15 @@ def _load_design_context(args):
         except (NetlistManifestError, ValueError) as e:
             fatal(f"netlist manifest: {e}", code=2)
     else:
-        try:
-            v_text = netlist.read()
-        except Exception as e:
-            fatal(f"cannot read netlist {netlist.name}: {e}")
-        finally:
-            netlist.close()
+        _texts = []
+        for _fh in netlist_files:
+            try:
+                _texts.append(_fh.read())
+            except Exception as e:
+                fatal(f"cannot read netlist {_fh.name}: {e}")
+            finally:
+                _fh.close()
+        v_text = "\n".join(_texts)
         from design_context import parse_verilog
         outcome = parse_verilog(v_text, top=getattr(args, "top", "") or "")
         if outcome.errors:
@@ -2397,8 +2447,19 @@ def cmd_coverage(args):
         if design_note:
             out.writeln(f"  {design_note}")
         out.writeln()
-        out.writeln(f"  Overall Coverage: {result.score:.1f}%  ({result.total_present}/{result.total_items} items)")
+        out.writeln(f"  Rule-category coverage: {result.score:.1f}%  ({result.total_present}/{result.total_items} items)")
         out.writeln(f"  Missing: {result.total_missing}")
+        # Object coverage answers "how many real ports are constrained?" instead
+        # of "how many checklist categories are present?" - the two can differ a
+        # lot, and the object number is the one a signoff owner cares about.
+        if design_cov is not None:
+            _ds = design_cov.summary()
+            _tot = sum(_ds[k]["total"] - _ds[k].get("exempt", 0) - _ds[k].get("not_applicable", 0)
+                       for k in ("inputs", "outputs"))
+            _cov = sum(_ds[k].get("constrained", 0) + _ds[k].get("partial", 0)
+                       for k in ("inputs", "outputs"))
+            _pct = (100.0 * _cov / _tot) if _tot else 0.0
+            out.writeln(f"  Object coverage (ports): {_pct:.1f}%  ({_cov}/{_tot} constrained)")
         # P1-4: coverage is a presence gap-analysis, never a correctness
         # verdict — the standalone CLI must state it like every other surface.
         out.writeln("  Coverage is NOT correctness — a fully covered SDC can still have timing errors.")
@@ -2796,6 +2857,7 @@ def _add_netlist_args(subparser: argparse.ArgumentParser, netlist_help: str) -> 
     group.add_argument(
         "--netlist", "-n",
         default=None,
+        action="append",
         metavar="FILE",
         help=netlist_help,
     )
@@ -2863,7 +2925,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--waivers", default="", metavar="FILE", help="Optional JSON/YAML waivers file keyed by deterministic finding ID")
     _add_netlist_args(
         p_check,
-        "Optional Verilog netlist for design-aware validation (SDC-055..059) and constraint coverage (SDC-064..066)",
+        "Optional Verilog netlist for design-aware validation (SDC-055..059) and constraint coverage (SDC-064..066); repeat --netlist for multi-file RTL",
     )
     # ── Readiness baseline / CI gate (Phase 12) ──
     p_check.add_argument("--save-baseline", default="", metavar="JSON",
@@ -3031,7 +3093,7 @@ def build_parser() -> argparse.ArgumentParser:
                           help="Optional modeled netlist manifest to diff against real elaborated RTL")
     _add_netlist_args(
         p_budget,
-        "Optional Verilog netlist to validate budget ports, pins, wildcards, and cross-block connectivity",
+        "Optional Verilog netlist to validate budget ports, pins, wildcards, and cross-block connectivity; repeat --netlist for multi-file RTL",
     )
 
     # ── analyze ──
@@ -3335,8 +3397,8 @@ def main(argv: list[str] | None = None):
         for _attr in ("v1", "v2"):
             if hasattr(args, _attr):
                 setattr(args, _attr, _open_decoded_arg(getattr(args, _attr), encoding=_enc))
-    if getattr(args, "netlist", None) is not None:
-        args.netlist = _open_decoded_arg(args.netlist, encoding=_enc)
+    if getattr(args, "netlist", None):
+        args.netlist = [_open_decoded_arg(p, encoding=_enc) for p in args.netlist]
 
     # Dispatch
     dispatch = {

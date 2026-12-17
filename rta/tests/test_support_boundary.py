@@ -105,9 +105,9 @@ class TestOptionAudit:
     def test_input_delay_clock_max_min_interpreted(self):
         interp = INTERPRETED_OPTIONS["set_input_delay"]
         assert {"-clock", "-max", "-min"} <= interp
-        # standard-but-uninterpreted options are documented, not hidden
+        # -add_delay is now interpreted: accumulation is honored by SDC-008/009
         assert "-add_delay" in STANDARD_OPTIONS["set_input_delay"]
-        assert "-add_delay" not in interp
+        assert "-add_delay" in interp
 
     def test_bogus_option_not_in_standard(self):
         assert "-bogus" not in STANDARD_OPTIONS["create_clock"]

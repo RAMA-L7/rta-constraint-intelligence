@@ -4,7 +4,7 @@
 > Website: https://rama-l7.github.io/rta-constraint-intelligence/
 > Repository: https://github.com/RAMA-L7/rta-constraint-intelligence
 > PyPI: https://pypi.org/project/rta-constraint-intelligence/ (`rta-constraint-intelligence==2.0.4`)
-> License: MIT | Python: `>=3.10` | Status: `RC_READY_WITH_KNOWN_LIMITATIONS` | Evidence Updated: `2026-12-16`
+> License: MIT | Python: `>=3.10` | Status: `RC_READY_WITH_KNOWN_LIMITATIONS` | Evidence Updated: `2026-12-17`
 
 ---
 
@@ -62,9 +62,9 @@
 - Product: `Ṛta Constraint Intelligence with I/O Budgeting` (`Ṛta`)
 - Version: `2.0.4`
 - Core Engine Tests (`rta/tests/`): `942` across `30` test files
-- v2 & Integration Tests (`tests/`): `853`
+- v2 & Integration Tests (`tests/`): `903`
 - Evidence Benchmark Tests (`rta/evidence/`): `30`
-- Total Repository Tests: `1825`
+- Total Repository Tests: `1875`
 - Unified Checks Total: `174` (`sdc_chg_rules=118`, `iob_engine_rules=35`, `iob_diagnostic_codes=21`, `iob_total=56`)
 - Golden Runners: `9` (run_golden, run_golden_semantic, run_reference_designs, run_netlist_aware, run_design_coverage, run_constraint_interactions, run_readiness, run_readiness_diff, run_production_hardening)
 - Benchmark Suites: `42`

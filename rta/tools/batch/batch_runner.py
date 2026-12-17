@@ -115,6 +115,13 @@ def batch_check(directory: str, verbose: bool = False) -> BatchSummary:
 
         status = "ok"
         msg = f"{len(result.errors)} errors, {len(result.warnings)} warnings"
+        # Per-file rule rollup: makes a multi-file sweep triageable without
+        # opening every file (e.g. "SDC-008 ×361, SDC-009 ×331").
+        from collections import Counter
+        counts = Counter(i.code for i in list(result.errors) + list(result.warnings))
+        if counts:
+            top = ", ".join(f"{code} ×{n}" for code, n in counts.most_common(3))
+            msg += f" ({top})"
         if result.errors:
             status = "error"
         elif result.warnings:

@@ -4,7 +4,7 @@
 
 import streamlit as st
 import json
-from rules_registry import APP_VERSION, get_all_rules
+from rules_registry import APP_VERSION, get_all_checks
 from .components import (
     download_button, MODULE_ICONS, section_header,
     metric_cards_row, status_banner,
@@ -13,8 +13,13 @@ from .feedback import feedback_widget
 
 
 def render():
-    all_rules = get_all_rules()
-    section_header("📋 SDC Rules Reference", f"All {len(all_rules)} rule codes across 4 modules.")
+    all_rules = get_all_checks()
+    _modules = sorted(set(r.module for r in all_rules))
+    section_header(
+        "📋 Rules & Checks Reference",
+        f"All {len(all_rules)} checks across {len(_modules)} modules "
+        f"(SDC/CHG rules plus the I/O-budget engine rules and diagnostic codes).",
+    )
 
     col1, col2, col3 = st.columns(3)
     with col1:

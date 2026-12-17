@@ -297,6 +297,15 @@ def check_sdc(text: str, context=None) -> CheckResult:
     orig = text
     text = '\n'.join(c.text for c in logical)
     lines = orig.splitlines()
+    # Prefix -> first source line. find_line() is a linear scan, so calling it
+    # once per command made long SDCs quadratic; this index is O(n) once.
+    _line_index: dict = {}
+    for _c in logical:
+        _line_index.setdefault(_c.text.strip()[:40], _c.start_line)
+
+    def _line_of(cmd: str) -> int:
+        return _line_index.get((cmd or "").strip()[:40], 0)
+
     # Phase 13: retain the normalized logical commands so structured finding
     # identity can be derived from SDC command text (message-independent).
     result.logical = logical
@@ -458,7 +467,7 @@ def check_sdc(text: str, context=None) -> CheckResult:
         if not net_dep and names:
             for rn in names:
                 if rn not in defined_clock_names:
-                    ln = find_line(logical, id_.strip()[:40])
+                    ln = _line_of(id_)
                     issues.append(Issue("error", "SDC-046",
                         f'set_input_delay -clock "{rn}" references an undefined clock '
                         f'(no create_clock/create_generated_clock defines it).',
@@ -468,7 +477,7 @@ def check_sdc(text: str, context=None) -> CheckResult:
         if not net_dep and names:
             for rn in names:
                 if rn not in defined_clock_names:
-                    ln = find_line(logical, od.strip()[:40])
+                    ln = _line_of(od)
                     issues.append(Issue("error", "SDC-046",
                         f'set_output_delay -clock "{rn}" references an undefined clock '
                         f'(no create_clock/create_generated_clock defines it).',
@@ -480,7 +489,7 @@ def check_sdc(text: str, context=None) -> CheckResult:
         if not net_dep and names:
             for rn in names:
                 if rn not in defined_clock_names:
-                    ln = find_line(logical, gc.strip()[:40])
+                    ln = _line_of(gc)
                     issues.append(Issue("warning", "SDC-047",
                         f'create_generated_clock -master_clock "{rn}" references an undefined '
                         f'master clock — generated clock period/phase cannot be determined.',
@@ -495,7 +504,7 @@ def check_sdc(text: str, context=None) -> CheckResult:
                 # names can be statically verified as defined.
                 if (gname and gname not in defined_clock_names and
                         not any(ch in gname for ch in '*?[]{}')):
-                    ln = find_line(logical, cg.strip()[:40])
+                    ln = _line_of(cg)
                     issues.append(Issue("warning", "SDC-048",
                         f'set_clock_groups references clock "{gname}" which is not defined '
                         f'by any create_clock/create_generated_clock.',
@@ -507,12 +516,43 @@ def check_sdc(text: str, context=None) -> CheckResult:
     # statement produces at most one finding. When the clock reference is missing
     # or netlist-dependent, the delay is checked once against the tightest defined
     # period instead of being duplicated per clock.
-    for id_ in input_delay:
-        val = _delay_value(id_, 'set_input_delay')
-        if val is None:
-            continue
+    # Effective delay per (target, clock, edge). SDC semantics: a later delay for
+    # the same objects/clock/edge replaces the earlier one unless -add_delay is
+    # given, in which case the values accumulate. Checking each command in
+    # isolation both misses an accumulated violation and duplicates findings.
+    def _delay_groups(cmds, cmd_name):
+        state = {}
+        order = []
+        for cmd in cmds:
+            val = _delay_value(cmd, cmd_name)
+            if val is None:
+                continue
+            names, _net_dep = _clock_ref(cmd, 'clock')
+            tgt_m = re.search(
+                r'\[(?:get_ports|all_inputs|all_outputs|remove_from_collection)\s*[^\]]*\]', cmd)
+            target = tgt_m.group(0) if tgt_m else cmd.strip()[:60]
+            edge = "-min" if "-min" in cmd else "-max" if "-max" in cmd else "both"
+            key = (target, names[0] if names else None, edge)
+            if key not in state:
+                state[key] = {"total": 0.0, "cmd": cmd, "count": 0, "accumulated": False}
+                order.append(key)
+            rec = state[key]
+            if "-add_delay" in cmd and rec["count"]:
+                rec["total"] += val
+                rec["accumulated"] = True
+            else:
+                rec["total"] = val
+            rec["cmd"] = cmd
+            rec["count"] += 1
+        return [(key, state[key]) for key in order]
+
+    for (_target, _ref, _edge), _rec in _delay_groups(input_delay, 'set_input_delay'):
+        id_ = _rec["cmd"]
+        val = _rec["total"]
+        _suffix = (f" (accumulated over {_rec['count']} commands)"
+                   if _rec["accumulated"] else "")
         names, net_dep = _clock_ref(id_, 'clock')
-        ln = find_line(logical, id_.strip()[:40]) if id_ else 0
+        ln = _line_of(id_) if id_ else 0
         ref_name = names[0] if names else None
         # Relevant context (deterministic): only values computed above.
         port_m = re.search(r'\[get_ports\s+([^\]]+)\]', id_)
@@ -528,11 +568,14 @@ def check_sdc(text: str, context=None) -> CheckResult:
         }
         if ref_name and ref_name in period_map:
             ctx["clock_period"] = period_map[ref_name]
-            ctx["delay_to_period_ratio"] = round(val / period_map[ref_name], 4)
+            # A zero/negative period is itself invalid SDC (flagged by the clock
+            # rules); never divide by it here.
+            if period_map[ref_name] > 0:
+                ctx["delay_to_period_ratio"] = round(val / period_map[ref_name], 4)
             if val >= period_map[ref_name]:
                 issues.append(Issue("error", "SDC-008",
                     f'set_input_delay {val}ns equals/exceeds clock {ref_name} period '
-                    f'{period_map[ref_name]}ns — leaves no timing margin for input logic.',
+                    f'{period_map[ref_name]}ns — leaves no timing margin for input logic.{_suffix}',
                     line=ln, context=ctx))
         elif period_map and not (ref_name and ref_name not in period_map):
             # No usable -clock reference → fall back to the tightest period once.
@@ -543,28 +586,29 @@ def check_sdc(text: str, context=None) -> CheckResult:
             if val >= period_map[tgt_name]:
                 issues.append(Issue("error", "SDC-008",
                     f'set_input_delay {val}ns equals/exceeds clock {tgt_name} period '
-                    f'{period_map[tgt_name]}ns — leaves no timing margin for input logic.',
+                    f'{period_map[tgt_name]}ns — leaves no timing margin for input logic.{_suffix}',
                     line=ln, context=ctx))
 
-    for od in output_delay:
-        val = _delay_value(od, 'set_output_delay')
-        if val is None:
-            continue
+    for (_target, _ref, _edge), _rec in _delay_groups(output_delay, 'set_output_delay'):
+        od = _rec["cmd"]
+        val = _rec["total"]
+        _suffix = (f" (accumulated over {_rec['count']} commands)"
+                   if _rec["accumulated"] else "")
         names, net_dep = _clock_ref(od, 'clock')
-        ln = find_line(logical, od.strip()[:40]) if od else 0
+        ln = _line_of(od) if od else 0
         ref_name = names[0] if names else None
         if ref_name and ref_name in period_map:
             if val >= period_map[ref_name]:
                 issues.append(Issue("error", "SDC-009",
                     f'set_output_delay {val}ns equals/exceeds clock {ref_name} period '
-                    f'{period_map[ref_name]}ns — leaves no timing margin for output logic.',
+                    f'{period_map[ref_name]}ns — leaves no timing margin for output logic.{_suffix}',
                     line=ln))
         elif period_map and not (ref_name and ref_name not in period_map):
             tgt_name = min(period_map, key=period_map.get)
             if val >= period_map[tgt_name]:
                 issues.append(Issue("error", "SDC-009",
                     f'set_output_delay {val}ns equals/exceeds clock {tgt_name} period '
-                    f'{period_map[tgt_name]}ns — leaves no timing margin for output logic.',
+                    f'{period_map[tgt_name]}ns — leaves no timing margin for output logic.{_suffix}',
                     line=ln))
 
     for vc in virtual_clocks:
@@ -597,7 +641,7 @@ def check_sdc(text: str, context=None) -> CheckResult:
             continue
         obj = obj_m.group(1).strip()
         val = val_m.group(1).lower()
-        ln = find_line(logical, ca.strip()[:40]) if ca else 0
+        ln = _line_of(ca) if ca else 0
         if obj in ca_objects:
             prev_val, prev_ln, _ = ca_objects[obj]
             if prev_val != val:

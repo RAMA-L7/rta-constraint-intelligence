@@ -45,6 +45,7 @@ never raises and never invents evidence.
 """
 
 import re
+from bisect import bisect_right
 from dataclasses import dataclass
 from typing import Dict, List, Set
 
@@ -131,6 +132,7 @@ def _case_analysis_map(text: str) -> Dict[str, "tuple[list, int]"]:
     """
     out: Dict[str, "tuple[list, int]"] = {}
     norm = _normalized(text)
+    _nl = [i for i, ch in enumerate(norm) if ch == "\n"]
     for m in re.finditer(
             r"set_case_analysis\s+(0|1|rising|falling|rise|fall)\s+(\[[^\]]*\]|\S+)",
             norm, re.IGNORECASE):
@@ -138,7 +140,7 @@ def _case_analysis_map(text: str) -> Dict[str, "tuple[list, int]"]:
         ref = m.group(2)
         inner = ref[1:-1] if ref.startswith("[") else ref
         names = _coll_names(inner)
-        ln = norm[:m.start()].count("\n") + 1
+        ln = bisect_right(_nl, m.start()) + 1
         for nm in names:
             if nm in out:
                 out[nm][0].append(val)
@@ -153,8 +155,9 @@ def _scan_enable_signals_in_sdc(text: str) -> Dict[str, int]:
     mode signals that must carry case analysis."""
     hits: Dict[str, int] = {}
     norm = _normalized(text)
+    _nl = [i for i, ch in enumerate(norm) if ch == "\n"]
     for m in re.finditer(r"\[(get_ports|get_pins|get_cells)\s+([^\]]*)\]", norm):
-        ln = norm[:m.start()].count("\n") + 1
+        ln = bisect_right(_nl, m.start()) + 1
         for nm in _coll_names(m.group(2)):
             if _is_scan_enable(nm) and nm not in hits:
                 hits[nm] = ln
