@@ -1,9 +1,9 @@
-# Ṛta Constraint Intelligence with I/O Budgeting — Full Technical Dossier (v2.0.4)
+# Ṛta Constraint Intelligence with I/O Budgeting — Full Technical Dossier (v2.0.5)
 
 > Canonical Identity: Ṛta Constraint Intelligence with I/O Budgeting
 > Website: https://rama-l7.github.io/rta-constraint-intelligence/
 > Repository: https://github.com/RAMA-L7/rta-constraint-intelligence
-> PyPI: https://pypi.org/project/rta-constraint-intelligence/ (`rta-constraint-intelligence==2.0.4`)
+> PyPI: https://pypi.org/project/rta-constraint-intelligence/ (`rta-constraint-intelligence==2.0.5`)
 > License: MIT | Python: `>=3.10` | Status: `RC_READY_WITH_KNOWN_LIMITATIONS` | Evidence Updated: `2026-12-17`
 
 ---
@@ -60,7 +60,7 @@
 ## 4. Complete Verification Metrics (SSOT: `RELEASE_EVIDENCE.json`)
 
 - Product: `Ṛta Constraint Intelligence with I/O Budgeting` (`Ṛta`)
-- Version: `2.0.4`
+- Version: `2.0.5`
 - Core Engine Tests (`rta/tests/`): `942` across `30` test files
 - v2 & Integration Tests (`tests/`): `903`
 - Evidence Benchmark Tests (`rta/evidence/`): `30`

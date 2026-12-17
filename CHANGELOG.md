@@ -2,7 +2,36 @@
 
 All notable changes to Ṛta (formerly SDC Tools) are documented here.
 
-## [2.0.4] — 2026-12-16
+## [2.0.5] - 2026-12-17
+
+### Added - Web Console, Benchmarks, Block-Level Depth
+
+- **Web console redesign (`legacy/streamlit/app.py`)**: dark EDA-pro theme, compact wrapped 14-tab bar, fixed left offset (the collapsed sidebar no longer reserves 236px), readable text in uploaders/expanders/alerts/metrics/buttons, the red tab indicator hidden, hero text overlap removed, and the two hero CTAs normalized to the same size.
+- **Budget tab**: manifest upload or paste with optional block SDC uploads, 4-corner MMMC scenario option, CDC toggle, metrics, text report and JSON/CSV/HTML downloads, plus per-scenario block SDC generation.
+- **Benchmarks tab + page**: four real open-source cores with per-design check and budget results, linked from the Home catalog and the business site (`features/benchmarks.html`), backed by `benchmarks/real_design_evaluation_204/` (raw transcripts, sample reports, `reproduce.ps1`).
+- **Rules tab**: now lists all 174 checks across 15 modules, including the IOB engine rules and diagnostics (was 118).
+- **Home catalog**: I/O Budget card added; card-to-tab navigation repaired; stale "119 rules" corrected to "174 checks".
+- **Advanced-rule fixtures (`samples/advanced_rules/`)**: one real fixture per `SDC-150..157` (netlist companions for 151/152/153), guarded by `tests/test_advanced_rule_fixtures.py`.
+- **SDC fuzzing (`tests/test_sdc_fuzz.py`)**: 41 deterministic adversarial cases.
+
+### Changed - Block-Level Reports, Coverage & Netlist Input
+
+- **Finding aggregation**: text reports group identical findings by rule/line/message and print counts (`SDC-008 x361`), capped at 40 groups with a pointer to `--verbose`/`--json`; `--verbose` and JSON/SARIF keep every finding.
+- **`-add_delay` honored**: input/output delays are evaluated per target/clock/edge with SDC replace-or-accumulate semantics; accumulated violations are reported once with `(accumulated over N commands)`.
+- **Object coverage**: design-aware `rta coverage` prints `Object coverage (ports): X% (n/m constrained)` next to the category checklist score.
+- **Multi-file netlist**: `--netlist` is repeatable for `check`, `coverage`, `analyze` and `budget`.
+- **Batch rollup**: each batch file message includes its top rule codes (`SDC-008 x361, SDC-009 x331`).
+- **Performance**: linear-time source-line index in the checker and bisect-based DFT line counting (24k-line SDC: 52.1s to 24.5s); 50k-instance netlist parses in 3.6s.
+- **Discovery gate**: `scripts/docs/site_discovery.py` now implements `--check`/write for real.
+- **Dependency pin**: `streamlit>=1.35,<2` in the `web`/`all` extras.
+- Mobile layout media query for the console.
+
+### Fixed
+
+- **ZeroDivisionError** on clocks with period 0 during input/output delay ratio analysis (found by the new fuzz suite).
+- Web console contrast/layout regressions listed above.
+
+## [2.0.4] - 2026-12-16
 
 ### Fixed — Non-ANSI `--pad-block` Support, Opt-In CDC Defaults & Waiver Diagnostics
 

@@ -4,7 +4,7 @@
 
 <p align="center">
 <!-- METRICS:start:version_badge -->
-  <img src="https://img.shields.io/badge/Version-2.0.4-blue" alt="Version">
+  <img src="https://img.shields.io/badge/Version-2.0.5-blue" alt="Version">
 <!-- METRICS:end:version_badge -->
   <img src="https://img.shields.io/badge/Python-3.10+-yellow" alt="Python">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
