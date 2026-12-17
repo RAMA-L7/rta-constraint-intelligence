@@ -8,6 +8,28 @@ release (newest first).
 
 #: version -> list of bullet lines describing what changed in that release.
 RELEASE_NOTES: dict[str, list[str]] = {
+    "2.0.5": [
+        "Web Console & Benchmarks: the Streamlit console gets the dark EDA-pro "
+        "theme, a compact wrapped 14-tab bar, a Budget tab (manifest upload, "
+        "4-corner MMMC, CDC option, JSON/CSV/HTML downloads, per-scenario SDC "
+        "generation) and a Benchmarks tab; the Home catalog gains an I/O Budget "
+        "card and card-to-tab navigation works again (`st.tabs` needs "
+        "`on_change=\"rerun\"` and label state).",
+        "Block-Level Depth: text reports aggregate identical findings with "
+        "counts (`SDC-008 x361`), `-add_delay` is honored with "
+        "replace-or-accumulate semantics (no more SCOPE-PARTIAL), object-level "
+        "port coverage is reported next to the category checklist, `--netlist` "
+        "is repeatable for multi-file RTL, batch summaries carry per-file top "
+        "rule codes, and `samples/advanced_rules/` ships one fixture per "
+        "SDC-150..157 guarded by tests.",
+        "Rules & Discovery: the web Rules tab lists all 174 checks (was 118), "
+        "and `site_discovery.py` finally has a real `--check` entry point "
+        "instead of silently exiting 0.",
+        "Performance & Robustness: linear-time source-line lookup and bisect "
+        "based DFT line counting cut a 24k-line SDC check from 52s to 24.5s; "
+        "a deterministic fuzzing suite found and fixed a ZeroDivisionError on "
+        "zero-period clocks; the Streamlit extra is pinned below 2.0.",
+    ],
     "2.0.4": [
         "Non-ANSI Verilog & `--pad-block` On-Ramp (`init-from-rtl`): parses "
         "non-ANSI body `input`/`output`/`inout` declarations and module-body "

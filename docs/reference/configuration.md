@@ -1,6 +1,6 @@
 # Configuration Reference
 
-Configuration formats, policy files, waivers, key configs, and optional external tool settings used by Ṛta <!-- METRICS:start:version_v -->v2.0.4<!-- METRICS:end:version_v -->.
+Configuration formats, policy files, waivers, key configs, and optional external tool settings used by Ṛta <!-- METRICS:start:version_v -->v2.0.5<!-- METRICS:end:version_v -->.
 
 ---
 
