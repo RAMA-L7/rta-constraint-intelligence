@@ -1,6 +1,6 @@
 # JSON Schema Reference
 
-Structured JSON inputs and outputs produced or validated by Ṛta <!-- METRICS:start:version_v -->v2.0.5<!-- METRICS:end:version_v -->.
+Structured JSON inputs and outputs produced or validated by Ṛta <!-- METRICS:start:version_v -->v2.0.6<!-- METRICS:end:version_v -->.
 
 > **Scope Note:** All JSON schemas describe constraint hygiene, connectivity checks, STA feedback records, and audit provenance only — passing validation never equates to full-chip STA or CDC signoff.
 
