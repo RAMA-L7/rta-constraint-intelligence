@@ -43,9 +43,9 @@
   },
   "repo_test_counts": {
     "engine_rta_tests": 942,
-    "v2_and_integration_tests": 853,
+    "v2_and_integration_tests": 862,
     "evidence_benchmark_tests": 30,
-    "total": 1825
+    "total": 1834
   },
   "rule_count": 118,
   "iob_engine_rule_count": 35,
@@ -72,5 +72,5 @@
   "golden_runner_count": 9,
   "benchmark_suites": 42,
   "phase_count": 15,
-  "evidence_updated": "2026-12-16"
+  "evidence_updated": "2026-12-17"
 }

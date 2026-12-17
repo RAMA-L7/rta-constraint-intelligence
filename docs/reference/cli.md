@@ -104,7 +104,7 @@ options:
                             deterministic finding ID
   --netlist FILE, -n FILE   Optional Verilog netlist for design-aware validation
                             (SDC-055..059) and constraint coverage
-                            (SDC-064..066)
+                            (SDC-064..066); repeat --netlist for multi-file RTL
   --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
                             inventory) for design-aware analysis
   --top TOP                 Top module name (required if netlist has multiple
@@ -354,7 +354,8 @@ options:
   --compare-manifest JSON   Optional modeled netlist manifest to diff against
                             real elaborated RTL
   --netlist FILE, -n FILE   Optional Verilog netlist to validate budget ports,
-                            pins, wildcards, and cross-block connectivity
+                            pins, wildcards, and cross-block connectivity;
+                            repeat --netlist for multi-file RTL
   --netlist-manifest JSON   Optional JSON netlist manifest (DesignContext
                             inventory) for design-aware analysis
   --top TOP                 Top module name (required if netlist has multiple
