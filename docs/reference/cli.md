@@ -204,9 +204,9 @@ options:
 usage: rta budget [-h] [--manifest FILE] [--feedback FILE] [--sta-report FILE]
                   [--sta-tool {auto,primetime,tempus,opensta,json}]
                   [--interface INTERFACE] [--block BLOCK] [--mode MODE]
-                  [--corner CORNER] [--strict] [--proposal FILE] [--confirm]
-                  [--approver APPROVER] [--reviewer REVIEWER] [--reason REASON]
-                  [--owner OWNER] [--required-approvers LIST]
+                  [--corner CORNER] [--strict] [--proposal FILE] [--current]
+                  [--confirm] [--approver APPROVER] [--reviewer REVIEWER]
+                  [--reason REASON] [--owner OWNER] [--required-approvers LIST]
                   [--timestamp TIMESTAMP] [--against FILE]
                   [--from-revision FROM_REVISION] [--to-revision TO_REVISION]
                   [--require-approvals] [--fail-on-missing-owner]
@@ -264,6 +264,8 @@ options:
                             warning
   --proposal FILE           Path to STA budget proposal JSON for approve,
                             reject, or report
+  --current                 With approve: approve the manifest's current content
+                            (requires --manifest)
   --confirm, --yes          Explicit confirmation required to apply approved
                             budget revisions
   --approver APPROVER       Approver identifier for budget approve / owner set

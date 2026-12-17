@@ -62,9 +62,9 @@
 - Product: `Ṛta Constraint Intelligence with I/O Budgeting` (`Ṛta`)
 - Version: `2.0.5`
 - Core Engine Tests (`rta/tests/`): `942` across `30` test files
-- v2 & Integration Tests (`tests/`): `903`
+- v2 & Integration Tests (`tests/`): `904`
 - Evidence Benchmark Tests (`rta/evidence/`): `30`
-- Total Repository Tests: `1875`
+- Total Repository Tests: `1876`
 - Unified Checks Total: `174` (`sdc_chg_rules=118`, `iob_engine_rules=35`, `iob_diagnostic_codes=21`, `iob_total=56`)
 - Golden Runners: `9` (run_golden, run_golden_semantic, run_reference_designs, run_netlist_aware, run_design_coverage, run_constraint_interactions, run_readiness, run_readiness_diff, run_production_hardening)
 - Benchmark Suites: `42`
